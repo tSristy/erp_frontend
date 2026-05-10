@@ -1,26 +1,24 @@
 @import "tailwindcss";
 
+@theme {
+  /* Surface colors: Pure White to Light Gray */
+  --color-bg-deep: #ffffff;      /* Main Page Background (White) */
+  --color-bg-surface: #f9fafb;   /* Headers, Sidebars (Very light gray) */
+  --color-bg-card: #ffffff;      /* Cards (White) */
+  --color-bg-hover: #f3f4f6;     /* Hover states (Soft gray) */
+  
+  /* Text colors: Deep Black to Gray */
+  --color-text-primary: #111827;   /* Main headings (Near black) */
+  --color-text-secondary: #4b5563; /* Descriptions (Medium gray) */
+  --color-text-muted: #9ca3af;     /* Disabled text */
+
+  /* Accents & Borders */
+  --color-accent-blue: #2563eb;    /* Slightly deeper blue for better contrast on white */
+  --color-border-dim: #e5e7eb;     /* Standard light border */
+  --color-border-bright: #d1d5db;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
-}
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--color-bg-deep);
+  color: var(--color-text-primary);
 }
