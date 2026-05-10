@@ -40,11 +40,11 @@ export function DataTable<T extends { id: string | number }>({
 
   return (
     <div className="w-full">
-      <div className="overflow-x-auto">
+      <div className="overflow-x-auto h-86 overflow-y-auto">
         <table className="w-full text-left border-collapse">
           <thead>
             <tr className="border-b border-slate-100">
-              <th className="w-10 px-4 py-4 text-center"><input type="checkbox" className="rounded border-slate-300 accent-accent-blue" /></th>
+              <th className="w-10 px-4 py-4 text-center "></th>
               {columns.map((col, idx) => (
                 <th key={idx} className={`px-4 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${col.className}`}>{col.header}</th>
               ))}
@@ -56,9 +56,9 @@ export function DataTable<T extends { id: string | number }>({
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-50">
-            {data.map((item) => (
+            {data.map((item, index) => (
               <tr key={item.id} className="group hover:bg-slate-50/50 transition-colors">
-                <td className="px-4 py-4 text-center"><input type="checkbox" className="rounded border-slate-300 accent-accent-blue" /></td>
+                <td className="px-4 py-4 text-center text-xs text-slate-500">{index + 1}</td>
                 {columns.map((col, idx) => (
                   <td key={idx} className={`px-4 py-4 text-sm ${col.className}`}>
                     {col.render ? col.render(item) : (item[col.key as keyof T] as React.ReactNode)}
