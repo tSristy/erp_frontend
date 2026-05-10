@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Plus, Search, Filter, X, ChevronDown } from 'lucide-react';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
@@ -52,8 +52,7 @@ export default function UserListPage() {
     },
     { header: 'Username', key: 'username', render: (u) => <span className="font-mono text-slate-500 italic text-[13px]">@{u.username}</span> },
     { header: 'Contact', key: 'Mobile', className: 'text-slate-500' },
-    { header: 'Status', key: 'status', render: (u) => <Badge variant={u.status === 'Active' ? 'success' : 'neutral'}>{u.status}</Badge> },
-    { header: 'Actions', key: 'action', className: 'text-right' }
+    { header: 'Status', key: 'status', render: (u) => <Badge variant={u.status === 'Active' ? 'success' : 'neutral'}>{u.status}</Badge> }
   ];
 
   useEffect(() => {
