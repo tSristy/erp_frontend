@@ -22,7 +22,7 @@ const MODULES: Module[] = [ { id: 1, name: 'Inventory', description: 'Manage sto
   { id: 3, name: 'Finance', description: 'Revenue and credit tracking.', url: 'finance', icon: 'CreditCard' },
   { id: 4, name: 'I A M', description: 'Identity & Access Management.', url: 'identity-access', icon: 'ShieldCheck' },
   { id: 5, name: 'Settings', description: 'Application configuration and preferences.', url: 'settings', icon: 'Settings' },
-  ];
+  ];                                                  
 
 const IconMap: Record<string, React.ReactNode> = {
   Package: <Package size={24} />,

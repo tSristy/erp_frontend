@@ -1,0 +1,94 @@
+"use client";
+
+import React, { useState, useRef, useEffect } from 'react';
+import { MoreVertical, Edit2, Eye, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+
+export interface Column<T> {
+  header: string;
+  key: keyof T | string;
+  render?: (item: T) => React.ReactNode;
+  className?: string;
+}
+
+interface DataTableProps<T> {
+  columns: Column<T>[];
+  data: T[];
+  currentPage: number;
+  totalPages: number;
+  onPageChange: (page: number) => void;
+  totalItems: number;
+  itemsPerPage: number;
+  onEdit?: (item: T) => void;
+  onView?: (item: T) => void;
+  onDelete?: (item: T) => void;
+}
+
+export function DataTable<T extends { id: string | number }>({ 
+  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, onView, onDelete 
+}: DataTableProps<T>) {
+  const [openMenuId, setOpenMenuId] = useState<string | number | null>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const handleClick = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) setOpenMenuId(null);
+    };
+    document.addEventListener("mousedown", handleClick);
+    return () => document.removeEventListener("mousedown", handleClick);
+  }, []);
+
+  return (
+    <div className="w-full">
+      <div className="overflow-x-auto">
+        <table className="w-full text-left border-collapse">
+          <thead>
+            <tr className="border-b border-slate-100">
+              <th className="w-10 px-4 py-4 text-center"><input type="checkbox" className="rounded border-slate-300 accent-accent-blue" /></th>
+              {columns.map((col, idx) => (
+                <th key={idx} className={`px-4 py-4 text-[12px] font-bold text-slate-500 uppercase tracking-wider ${col.className}`}>{col.header}</th>
+              ))}
+              <th className="px-4 py-4"></th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-50">
+            {data.map((item) => (
+              <tr key={item.id} className="group hover:bg-slate-50/50 transition-colors">
+                <td className="px-4 py-4 text-center"><input type="checkbox" className="rounded border-slate-300 accent-accent-blue" /></td>
+                {columns.map((col, idx) => (
+                  <td key={idx} className={`px-4 py-4 text-sm ${col.className}`}>
+                    {col.render ? col.render(item) : (item[col.key as keyof T] as React.ReactNode)}
+                  </td>
+                ))}
+                <td className="px-4 py-4 text-right relative">
+                  <div className="flex items-center justify-end gap-1">
+                    {onEdit && <button onClick={() => onEdit(item)} className="p-2 text-slate-400 hover:text-accent-blue rounded-lg"><Edit2 size={16} /></button>}
+                    <button onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)} className={`p-2 rounded-lg ${openMenuId === item.id ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:text-slate-900'}`}><MoreVertical size={18} /></button>
+                  </div>
+                  {openMenuId === item.id && (
+                    <div ref={menuRef} className="absolute right-4 mt-2 w-36 bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1 text-left animate-in fade-in zoom-in-95 duration-100">
+                      {onView && <button onClick={() => onView(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"><Eye size={14} className="text-slate-400" /> Details</button>}
+                      {onDelete && <button onClick={() => onDelete(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2"><Trash2 size={14} /> Delete</button>}
+                    </div>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Pagination */}
+      <div className="flex items-center justify-between mt-6 text-[11px] font-bold text-slate-500 px-4 uppercase tracking-wider">
+        <span>Rows per page: {itemsPerPage}</span>
+        <div className="flex items-center gap-6">
+          <span className="tabular-nums">{(currentPage - 1) * itemsPerPage + 1}-{Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems}</span>
+          <div className="flex items-center gap-1">
+            <button disabled={currentPage === 1} onClick={() => onPageChange(currentPage - 1)} className="p-1.5 hover:text-slate-900 disabled:opacity-30"><ChevronLeft size={16} /></button>
+            <button className="w-6 h-6 flex items-center justify-center bg-slate-900 text-white rounded-md">{currentPage}</button>
+            <button disabled={currentPage === totalPages} onClick={() => onPageChange(currentPage + 1)} className="p-1.5 hover:text-slate-900 disabled:opacity-30"><ChevronRight size={16} /></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
