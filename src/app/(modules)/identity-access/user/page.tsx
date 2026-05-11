@@ -2,6 +2,7 @@
 
 
 import React, { useState, useEffect, useMemo } from 'react';
+import { useRouter } from "next/navigation";
 import { Plus, Search, Filter, X, ChevronDown } from 'lucide-react';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
@@ -22,6 +23,7 @@ const USERS_DATA: UserData[] = [
 ];
 
 export default function UserListPage() {
+  const router = useRouter();
   const [data, setData] = useState<UserData[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -71,12 +73,26 @@ export default function UserListPage() {
     return () => clearTimeout(timer);
   }, [currentPage, searchTerm]);
 
+
+  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+    const params = new URLSearchParams({ mode });
+
+    if (id) {
+      params.set("id", String(id));
+    }
+
+    router.push(`/identity-access/user/manage?${params.toString()}`);
+  };
+
   return (
     <div className="p-10 bg-white min-h-screen font-sans">
       <div className="flex items-center justify-between mb-8">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">User Management</h1>
         {canCreate && (
-          <button className="flex items-center gap-2 bg-accent-blue text-white px-5 py-2 rounded-lg text-xs font-bold uppercase hover:bg-blue-700 transition-all shadow-sm shadow-accent-blue/10">
+          <button
+            type="button"
+            onClick={() => goToManage("create")} 
+            className="flex items-center gap-2 bg-accent-blue text-white px-5 py-2 rounded-lg text-xs font-bold uppercase hover:bg-blue-700 transition-all shadow-sm shadow-accent-blue/10">
             <Plus size={16} strokeWidth={3} /> Add New User
           </button>
         )}
@@ -108,17 +124,17 @@ export default function UserListPage() {
       {loading ? (
         <div className="py-20 text-center text-slate-400 text-sm animate-pulse">Synchronizing with server...</div>
       ) : (
-        <DataTable 
-          columns={columns} 
+        <DataTable
+          columns={columns}
           data={data}
           currentPage={currentPage}
           totalPages={Math.ceil(totalItems / itemsPerPage)}
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (u) => console.log('Edit', u) : undefined}
-          onDelete={canDelete ? (u) => console.log('Delete', u) : undefined}
-          onView={(u) => console.log('View', u)}
+          onEdit={canEdit ? (user) => goToManage("edit", user.id) : undefined}
+          onDelete={canDelete ? (user) => console.log("Delete", user) : undefined}
+          onView={(user) => goToManage("view", user.id)}
         />
       )}
     </div>

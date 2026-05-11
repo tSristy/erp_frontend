@@ -9,7 +9,7 @@ export interface UserData {
   status: UserStatus;
 }
 
-export interface UserListResponse {
-  data: UserData[];
+export interface UserListResponse<T = UserData> {
+  data: T[];
   total: number;
 }

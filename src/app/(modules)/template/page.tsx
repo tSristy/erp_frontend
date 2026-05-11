@@ -24,8 +24,8 @@ import React, { useState, useEffect } from 'react';
 import { Plus, Search, Filter, X, ChevronDown } from 'lucide-react';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
-import type { UserData } from "@/types/identity-access/user";
-import { fetchUsers } from "@/services/identity-access/user-service";
+import type { UserData } from "@/types/template/template";
+import { fetchUsers } from "@/services/template/template-service";
 
 export default function TemplatePage() {
   const [data, setData] = useState<UserData[]>([]);
