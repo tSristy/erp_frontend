@@ -1,5 +1,5 @@
 import { API_CONFIG } from "@/config/api";
-import type { UserData, UserListResponse } from "@/types/identity-access/user";
+import type { UserData, UserListResponse } from "@/types/template/template";
 
 type FetchUsersParams = {
     page: number;
@@ -118,7 +118,7 @@ function mapDummyUserToUserData(user: DummyJsonUser): UserData {
 // ***** After backend is ready, upper all part can be removed and use the below code to directly call real API *****
 
 // import { API_CONFIG } from "@/config/api";
-// import type { UserListResponse } from "@/types/identity-access/user";
+// import type { UserListResponse } from "@/types/template/template";
 
 // type FetchUsersParams = {
 //   page: number;
