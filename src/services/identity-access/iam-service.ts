@@ -7,6 +7,9 @@ import type {
   RoleData,
   UserData,
   UserListResponse,
+  IamSelectOption,
+  UserAssignmentKey,
+  UserFormData,
 } from "@/types/identity-access/iam";
 
 type FetchParams = {
@@ -16,9 +19,9 @@ type FetchParams = {
 };
 
 export const rolesSeed: RoleData[] = [
-  { id: 1, code: "SUPER_ADMIN", name: "Super Admin" },
-  { id: 2, code: "INVENTORY_MANAGER", name: "Inventory Manager" },
-  { id: 3, code: "SALES_OPERATOR", name: "Sales Operator" },
+  { id: 1, code: "SUPER_ADMIN", name: "Super Admin", active: true },
+  { id: 2, code: "INVENTORY_MANAGER", name: "Inventory Manager", active: true },
+  { id: 3, code: "SALES_OPERATOR", name: "Sales Operator", active: false },
 ];
 
 export const modulesSeed: IamModuleData[] = [
@@ -286,3 +289,110 @@ function filterAndPaginate<T extends { id: number }>(
     total: filtered.length,
   });
 }
+
+
+// Start - Temporary IAM user manage static data for frontend testing.
+// Replace with ERP backend API calls when backend is ready.
+export const emptyUserFormData: UserFormData = {
+  username: "",
+  password: "",
+  email: "",
+  mobile: "",
+  active: true,
+  locked: false,
+  failedLoginAttempts: 0,
+  roles: [],
+  companies: [],
+  branches: [],
+  warehouses: [],
+  profitCenters: [],
+  costCenters: [],
+};
+
+export const userFormSeed: Record<string, UserFormData> = {
+  "1": {
+    username: "inventory_user",
+    password: "",
+    email: "inventory@example.com",
+    mobile: "123-456-7890",
+    active: true,
+    locked: false,
+    failedLoginAttempts: 0,
+    roles: ["INVENTORY_MANAGER"],
+    companies: ["TB"],
+    branches: ["DHK-HQ"],
+    warehouses: ["MAIN-WH", "DHK-STORE"],
+    profitCenters: ["PC-SALES"],
+    costCenters: ["CC-OPS"],
+  },
+  "2": {
+    username: "sales_user",
+    password: "",
+    email: "sales@example.com",
+    mobile: "123-456-7891",
+    active: true,
+    locked: false,
+    failedLoginAttempts: 1,
+    roles: ["SALES_OPERATOR"],
+    companies: ["TB", "TB-TRADING"],
+    branches: ["DHK-HQ", "CTG"],
+    warehouses: ["DHK-STORE"],
+    profitCenters: ["PC-SALES"],
+    costCenters: ["CC-ADMIN"],
+  },
+  "3": {
+    username: "finance_user",
+    password: "",
+    email: "finance@example.com",
+    mobile: "123-456-7892",
+    active: false,
+    locked: false,
+    failedLoginAttempts: 3,
+    roles: ["FINANCE_CONTROLLER"],
+    companies: ["TB"],
+    branches: ["DHK-HQ"],
+    warehouses: [],
+    profitCenters: ["PC-SERVICE"],
+    costCenters: ["CC-ADMIN", "CC-IT"],
+  },
+};
+
+export const userAssignmentOptions: Record<UserAssignmentKey, IamSelectOption[]> = {
+  roles: [
+    { value: "SUPER_ADMIN", label: "Super Admin", meta: "Full ERP access" },
+    { value: "INVENTORY_MANAGER", label: "Inventory Manager", meta: "Inventory operations" },
+    { value: "SALES_OPERATOR", label: "Sales Operator", meta: "Sales & invoicing" },
+    { value: "FINANCE_CONTROLLER", label: "Finance Controller", meta: "Finance module" },
+  ],
+  companies: [
+    { value: "TB", label: "Techno Bangla", meta: "Primary company" },
+    { value: "TB-TRADING", label: "Techno Bangla Trading", meta: "Trading entity" },
+    { value: "TB-SERVICES", label: "Techno Bangla Services", meta: "Service entity" },
+  ],
+  branches: [
+    { value: "DHK-HQ", label: "Dhaka Head Office", meta: "Dhanmondi" },
+    { value: "CTG", label: "Chattogram Branch", meta: "Agrabad" },
+    { value: "SYL", label: "Sylhet Branch", meta: "Zindabazar" },
+  ],
+  warehouses: [
+    { value: "MAIN-WH", label: "Main Warehouse", meta: "Central stock" },
+    { value: "DHK-STORE", label: "Dhaka Store", meta: "Retail storage" },
+    { value: "CTG-WH", label: "Chattogram Warehouse", meta: "Regional stock" },
+  ],
+  profitCenters: [
+    { value: "PC-SALES", label: "Sales Profit Center", meta: "Revenue tracking" },
+    { value: "PC-SERVICE", label: "Service Profit Center", meta: "Service revenue" },
+    { value: "PC-EXPORT", label: "Export Profit Center", meta: "Export business" },
+  ],
+  costCenters: [
+    { value: "CC-ADMIN", label: "Admin Cost Center", meta: "Administrative cost" },
+    { value: "CC-OPS", label: "Operations Cost Center", meta: "Operational cost" },
+    { value: "CC-IT", label: "IT Cost Center", meta: "Technology cost" },
+  ],
+};
+
+export function findUserFormData(id: string | null): UserFormData {
+  if (!id) return emptyUserFormData;
+  return userFormSeed[id] ?? emptyUserFormData;
+}
+// End - Temporary IAM user manage static data for frontend testing.

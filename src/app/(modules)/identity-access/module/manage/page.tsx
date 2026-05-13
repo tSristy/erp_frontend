@@ -68,27 +68,63 @@ function ManageContent() {
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
                 <label className={labelClasses}>Module Code</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="IAM" value={formData.code} onChange={(event) => setFormData({ ...formData, code: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="IAM" 
+                  value={formData.code} 
+                  onChange={(event) => setFormData({ ...formData, code: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Module Name</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="Identity & Access" value={formData.name} onChange={(event) => setFormData({ ...formData, name: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="Identity & Access" 
+                  value={formData.name} 
+                  onChange={(event) => setFormData({ ...formData, name: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Icon</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="ShieldCheck" value={formData.icon} onChange={(event) => setFormData({ ...formData, icon: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="ShieldCheck" 
+                  value={formData.icon} 
+                  onChange={(event) => setFormData({ ...formData, icon: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Route</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="/identity-access" value={formData.route} onChange={(event) => setFormData({ ...formData, route: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="/identity-access" 
+                  value={formData.route} 
+                  onChange={(event) => setFormData({ ...formData, route: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Display Order</label>
-                <input disabled={isView} type="number" className={simpleInputClasses} value={formData.displayOrder} onChange={(event) => setFormData({ ...formData, displayOrder: Number(event.target.value) })} />
+                <input 
+                  disabled={isView} 
+                  type="number" 
+                  className={simpleInputClasses} 
+                  value={formData.displayOrder} 
+                  onChange={(event) => setFormData({ ...formData, displayOrder: Number(event.target.value) })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Category</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="Administration" value={formData.category} onChange={(event) => setFormData({ ...formData, category: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="Administration" 
+                  value={formData.category} 
+                  onChange={(event) => setFormData({ ...formData, category: event.target.value })} 
+                />
               </div>
             </div>
           </div>
@@ -112,7 +148,13 @@ function ManageContent() {
                     <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">{label}</p>
                     <p className="text-[10px] text-slate-500">{description}</p>
                   </div>
-                  <input disabled={isView} type="checkbox" className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue" checked={Boolean(formData[key as keyof typeof formData])} onChange={(event) => setFormData({ ...formData, [key]: event.target.checked })} />
+                  <input 
+                    disabled={isView} 
+                    type="checkbox" 
+                    className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue" 
+                    checked={Boolean(formData[key as keyof typeof formData])} 
+                    onChange={(event) => setFormData({ ...formData, [key]: event.target.checked })} 
+                  />
                 </label>
               ))}
             </div>

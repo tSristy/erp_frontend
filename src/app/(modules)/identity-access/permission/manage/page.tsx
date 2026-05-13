@@ -68,11 +68,23 @@ function ManageContent() {
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
                 <label className={labelClasses}>Permission Code</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="USER_CREATE" value={formData.code} onChange={(event) => setFormData({ ...formData, code: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="USER_CREATE" 
+                  value={formData.code} 
+                  onChange={(event) => setFormData({ ...formData, code: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Permission Name</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="Create User" value={formData.name} onChange={(event) => setFormData({ ...formData, name: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="Create User" 
+                  value={formData.name} 
+                  onChange={(event) => setFormData({ ...formData, name: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Module Code</label>
