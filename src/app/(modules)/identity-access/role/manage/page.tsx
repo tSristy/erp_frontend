@@ -16,7 +16,7 @@ function ManageContent() {
   const isView = mode === "view";
   const initialRecord = useMemo(() => (id ? findRole(id) : undefined), [id]);
 
-  const [formData, setFormData] = useState(() => initialRecord ?? { id: 0, code: "", name: "" });
+  const [formData, setFormData] = useState(() => initialRecord ?? { id: 0, code: "", name: "", active: true });
 
   const titlePrefix = mode === "edit" ? "Edit" : mode === "view" ? "View" : "Create New";
 
@@ -42,7 +42,7 @@ function ManageContent() {
             onClick={() => router.back()}
             className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
           >
-            <Undo2 size={16} /> Discard
+            <Undo2 size={16} /> {isView ? "Back" : "Discard"}
           </button>
           {!isView && (
             <button
@@ -68,11 +68,22 @@ function ManageContent() {
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
                 <label className={labelClasses}>Role Code</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="SUPER_ADMIN" value={formData.code} onChange={(event) => setFormData({ ...formData, code: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="SUPER_ADMIN" 
+                  value={formData.code} 
+                  onChange={(event) => setFormData({ ...formData, code: event.target.value })} 
+                  />
               </div>
               <div>
                 <label className={labelClasses}>Role Name</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="Super Admin" value={formData.name} onChange={(event) => setFormData({ ...formData, name: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="Super Admin" value={formData.name} 
+                  onChange={(event) => setFormData({ ...formData, name: event.target.value })} 
+                  />
               </div>
             </div>
           </div>
@@ -86,10 +97,24 @@ function ManageContent() {
             </div>
 
             <div className="space-y-3">
-              <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+              {/* <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
                 <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">Role Scope</p>
                 <p className="mt-1 text-[10px] text-slate-500">Use this role to group permissions for ERP users.</p>
-              </div>
+              </div> */}
+
+              <label className="group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">Active</p>
+                  <p className="text-[10px] text-slate-500">Allow this role to be assigned to ERP users</p>
+                </div>
+                <input
+                  type="checkbox"
+                  disabled={isView}
+                  className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+                  checked={formData.active}
+                  onChange={(event) => setFormData({ ...formData, active: event.target.checked })}
+                />
+              </label>
             </div>
           </div>
         </div>

@@ -68,19 +68,43 @@ function ManageContent() {
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
                 <label className={labelClasses}>Menu Code</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="IAM_USER" value={formData.code} onChange={(event) => setFormData({ ...formData, code: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="IAM_USER" 
+                  value={formData.code} 
+                  onChange={(event) => setFormData({ ...formData, code: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Menu Name</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="User Management" value={formData.name} onChange={(event) => setFormData({ ...formData, name: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="User Management" 
+                  value={formData.name} 
+                  onChange={(event) => setFormData({ ...formData, name: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Path</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="/identity-access/user" value={formData.path} onChange={(event) => setFormData({ ...formData, path: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="/identity-access/user" 
+                  value={formData.path} 
+                  onChange={(event) => setFormData({ ...formData, path: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Icon</label>
-                <input disabled={isView} className={simpleInputClasses} placeholder="UserRound" value={formData.icon} onChange={(event) => setFormData({ ...formData, icon: event.target.value })} />
+                <input 
+                  disabled={isView} 
+                  className={simpleInputClasses} 
+                  placeholder="UserRound" 
+                  value={formData.icon} 
+                  onChange={(event) => setFormData({ ...formData, icon: event.target.value })} 
+                />
               </div>
               <div>
                 <label className={labelClasses}>Module</label>

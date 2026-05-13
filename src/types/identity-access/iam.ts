@@ -13,6 +13,7 @@ export interface RoleData {
   id: number;
   code: string;
   name: string;
+  active: boolean;
 }
 
 export interface IamModuleData {
@@ -55,3 +56,34 @@ export interface IamListResponse<T> {
 }
 
 export type UserListResponse = IamListResponse<UserData>;
+
+
+export type UserAssignmentKey =
+  | "roles"
+  | "companies"
+  | "branches"
+  | "warehouses"
+  | "profitCenters"
+  | "costCenters";
+
+export interface IamSelectOption {
+  value: string;
+  label: string;
+  meta?: string;
+}
+
+export interface UserFormData {
+  username: string;
+  password: string;
+  email: string;
+  mobile: string;
+  active: boolean;
+  locked: boolean;
+  failedLoginAttempts: number;
+  roles: string[];
+  companies: string[];
+  branches: string[];
+  warehouses: string[];
+  profitCenters: string[];
+  costCenters: string[];
+}
