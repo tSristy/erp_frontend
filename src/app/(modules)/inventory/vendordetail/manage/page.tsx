@@ -1,19 +1,18 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ChevronDown, Package, Save, Undo2 } from "lucide-react";
+import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { VendorDetailFormData, InventoryFieldConfig } from "@/types/inventory/inventory";
 import { findVendorDetailFormData, emptyVendorDetailFormData, inventorySelectOptions } from "@/services/inventory/inventory-service";
 
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Vendor Information", description: "Configure vendor lead time and preference.", fields: [{ key: "partner", label: "Partner", type: "select", required: true, options: inventorySelectOptions.businessPartners }, { key: "leadTimeDays", label: "Lead Time Days", type: "number" }, { key: "supplierType", label: "Supplier Type", type: "select", options: inventorySelectOptions.supplierTypes }, { key: "preferredVendor", label: "Preferred Vendor", type: "checkbox" }] }
+  { title: "Vendor Information", description: "Configure vendor lead time and supplier profile.", fields: [{ key: "partner", label: "Partner", type: "select", required: true, options: inventorySelectOptions.businessPartners }, { key: "leadTimeDays", label: "Lead Time Days", type: "number" }, { key: "supplierType", label: "Supplier Type", type: "select", options: inventorySelectOptions.supplierTypes }] }
 ];
 
 export default function VendorDetailManagePage() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const mode = (searchParams.get("mode") ?? "create") as ManageMode;
@@ -21,22 +20,45 @@ export default function VendorDetailManagePage() {
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<VendorDetailFormData>(emptyVendorDetailFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyVendorDetailFormData);
-      return;
-    }
-
-    setFormData(findVendorDetailFormData(id));
-  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Vendor Detail";
     if (isEditMode) return "Edit Vendor Detail";
     return "Create New Vendor Detail";
   }, [isEditMode, isViewMode]);
+
+  const initialFormData = useMemo(
+    () => (mode === "create" ? emptyVendorDetailFormData : findVendorDetailFormData(id)),
+    [id, mode],
+  );
+
+  return (
+    <VendorDetailManageForm
+      key={`${mode}:${id ?? "new"}`}
+      id={id}
+      pageTitle={pageTitle}
+      isViewMode={isViewMode}
+      isEditMode={isEditMode}
+      initialFormData={initialFormData}
+    />
+  );
+}
+
+function VendorDetailManageForm({
+  id,
+  pageTitle,
+  isViewMode,
+  isEditMode,
+  initialFormData,
+}: {
+  id: string | null;
+  pageTitle: string;
+  isViewMode: boolean;
+  isEditMode: boolean;
+  initialFormData: VendorDetailFormData;
+}) {
+  const router = useRouter();
+  const [formData, setFormData] = useState<VendorDetailFormData>(initialFormData);
 
   const updateForm = <K extends keyof VendorDetailFormData>(key: K, value: VendorDetailFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
@@ -101,24 +123,51 @@ export default function VendorDetailManagePage() {
         </div>
 
         <div className="space-y-6 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <div className="mb-6 flex items-center gap-2">
-              <Package size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
-            </div>
-            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>This form uses inventory service-layer static data for now.</p>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
-                <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
-                  <AlertCircle size={16} /> Backend Ready
-                </div>
-                Replace the service function with ERP API integration when backend endpoints are ready.
-              </div>
-            </div>
-          </div>
+          <SidebarToggleCard
+            label="Preferred Vendor"
+            checked={formData.preferredVendor}
+            disabled={isViewMode}
+            onChange={(checked) => updateForm("preferredVendor", checked)}
+          />
         </div>
       </div>
     </form>
+  );
+}
+
+function SidebarToggleCard({
+  label,
+  checked,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+      <div className="mb-6 flex items-center gap-2">
+        <Package size={18} className="text-accent-blue" />
+        <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Vendor Controls</h3>
+      </div>
+
+      <label className="group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white">
+        <div className="pr-4">
+          <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">
+            {label}
+          </p>
+        </div>
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={checked}
+          onChange={(event) => onChange(event.target.checked)}
+          className="h-5 w-5 shrink-0 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+        />
+      </label>
+    </div>
   );
 }
 
@@ -179,24 +228,6 @@ function InventoryField({
     "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
   const wrapperClass = field.colSpan === "full" ? "md:col-span-2" : "";
 
-  if (field.type === "checkbox") {
-    return (
-      <label className={`${wrapperClass} group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white`}>
-        <div>
-          <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">{field.label}</p>
-          <p className="text-[10px] text-slate-500">Toggle this option for the record.</p>
-        </div>
-        <input
-          type="checkbox"
-          disabled={disabled}
-          checked={Boolean(value)}
-          onChange={(event) => onChange(event.target.checked)}
-          className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
-        />
-      </label>
-    );
-  }
-
   return (
     <div className={wrapperClass}>
       <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -242,5 +273,4 @@ function InventoryField({
     </div>
   );
 }
-
 

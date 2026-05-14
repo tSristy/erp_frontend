@@ -1,22 +1,35 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ChevronDown, Package, Save, Undo2 } from "lucide-react";
+import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { BusinessPartnerFormData, InventoryFieldConfig } from "@/types/inventory/inventory";
 import { findBusinessPartnerFormData, emptyBusinessPartnerFormData, inventorySelectOptions } from "@/services/inventory/inventory-service";
 
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Partner Profile", description: "Core business partner identity and contact information.", fields: [{ key: "code", label: "Code", type: "text", required: true }, { key: "name", label: "Name", type: "text", required: true }, { key: "partnerType", label: "Partner Type", type: "select", options: inventorySelectOptions.partnerTypes }, { key: "role", label: "Role", type: "select", options: inventorySelectOptions.roleTypes }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone", type: "text" }, { key: "mobile", label: "Mobile", type: "text" }, { key: "website", label: "Website", type: "text" }, { key: "active", label: "Active", type: "checkbox" }, { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" }] },
-  { title: "Address", description: "Address information for billing or shipping.", fields: [{ key: "addressType", label: "Address Type", type: "select", options: [{ value: "BILLING", label: "Billing" }, { value: "SHIPPING", label: "Shipping" }] }, { key: "country", label: "Country", type: "text" }, { key: "city", label: "City", type: "text" }, { key: "zipCode", label: "Zip Code", type: "text" }, { key: "addressLine", label: "Address Line", type: "textarea", colSpan: "full" }, { key: "isDefault", label: "Default Address", type: "checkbox" }] },
+  { title: "Partner Profile", description: "Core business partner identity and contact information.", fields: [{ key: "code", label: "Code", type: "text", required: true }, { key: "name", label: "Name", type: "text", required: true }, { key: "partnerType", label: "Partner Type", type: "select", options: inventorySelectOptions.partnerTypes }, { key: "role", label: "Role", type: "select", options: inventorySelectOptions.roleTypes }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone", type: "text" }, { key: "mobile", label: "Mobile", type: "text" }, { key: "website", label: "Website", type: "text" }, { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" }] },
+  { title: "Address", description: "Address information for billing or shipping.", fields: [{ key: "addressType", label: "Address Type", type: "select", options: [{ value: "BILLING", label: "Billing" }, { value: "SHIPPING", label: "Shipping" }] }, { key: "country", label: "Country", type: "text" }, { key: "city", label: "City", type: "text" }, { key: "zipCode", label: "Zip Code", type: "text" }, { key: "addressLine", label: "Address Line", type: "textarea", colSpan: "full" }] },
   { title: "Financial", description: "Partner credit, tax, currency and bank details.", fields: [{ key: "creditLimit", label: "Credit Limit", type: "number" }, { key: "paymentTermDays", label: "Payment Term Days", type: "number" }, { key: "currency", label: "Currency", type: "select", options: [{ value: "BDT", label: "BDT" }, { value: "USD", label: "USD" }] }, { key: "taxNumber", label: "Tax Number", type: "text" }, { key: "vatNumber", label: "VAT Number", type: "text" }, { key: "bankAccount", label: "Bank Account", type: "text" }] },
   { title: "Accounts", description: "ERP account mapping for this partner.", fields: [{ key: "grnClearingAccount", label: "GRN Clearing Account", type: "text" }, { key: "accountsReceivableAccount", label: "Accounts Receivable Account", type: "text" }] }
 ];
 
+const sidebarToggleFields: Array<{
+  key: "active" | "isDefault";
+  label: string;
+}> = [
+  {
+    key: "active",
+    label: "Active",
+  },
+  {
+    key: "isDefault",
+    label: "Default Address",
+  },
+];
+
 export default function BusinessPartnerManagePage() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const mode = (searchParams.get("mode") ?? "create") as ManageMode;
@@ -24,22 +37,45 @@ export default function BusinessPartnerManagePage() {
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<BusinessPartnerFormData>(emptyBusinessPartnerFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyBusinessPartnerFormData);
-      return;
-    }
-
-    setFormData(findBusinessPartnerFormData(id));
-  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Business Partner";
     if (isEditMode) return "Edit Business Partner";
     return "Create New Business Partner";
   }, [isEditMode, isViewMode]);
+
+  const initialFormData = useMemo(
+    () => (mode === "create" ? emptyBusinessPartnerFormData : findBusinessPartnerFormData(id)),
+    [id, mode],
+  );
+
+  return (
+    <BusinessPartnerManageForm
+      key={`${mode}:${id ?? "new"}`}
+      id={id}
+      pageTitle={pageTitle}
+      isViewMode={isViewMode}
+      isEditMode={isEditMode}
+      initialFormData={initialFormData}
+    />
+  );
+}
+
+function BusinessPartnerManageForm({
+  id,
+  pageTitle,
+  isViewMode,
+  isEditMode,
+  initialFormData,
+}: {
+  id: string | null;
+  pageTitle: string;
+  isViewMode: boolean;
+  isEditMode: boolean;
+  initialFormData: BusinessPartnerFormData;
+}) {
+  const router = useRouter();
+  const [formData, setFormData] = useState<BusinessPartnerFormData>(initialFormData);
 
   const updateForm = <K extends keyof BusinessPartnerFormData>(key: K, value: BusinessPartnerFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
@@ -104,24 +140,58 @@ export default function BusinessPartnerManagePage() {
         </div>
 
         <div className="space-y-6 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <div className="mb-6 flex items-center gap-2">
-              <Package size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
-            </div>
-            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>This form uses inventory service-layer static data for now.</p>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
-                <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
-                  <AlertCircle size={16} /> Backend Ready
-                </div>
-                Replace the service function with ERP API integration when backend endpoints are ready.
-              </div>
-            </div>
-          </div>
+          <SidebarToggleCard
+            title="Partner Controls"
+            values={formData}
+            disabled={isViewMode}
+            onChange={updateForm}
+          />
         </div>
       </div>
     </form>
+  );
+}
+
+function SidebarToggleCard({
+  title,
+  values,
+  disabled,
+  onChange,
+}: {
+  title: string;
+  values: BusinessPartnerFormData;
+  disabled: boolean;
+  onChange: <K extends keyof BusinessPartnerFormData>(key: K, value: BusinessPartnerFormData[K]) => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+      <div className="mb-6 flex items-center gap-2">
+        <Package size={18} className="text-accent-blue" />
+        <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
+      </div>
+
+      <div className="space-y-4">
+        {sidebarToggleFields.map((field) => (
+          <label
+            key={field.key}
+            className="group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white"
+          >
+            <div className="pr-4">
+              <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">
+                {field.label}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              disabled={disabled}
+              checked={values[field.key]}
+              onChange={(event) => onChange(field.key, event.target.checked)}
+              className="h-5 w-5 shrink-0 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+            />
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 
