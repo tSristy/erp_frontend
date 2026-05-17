@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, ChevronDown, Package, Save, Undo2 } from "lucide-react";
+import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { ProductFormData, InventoryFieldConfig } from "@/types/inventory/inventory";
 import { findProductFormData, emptyProductFormData, inventorySelectOptions } from "@/services/inventory/inventory-service";
 
@@ -10,15 +10,40 @@ type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
   { title: "Product Profile", description: "Basic product identity and costing method.", fields: [{ key: "sku", label: "SKU", type: "text", required: true }, { key: "name", label: "Name", type: "text", required: true }, { key: "productType", label: "Product Type", type: "select", options: inventorySelectOptions.productTypes }, { key: "baseUom", label: "Base UOM", type: "select", options: inventorySelectOptions.uoms }, { key: "costingMethod", label: "Costing Method", type: "select", options: inventorySelectOptions.costingMethods }] },
-  { title: "Tracking & Flags", description: "Control inventory, purchase, sales, batch and serial behavior.", fields: [{ key: "serialTracked", label: "Serial Tracked", type: "checkbox" }, { key: "batchTracked", label: "Batch Tracked", type: "checkbox" }, { key: "isBatchManaged", label: "Batch Managed", type: "checkbox" }, { key: "isSerialManaged", label: "Serial Managed", type: "checkbox" }, { key: "inventoryItem", label: "Inventory Item", type: "checkbox" }, { key: "purchasable", label: "Purchasable", type: "checkbox" }, { key: "saleable", label: "Saleable", type: "checkbox" }] },
   { title: "Accounting", description: "Account mapping for inventory, COGS and sales.", fields: [{ key: "inventoryAccount", label: "Inventory Account", type: "text" }, { key: "cogsAccount", label: "COGS Account", type: "text" }, { key: "salesAccount", label: "Sales Account", type: "text" }] },
   { title: "Price & Supplier", description: "Pricing validity and supplier reference.", fields: [{ key: "priceType", label: "Price Type", type: "select", options: [{ value: "COST", label: "Cost" }, { value: "RETAIL", label: "Retail" }, { value: "WHOLESALE", label: "Wholesale" }] }, { key: "currency", label: "Currency", type: "text" }, { key: "price", label: "Price", type: "number" }, { key: "validFrom", label: "Valid From", type: "date" }, { key: "validTo", label: "Valid To", type: "date" }, { key: "supplier", label: "Supplier", type: "select", options: inventorySelectOptions.businessPartners }, { key: "supplierSku", label: "Supplier SKU", type: "text" }, { key: "costPrice", label: "Cost Price", type: "number" }, { key: "leadTimeDays", label: "Lead Time Days", type: "number" }] },
   { title: "Inventory", description: "Warehouse stock quantity and reorder setup.", fields: [{ key: "warehouse", label: "Warehouse", type: "select", options: inventorySelectOptions.warehouses }, { key: "quantity", label: "Quantity", type: "number" }, { key: "reservedQty", label: "Reserved Qty", type: "number" }, { key: "reorderLevel", label: "Reorder Level", type: "number" }] },
-  { title: "Attributes, Batch & Media", description: "Product attribute, batch, serial, image and tax details.", fields: [{ key: "attribute", label: "Attribute", type: "text" }, { key: "attributeValue", label: "Attribute Value", type: "textarea" }, { key: "batchNo", label: "Batch No", type: "text" }, { key: "expiryDate", label: "Expiry Date", type: "date" }, { key: "serialNo", label: "Serial No", type: "text" }, { key: "imageUrl", label: "Image URL", type: "textarea", colSpan: "full" }, { key: "isPrimary", label: "Primary Image", type: "checkbox" }, { key: "tax", label: "Product Tax", type: "select", options: inventorySelectOptions.taxes }] }
+  { title: "Attributes, Batch & Media", description: "Product attribute, batch, serial, image and tax details.", fields: [{ key: "attribute", label: "Attribute", type: "text" }, { key: "attributeValue", label: "Attribute Value", type: "textarea" }, { key: "batchNo", label: "Batch No", type: "text" }, { key: "expiryDate", label: "Expiry Date", type: "date" }, { key: "serialNo", label: "Serial No", type: "text" }, { key: "imageUrl", label: "Image URL", type: "textarea", colSpan: "full" }, { key: "tax", label: "Product Tax", type: "select", options: inventorySelectOptions.taxes }] }
+];
+
+const sidebarControlGroups: Array<{
+  title: string;
+  fields: Array<{ key: keyof ProductFormData; label: string }>;
+}> = [
+  {
+    title: "Tracking Controls",
+    fields: [
+      { key: "serialTracked", label: "Serial Tracked" },
+      { key: "batchTracked", label: "Batch Tracked" },
+      { key: "isBatchManaged", label: "Batch Managed" },
+      { key: "isSerialManaged", label: "Serial Managed" },
+    ],
+  },
+  {
+    title: "Commercial Flags",
+    fields: [
+      { key: "inventoryItem", label: "Inventory Item" },
+      { key: "purchasable", label: "Purchasable" },
+      { key: "saleable", label: "Saleable" },
+    ],
+  },
+  {
+    title: "Media Controls",
+    fields: [{ key: "isPrimary", label: "Primary Image" }],
+  },
 ];
 
 export default function ProductManagePage() {
-  const router = useRouter();
   const searchParams = useSearchParams();
 
   const mode = (searchParams.get("mode") ?? "create") as ManageMode;
@@ -26,22 +51,45 @@ export default function ProductManagePage() {
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<ProductFormData>(emptyProductFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyProductFormData);
-      return;
-    }
-
-    setFormData(findProductFormData(id));
-  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Product";
     if (isEditMode) return "Edit Product";
     return "Create New Product";
   }, [isEditMode, isViewMode]);
+
+  const initialFormData = useMemo(
+    () => (mode === "create" ? emptyProductFormData : findProductFormData(id)),
+    [id, mode],
+  );
+
+  return (
+    <ProductManageForm
+      key={`${mode}:${id ?? "new"}`}
+      id={id}
+      pageTitle={pageTitle}
+      isViewMode={isViewMode}
+      isEditMode={isEditMode}
+      initialFormData={initialFormData}
+    />
+  );
+}
+
+function ProductManageForm({
+  id,
+  pageTitle,
+  isViewMode,
+  isEditMode,
+  initialFormData,
+}: {
+  id: string | null;
+  pageTitle: string;
+  isViewMode: boolean;
+  isEditMode: boolean;
+  initialFormData: ProductFormData;
+}) {
+  const router = useRouter();
+  const [formData, setFormData] = useState<ProductFormData>(initialFormData);
 
   const updateForm = <K extends keyof ProductFormData>(key: K, value: ProductFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
@@ -106,24 +154,64 @@ export default function ProductManagePage() {
         </div>
 
         <div className="space-y-6 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <div className="mb-6 flex items-center gap-2">
-              <Package size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
-            </div>
-            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>This form uses inventory service-layer static data for now.</p>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
-                <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
-                  <AlertCircle size={16} /> Backend Ready
-                </div>
-                Replace the service function with ERP API integration when backend endpoints are ready.
-              </div>
-            </div>
-          </div>
+          {sidebarControlGroups.map((group) => (
+            <SidebarControlCard
+              key={group.title}
+              title={group.title}
+              fields={group.fields}
+              values={formData}
+              disabled={isViewMode}
+              onChange={updateForm}
+            />
+          ))}
         </div>
       </div>
     </form>
+  );
+}
+
+function SidebarControlCard({
+  title,
+  fields,
+  values,
+  disabled,
+  onChange,
+}: {
+  title: string;
+  fields: Array<{ key: keyof ProductFormData; label: string }>;
+  values: ProductFormData;
+  disabled: boolean;
+  onChange: <K extends keyof ProductFormData>(key: K, value: ProductFormData[K]) => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+      <div className="mb-6 flex items-center gap-2">
+        <Package size={18} className="text-accent-blue" />
+        <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
+      </div>
+
+      <div className="space-y-4">
+        {fields.map((field) => (
+          <label
+            key={field.key}
+            className="group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white"
+          >
+            <div className="pr-4">
+              <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">
+                {field.label}
+              </p>
+            </div>
+            <input
+              type="checkbox"
+              disabled={disabled}
+              checked={Boolean(values[field.key])}
+              onChange={(event) => onChange(field.key, event.target.checked as ProductFormData[typeof field.key])}
+              className="h-5 w-5 shrink-0 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+            />
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 
