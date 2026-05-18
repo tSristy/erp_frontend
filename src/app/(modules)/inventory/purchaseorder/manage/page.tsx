@@ -1,0 +1,396 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
+import type { PurchaseOrderFormData, InventoryFieldConfig, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
+import { findPurchaseOrderFormData, emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost } from "@/services/inventory/inventory-service";
+
+type ManageMode = "create" | "edit" | "view";
+
+const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
+  { title: "Purchase Order", description: "Create purchase order information.", fields: [{ key: "poNo", label: "PO No", type: "text", required: true }, { key: "poDate", label: "PO Date", type: "date" }, { key: "vendor", label: "Vendor", type: "select", options: inventorySelectOptions.businessPartners }, { key: "warehouse", label: "Warehouse", type: "select", options: inventorySelectOptions.warehouses }, { key: "status", label: "Status", type: "select", options: inventorySelectOptions.poStatus }, { key: "orderType", label: "Order Type", type: "select", options: inventorySelectOptions.orderTypes }, { key: "expectedDeliveryDate", label: "Expected Delivery", type: "date" }, { key: "workflowInstanceId", label: "Workflow Instance ID", type: "number" }, { key: "totalAmount", label: "Total Amount", type: "number" }, { key: "taxAmount", label: "Tax Amount", type: "number" }, { key: "discountAmount", label: "Discount Amount", type: "number" }, { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" }] }
+];
+
+export default function PurchaseOrderManagePage() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+
+  const mode = (searchParams.get("mode") ?? "create") as ManageMode;
+  const id = searchParams.get("id");
+
+  const isViewMode = mode === "view";
+  const isEditMode = mode === "edit";
+  const [formData, setFormData] = useState<PurchaseOrderFormData>(emptyPurchaseOrderFormData);
+
+  useEffect(() => {
+    if (mode === "create") {
+      setFormData(emptyPurchaseOrderFormData);
+      return;
+    }
+
+    setFormData(findPurchaseOrderFormData(id));
+  }, [id, mode]);
+
+  const pageTitle = useMemo(() => {
+    if (isViewMode) return "View Purchase Order";
+    if (isEditMode) return "Edit Purchase Order";
+    return "Create New Purchase Order";
+  }, [isEditMode, isViewMode]);
+
+  const updateForm = <K extends keyof PurchaseOrderFormData>(key: K, value: PurchaseOrderFormData[K]) => {
+    setFormData((previous) => ({ ...previous, [key]: value }));
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+
+    if (isViewMode) {
+      router.back();
+      return;
+    }
+
+    console.log(isEditMode ? "Updating inventory record:" : "Creating inventory record:", { id, ...formData });
+    router.push("/inventory/purchaseorder");
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
+      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
+          <p className="text-xs font-medium text-slate-500">Manage purchase order header, details and landed costs.</p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+          >
+            <Undo2 size={16} />
+            {isViewMode ? "Back" : "Discard"}
+          </button>
+
+          {!isViewMode && (
+            <button
+              type="submit"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+            >
+              <Save size={16} />
+              {isEditMode ? "Update now" : "Save now"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          {formSections.map((section) => (
+            <InventoryFormSection
+              key={section.title}
+              title={section.title}
+              description={section.description}
+              fields={section.fields}
+              formData={formData}
+              disabled={isViewMode}
+              onChange={updateForm}
+            />
+          ))}
+
+          <PurchaseOrderDetailsSection
+            details={formData.details}
+            disabled={isViewMode}
+            onChange={(details) => updateForm("details", details)}
+          />
+        </div>
+
+        <div className="space-y-6 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="mb-6 flex items-center gap-2">
+              <Package size={18} className="text-accent-blue" />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
+            </div>
+            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
+              <p>This form uses inventory service-layer static data for now.</p>
+              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
+                <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
+                  <AlertCircle size={16} /> Backend Ready
+                </div>
+                Replace the service function with ERP API integration when backend endpoints are ready.
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function InventoryFormSection<T extends object>({
+  title,
+  description,
+  fields,
+  formData,
+  disabled,
+  onChange,
+}: {
+  title: string;
+  description?: string;
+  fields: InventoryFieldConfig[];
+  formData: T;
+  disabled: boolean;
+  onChange: <K extends keyof T>(key: K, value: T[K]) => void;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+      <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+        <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+          <Package size={18} />
+        </div>
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
+          {description && <p className="text-xs text-slate-500">{description}</p>}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+        {fields.map((field) => (
+          <InventoryField
+            key={field.key}
+            field={field}
+            value={formData[field.key as keyof T]}
+            disabled={disabled}
+            onChange={(value) => onChange(field.key as keyof T, value as T[keyof T])}
+          />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function InventoryField({
+  field,
+  value,
+  disabled,
+  onChange,
+}: {
+  field: InventoryFieldConfig;
+  value: unknown;
+  disabled: boolean;
+  onChange: (value: string | boolean) => void;
+}) {
+  const inputClasses =
+    "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+  const wrapperClass = field.colSpan === "full" ? "md:col-span-2" : "";
+
+  if (field.type === "checkbox") {
+    return (
+      <label className={`${wrapperClass} group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white`}>
+        <div>
+          <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">{field.label}</p>
+          <p className="text-[10px] text-slate-500">Toggle this option for the record.</p>
+        </div>
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={Boolean(value)}
+          onChange={(event) => onChange(event.target.checked)}
+          className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+        />
+      </label>
+    );
+  }
+
+  return (
+    <div className={wrapperClass}>
+      <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        {field.label}
+      </label>
+
+      {field.type === "select" ? (
+        <div className="relative">
+          <select
+            disabled={disabled}
+            value={String(value ?? "")}
+            onChange={(event) => onChange(event.target.value)}
+            className={`${inputClasses} appearance-none pr-10`}
+          >
+            <option value="">Select {field.label}</option>
+            {field.options?.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+        </div>
+      ) : field.type === "textarea" ? (
+        <textarea
+          disabled={disabled}
+          value={String(value ?? "")}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}`}
+          rows={4}
+          className={inputClasses}
+        />
+      ) : (
+        <input
+          type={field.type}
+          disabled={disabled}
+          value={String(value ?? "")}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}`}
+          className={inputClasses}
+        />
+      )}
+    </div>
+  );
+}
+
+function PurchaseOrderDetailsSection({
+  details,
+  disabled,
+  onChange,
+}: {
+  details: PurchaseOrderDetailFormData[];
+  disabled: boolean;
+  onChange: (details: PurchaseOrderDetailFormData[]) => void;
+}) {
+  const addDetail = () => onChange([...details, createPurchaseOrderDetail(Date.now())]);
+  const updateDetail = (index: number, patch: Partial<PurchaseOrderDetailFormData>) => {
+    onChange(details.map((detail, current) => (current === index ? { ...detail, ...patch } : detail)));
+  };
+  const removeDetail = (index: number) => onChange(details.filter((_, current) => current !== index));
+
+  return (
+    <DynamicCard title="Purchase Order Details" onAdd={disabled ? undefined : addDetail}>
+      {details.map((detail, index) => (
+        <div key={detail.id} className="rounded-2xl border border-slate-100 bg-slate-50/40 p-5">
+          <div className="mb-5 flex items-center justify-between">
+            <h4 className="text-xs font-black uppercase tracking-tight text-slate-700">Detail Line {index + 1}</h4>
+            {!disabled && details.length > 1 && (
+              <button type="button" onClick={() => removeDetail(index)} className="rounded-lg p-2 text-red-500 hover:bg-red-50">
+                <Trash2 size={16} />
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <SmallSelect label="Product" value={detail.product} options={inventorySelectOptions.products} disabled={disabled} onChange={(value) => updateDetail(index, { product: value })} />
+            <SmallInput label="Ordered Qty" value={detail.orderedQty} disabled={disabled} onChange={(value) => updateDetail(index, { orderedQty: value })} />
+            <SmallInput label="Received Qty" value={detail.receivedQty} disabled={disabled} onChange={(value) => updateDetail(index, { receivedQty: value })} />
+            <SmallInput label="Returned Qty" value={detail.returnedQty} disabled={disabled} onChange={(value) => updateDetail(index, { returnedQty: value })} />
+            <SmallInput label="Unit Price" value={detail.unitPrice} disabled={disabled} onChange={(value) => updateDetail(index, { unitPrice: value })} />
+            <SmallInput label="Total Price" value={detail.totalPrice} disabled={disabled} onChange={(value) => updateDetail(index, { totalPrice: value })} />
+          </div>
+          <PurchaseOrderCosts costs={detail.costs} disabled={disabled} onChange={(costs) => updateDetail(index, { costs })} />
+        </div>
+      ))}
+    </DynamicCard>
+  );
+}
+
+function PurchaseOrderCosts({
+  costs,
+  disabled,
+  onChange,
+}: {
+  costs: PurchaseOrderDetailFormData["costs"];
+  disabled: boolean;
+  onChange: (costs: PurchaseOrderDetailFormData["costs"]) => void;
+}) {
+  const addCost = () => onChange([...costs, createPurchaseOrderDetailCost(Date.now())]);
+  const updateCost = (index: number, patch: Partial<PurchaseOrderDetailFormData["costs"][number]>) => {
+    onChange(costs.map((cost, current) => (current === index ? { ...cost, ...patch } : cost)));
+  };
+
+  return (
+    <div className="mt-5 rounded-2xl border border-blue-100 bg-white p-4">
+      <div className="mb-4 flex items-center justify-between">
+        <h5 className="text-[11px] font-black uppercase tracking-widest text-slate-600">Detail Costs</h5>
+        {!disabled && (
+          <button type="button" onClick={addCost} className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-[11px] font-bold uppercase text-accent-blue hover:bg-blue-100">
+            <Plus size={14} /> Add Cost
+          </button>
+        )}
+      </div>
+      <div className="space-y-3">
+        {costs.map((cost, index) => (
+          <div key={cost.id} className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            <SmallSelect label="Cost Head" value={cost.costHead} options={inventorySelectOptions.costHeads} disabled={disabled} onChange={(value) => updateCost(index, { costHead: value })} />
+            <SmallInput label="Amount" value={cost.amount} disabled={disabled} onChange={(value) => updateCost(index, { amount: value })} />
+            <label className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
+              <span className="text-xs font-bold text-slate-600">Inventory Cost</span>
+              <input type="checkbox" disabled={disabled} checked={cost.includedInInventoryCost} onChange={(event) => updateCost(index, { includedInInventoryCost: event.target.checked })} className="h-4 w-4 accent-accent-blue" />
+            </label>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function DynamicCard({
+  title,
+  onAdd,
+  children,
+}: {
+  title: string;
+  onAdd?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+      <div className="mb-6 flex items-center justify-between border-b border-slate-50 pb-4">
+        <div className="flex items-center gap-2">
+          <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+            <Package size={18} />
+          </div>
+          <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
+        </div>
+        {onAdd && (
+          <button type="button" onClick={onAdd} className="flex items-center gap-2 rounded-lg bg-accent-blue px-4 py-2 text-xs font-bold uppercase text-white hover:bg-blue-700">
+            <Plus size={15} /> Add Line
+          </button>
+        )}
+      </div>
+      <div className="space-y-4">{children}</div>
+    </div>
+  );
+}
+
+function SmallInput({ label, value, disabled, onChange }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void }) {
+  return (
+    <div>
+      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>
+      <input disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50" />
+    </div>
+  );
+}
+
+function SmallSelect({
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: { value: string; label: string }[];
+  disabled: boolean;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>
+      <select disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
+        <option value="">Select {label}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>{option.label}</option>
+        ))}
+      </select>
+    </div>
+  );
+}
+

@@ -1,102 +1,15 @@
-export type ManageMode = "create" | "edit" | "view";
+import type {
+  BranchRecord,
+  CompanyRecord,
+  LocationRecord,
+  OrganizationListResponse,
+  WarehouseRecord,
+} from "@/types/organizations/organization";
 
-export type CompanyRecord = {
-  id: number;
-  code: string;
-  name: string;
-  shortName: string;
-  email: string;
-  phone: string;
-  mobile: string;
-  website: string;
-  country: string;
-  division: string;
-  district: string;
-  city: string;
-  zipCode: string;
-  address: string;
-  taxNumber: string;
-  vatNumber: string;
-  tradeLicenseNo: string;
-  currencyCode: string;
-  timezone: string;
-  languageCode: string;
-  logoUrl: string;
-  active: boolean;
-  startDate: string;
-  endDate: string;
-};
-
-export type BranchRecord = {
-  id: number;
-  code: string;
-  name: string;
-  shortName: string;
-  branchType: string;
-  email: string;
-  phone: string;
-  country: string;
-  city: string;
-  zipCode: string;
-  address: string;
-  active: boolean;
-  headOffice: boolean;
-  company: string;
-};
-
-export type LocationRecord = {
-  id: number;
-  code: string;
-  name: string;
-  type: string;
-  active: boolean;
-  pickable: boolean;
-  receivable: boolean;
-  dispatchable: boolean;
-  quarantine: boolean;
-  damageLocation: boolean;
-  returnLocation: boolean;
-  sequenceNo: string;
-  maxWeight: string;
-  maxVolume: string;
-  currentCapacity: string;
-  remarks: string;
-  parent: string;
-};
-
-export type WarehouseRecord = {
-  id: number;
-  code: string;
-  name: string;
-  shortName: string;
-  type: string;
-  warehouseCategory: string;
-  displayOrder: string;
-  active: boolean;
-  defaultWarehouse: boolean;
-  allowNegativeStock: boolean;
-  batchManaged: boolean;
-  serialManaged: boolean;
-  binManaged: boolean;
-  quarantineEnabled: boolean;
-  contactPerson: string;
-  email: string;
-  phone: string;
-  country: string;
-  city: string;
-  zipCode: string;
-  address: string;
-  latitude: string;
-  longitude: string;
-  effectiveFrom: string;
-  effectiveTo: string;
-  remarks: string;
-  branch: string;
-  inventoryAccount: string;
-  cogsAccount: string;
-  salesRevenueAccount: string;
-  salesReturnAccount: string;
-  wipAccount: string;
+type FetchParams = {
+  page: number;
+  limit: number;
+  search?: string;
 };
 
 export const companyRecords: CompanyRecord[] = [
@@ -413,10 +326,91 @@ export const accountOptions = [
   "Work in Progress",
 ];
 
-export function resolveManageMode(value: string | null): ManageMode {
-  if (value === "edit" || value === "view") {
-    return value;
-  }
+export async function fetchCompanies(
+  params: FetchParams,
+): Promise<OrganizationListResponse<CompanyRecord>> {
+  return filterAndPaginate(companyRecords, params, [
+    "code",
+    "name",
+    "email",
+    "mobile",
+    "address",
+  ]);
+}
 
-  return "create";
+export async function fetchBranches(
+  params: FetchParams,
+): Promise<OrganizationListResponse<BranchRecord>> {
+  return filterAndPaginate(branchRecords, params, [
+    "code",
+    "name",
+    "company",
+    "email",
+    "phone",
+    "address",
+  ]);
+}
+
+export async function fetchLocations(
+  params: FetchParams,
+): Promise<OrganizationListResponse<LocationRecord>> {
+  return filterAndPaginate(locationRecords, params, [
+    "code",
+    "name",
+    "type",
+    "parent",
+    "remarks",
+  ]);
+}
+
+export async function fetchWarehouses(
+  params: FetchParams,
+): Promise<OrganizationListResponse<WarehouseRecord>> {
+  return filterAndPaginate(warehouseRecords, params, [
+    "code",
+    "name",
+    "branch",
+    "type",
+    "warehouseCategory",
+  ]);
+}
+
+export function findCompany(id: string | null): CompanyRecord | undefined {
+  return companyRecords.find((item) => String(item.id) === id);
+}
+
+export function findBranch(id: string | null): BranchRecord | undefined {
+  return branchRecords.find((item) => String(item.id) === id);
+}
+
+export function findLocation(id: string | null): LocationRecord | undefined {
+  return locationRecords.find((item) => String(item.id) === id);
+}
+
+export function findWarehouse(id: string | null): WarehouseRecord | undefined {
+  return warehouseRecords.find((item) => String(item.id) === id);
+}
+
+function filterAndPaginate<T extends { id: number }>(
+  records: T[],
+  params: FetchParams,
+  searchKeys: Array<keyof T>,
+): Promise<OrganizationListResponse<T>> {
+  const search = params.search?.trim().toLowerCase() ?? "";
+
+  const filtered = search
+    ? records.filter((record) =>
+        searchKeys.some((key) =>
+          String(record[key]).toLowerCase().includes(search),
+        ),
+      )
+    : records;
+
+  const start = (params.page - 1) * params.limit;
+  const end = start + params.limit;
+
+  return Promise.resolve({
+    data: filtered.slice(start, end),
+    total: filtered.length,
+  });
 }
