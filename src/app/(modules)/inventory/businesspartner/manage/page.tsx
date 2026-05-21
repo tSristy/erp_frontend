@@ -9,10 +9,36 @@ import { findBusinessPartnerFormData, emptyBusinessPartnerFormData, inventorySel
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Partner Profile", description: "Core business partner identity and contact information.", fields: [{ key: "code", label: "Code", type: "text", required: true }, { key: "name", label: "Name", type: "text", required: true }, { key: "partnerType", label: "Partner Type", type: "select", options: inventorySelectOptions.partnerTypes }, { key: "role", label: "Role", type: "select", options: inventorySelectOptions.roleTypes }, { key: "email", label: "Email", type: "email" }, { key: "phone", label: "Phone", type: "text" }, { key: "mobile", label: "Mobile", type: "text" }, { key: "website", label: "Website", type: "text" }, { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" }] },
-  { title: "Address", description: "Address information for billing or shipping.", fields: [{ key: "addressType", label: "Address Type", type: "select", options: [{ value: "BILLING", label: "Billing" }, { value: "SHIPPING", label: "Shipping" }] }, { key: "country", label: "Country", type: "text" }, { key: "city", label: "City", type: "text" }, { key: "zipCode", label: "Zip Code", type: "text" }, { key: "addressLine", label: "Address Line", type: "textarea", colSpan: "full" }] },
-  { title: "Financial", description: "Partner credit, tax, currency and bank details.", fields: [{ key: "creditLimit", label: "Credit Limit", type: "number" }, { key: "paymentTermDays", label: "Payment Term Days", type: "number" }, { key: "currency", label: "Currency", type: "select", options: [{ value: "BDT", label: "BDT" }, { value: "USD", label: "USD" }] }, { key: "taxNumber", label: "Tax Number", type: "text" }, { key: "vatNumber", label: "VAT Number", type: "text" }, { key: "bankAccount", label: "Bank Account", type: "text" }] },
-  { title: "Accounts", description: "ERP account mapping for this partner.", fields: [{ key: "grnClearingAccount", label: "GRN Clearing Account", type: "text" }, { key: "accountsReceivableAccount", label: "Accounts Receivable Account", type: "text" }] }
+  { title: "Partner Profile", description: "Core business partner identity and contact information.", fields: [
+    { key: "code", label: "Code", type: "text", required: true }, 
+    { key: "name", label: "Name", type: "text", required: true }, 
+    { key: "partnerType", label: "Partner Type", type: "select", options: inventorySelectOptions.partnerTypes }, 
+    { key: "role", label: "Role", type: "select", options: inventorySelectOptions.roleTypes }, 
+    { key: "email", label: "Email", type: "email" }, 
+    { key: "phone", label: "Phone", type: "text" }, 
+    { key: "mobile", label: "Mobile", type: "text" }, 
+    { key: "website", label: "Website", type: "text" }, 
+    { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" }
+  ] },
+  { title: "Address", description: "Address information for billing or shipping.", fields: [
+    { key: "addressType", label: "Address Type", type: "select", options: [{ value: "BILLING", label: "Billing" }, { value: "SHIPPING", label: "Shipping" }] }, 
+    { key: "country", label: "Country", type: "text" }, 
+    { key: "city", label: "City", type: "text" }, 
+    { key: "zipCode", label: "Zip Code", type: "text" }, 
+    { key: "addressLine", label: "Address Line", type: "textarea", colSpan: "full" }
+  ] },
+  { title: "Financial", description: "Partner credit, tax, currency and bank details.", fields: [
+    { key: "creditLimit", label: "Credit Limit", type: "number" }, 
+    { key: "paymentTermDays", label: "Payment Term Days", type: "number" }, 
+    { key: "currency", label: "Currency", type: "select", options: [{ value: "BDT", label: "BDT" }, { value: "USD", label: "USD" }] }, 
+    { key: "taxNumber", label: "Tax Number", type: "text" }, 
+    { key: "vatNumber", label: "VAT Number", type: "text" }, 
+    { key: "bankAccount", label: "Bank Account", type: "text" }
+  ] },
+  { title: "Accounts", description: "ERP account mapping for this partner.", fields: [
+    { key: "grnClearingAccount", label: "GRN Clearing Account", type: "text" }, 
+    { key: "accountsReceivableAccount", label: "Accounts Receivable Account", type: "text" }
+  ] }
 ];
 
 const sidebarToggleFields: Array<{

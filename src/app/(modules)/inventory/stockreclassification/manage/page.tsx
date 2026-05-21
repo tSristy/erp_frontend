@@ -9,7 +9,11 @@ import { findStockReclassificationFormData, emptyStockReclassificationFormData, 
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Reclassification Header", description: "Create stock reclassification header information.", fields: [{ key: "reclassNo", label: "Reclass No", type: "text", required: true }, { key: "reclassDate", label: "Reclass Date", type: "date" }, { key: "warehouse", label: "Warehouse", type: "select", options: inventorySelectOptions.warehouses }, { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus }] }
+  { title: "Reclassification Header", description: "Create stock reclassification header information.", fields: [
+    { key: "reclassNo", label: "Reclass No", type: "text", required: true }, 
+    { key: "reclassDate", label: "Reclass Date", type: "date" }, 
+    { key: "warehouse", label: "Warehouse", type: "select", options: inventorySelectOptions.warehouses }, 
+    { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus }] }
 ];
 
 export default function StockReclassificationManagePage() {

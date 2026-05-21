@@ -9,7 +9,12 @@ import { findCostHeadFormData, emptyCostHeadFormData, inventorySelectOptions } f
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Cost Head Information", description: "Define inventory and landed cost heads.", fields: [{ key: "code", label: "Code", type: "text", required: true }, { key: "name", label: "Name", type: "text", required: true }, { key: "type", label: "Type", type: "select", options: inventorySelectOptions.costHeadTypes }] }
+  { title: "Cost Head Information", description: "Define inventory and landed cost heads.", 
+    fields: [
+      { key: "code", label: "Code", type: "text", required: true }, 
+      { key: "name", label: "Name", type: "text", required: true }, 
+      { key: "type", label: "Type", type: "select", options: inventorySelectOptions.costHeadTypes }
+    ] }
 ];
 
 export default function CostHeadManagePage() {

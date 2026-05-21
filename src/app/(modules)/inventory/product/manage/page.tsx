@@ -9,11 +9,44 @@ import { findProductFormData, emptyProductFormData, inventorySelectOptions } fro
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Product Profile", description: "Basic product identity and costing method.", fields: [{ key: "sku", label: "SKU", type: "text", required: true }, { key: "name", label: "Name", type: "text", required: true }, { key: "productType", label: "Product Type", type: "select", options: inventorySelectOptions.productTypes }, { key: "baseUom", label: "Base UOM", type: "select", options: inventorySelectOptions.uoms }, { key: "costingMethod", label: "Costing Method", type: "select", options: inventorySelectOptions.costingMethods }] },
-  { title: "Accounting", description: "Account mapping for inventory, COGS and sales.", fields: [{ key: "inventoryAccount", label: "Inventory Account", type: "text" }, { key: "cogsAccount", label: "COGS Account", type: "text" }, { key: "salesAccount", label: "Sales Account", type: "text" }] },
-  { title: "Price & Supplier", description: "Pricing validity and supplier reference.", fields: [{ key: "priceType", label: "Price Type", type: "select", options: [{ value: "COST", label: "Cost" }, { value: "RETAIL", label: "Retail" }, { value: "WHOLESALE", label: "Wholesale" }] }, { key: "currency", label: "Currency", type: "text" }, { key: "price", label: "Price", type: "number" }, { key: "validFrom", label: "Valid From", type: "date" }, { key: "validTo", label: "Valid To", type: "date" }, { key: "supplier", label: "Supplier", type: "select", options: inventorySelectOptions.businessPartners }, { key: "supplierSku", label: "Supplier SKU", type: "text" }, { key: "costPrice", label: "Cost Price", type: "number" }, { key: "leadTimeDays", label: "Lead Time Days", type: "number" }] },
-  { title: "Inventory", description: "Warehouse stock quantity and reorder setup.", fields: [{ key: "warehouse", label: "Warehouse", type: "select", options: inventorySelectOptions.warehouses }, { key: "quantity", label: "Quantity", type: "number" }, { key: "reservedQty", label: "Reserved Qty", type: "number" }, { key: "reorderLevel", label: "Reorder Level", type: "number" }] },
-  { title: "Attributes, Batch & Media", description: "Product attribute, batch, serial, image and tax details.", fields: [{ key: "attribute", label: "Attribute", type: "text" }, { key: "attributeValue", label: "Attribute Value", type: "textarea" }, { key: "batchNo", label: "Batch No", type: "text" }, { key: "expiryDate", label: "Expiry Date", type: "date" }, { key: "serialNo", label: "Serial No", type: "text" }, { key: "imageUrl", label: "Image URL", type: "textarea", colSpan: "full" }, { key: "tax", label: "Product Tax", type: "select", options: inventorySelectOptions.taxes }] }
+  { title: "Product Profile", description: "Basic product identity and costing method.", fields: [
+    { key: "sku", label: "SKU", type: "text", required: true }, 
+    { key: "name", label: "Name", type: "text", required: true }, 
+    { key: "productType", label: "Product Type", type: "select", options: inventorySelectOptions.productTypes }, 
+    { key: "baseUom", label: "Base UOM", type: "select", options: inventorySelectOptions.uoms }, 
+    { key: "costingMethod", label: "Costing Method", type: "select", options: inventorySelectOptions.costingMethods }
+  ] },
+  { title: "Accounting", description: "Account mapping for inventory, COGS and sales.", fields: [
+    { key: "inventoryAccount", label: "Inventory Account", type: "text" }, 
+    { key: "cogsAccount", label: "COGS Account", type: "text" }, 
+    { key: "salesAccount", label: "Sales Account", type: "text" }
+  ] },
+  { title: "Price & Supplier", description: "Pricing validity and supplier reference.", fields: [
+    { key: "priceType", label: "Price Type", type: "select", options: [{ value: "COST", label: "Cost" }, { value: "RETAIL", label: "Retail" }, { value: "WHOLESALE", label: "Wholesale" }] }, 
+    { key: "currency", label: "Currency", type: "text" }, 
+    { key: "price", label: "Price", type: "number" }, 
+    { key: "validFrom", label: "Valid From", type: "date" }, 
+    { key: "validTo", label: "Valid To", type: "date" }, 
+    { key: "supplier", label: "Supplier", type: "select", options: inventorySelectOptions.businessPartners }, 
+    { key: "supplierSku", label: "Supplier SKU", type: "text" }, 
+    { key: "costPrice", label: "Cost Price", type: "number" }, 
+    { key: "leadTimeDays", label: "Lead Time Days", type: "number" }
+  ] },
+  { title: "Inventory", description: "Warehouse stock quantity and reorder setup.", fields: [
+    { key: "warehouse", label: "Warehouse", type: "select", options: inventorySelectOptions.warehouses }, 
+    { key: "quantity", label: "Quantity", type: "number" }, 
+    { key: "reservedQty", label: "Reserved Qty", type: "number" }, 
+    { key: "reorderLevel", label: "Reorder Level", type: "number" }
+  ] },
+  { title: "Attributes, Batch & Media", description: "Product attribute, batch, serial, image and tax details.", fields: [
+    { key: "attribute", label: "Attribute", type: "text" }, 
+    { key: "attributeValue", label: "Attribute Value", type: "textarea" }, 
+    { key: "batchNo", label: "Batch No", type: "text" }, 
+    { key: "expiryDate", label: "Expiry Date", type: "date" }, 
+    { key: "serialNo", label: "Serial No", type: "text" }, 
+    { key: "imageUrl", label: "Image URL", type: "textarea", colSpan: "full" }, 
+    { key: "tax", label: "Product Tax", type: "select", options: inventorySelectOptions.taxes }
+  ] }
 ];
 
 const sidebarControlGroups: Array<{

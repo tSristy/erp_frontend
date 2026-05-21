@@ -9,7 +9,10 @@ import { findUnitOfMeasureFormData, emptyUnitOfMeasureFormData } from "@/service
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Unit Information", description: "Create measuring units for products and stock.", fields: [{ key: "code", label: "Code", type: "text", required: true }, { key: "name", label: "Name", type: "text", required: true }] }
+  { title: "Unit Information", description: "Create measuring units for products and stock.", fields: [
+    { key: "code", label: "Code", type: "text", required: true },
+    { key: "name", label: "Name", type: "text", required: true }
+  ] }
 ];
 
 export default function UnitOfMeasureManagePage() {

@@ -9,7 +9,9 @@ import { findAttributeFormData, emptyAttributeFormData } from "@/services/invent
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Attribute Information", description: "Define the attribute name used for product specifications.", fields: [{ key: "name", label: "Name", type: "text", required: true, colSpan: "full" }] }
+  { title: "Attribute Information", description: "Define the attribute name used for product specifications.", fields: [
+    { key: "name", label: "Name", type: "text", required: true, colSpan: "full" }
+  ] }
 ];
 
 export default function AttributeManagePage() {

@@ -9,7 +9,10 @@ import { findCategoryFormData, emptyCategoryFormData, inventorySelectOptions } f
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Category Information", description: "Create or update product category hierarchy.", fields: [{ key: "name", label: "Name", type: "text", required: true }, { key: "parent", label: "Parent Category", type: "select", options: inventorySelectOptions.categories }] }
+  { title: "Category Information", description: "Create or update product category hierarchy.", fields: [
+    { key: "name", label: "Name", type: "text", required: true },
+    { key: "parent", label: "Parent Category", type: "select", options: inventorySelectOptions.categories }
+  ] }
 ];
 
 export default function CategoryManagePage() {

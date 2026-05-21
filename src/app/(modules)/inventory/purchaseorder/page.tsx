@@ -13,34 +13,31 @@ const columns: Column<PurchaseOrderData>[] = [
     header: "PO No",
     key: "poNo",
     render: (record) => (
-      <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.poNo)}</span>
-        {"name" in record && record.name && (
-          <span className="text-[11px] text-slate-500">{String(record.name)}</span>
-        )}
-      </div>
+      <span className="font-semibold leading-tight text-slate-900">
+        {formatValue(record.poNo)}
+      </span>
     ),
-  } ,
+  },
   {
     header: "Date",
     key: "poDate",
     render: (record) => <span className="text-slate-500">{formatValue(record.poDate)}</span>,
-  } ,
+  },
   {
     header: "Vendor",
     key: "vendor",
     render: (record) => <span className="text-slate-500">{formatValue(record.vendor)}</span>,
-  } ,
+  },
   {
     header: "Warehouse",
     key: "warehouse",
     render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
-  } ,
+  },
   {
     header: "Status",
     key: "status",
     render: (record) => <Badge variant={getBadgeVariant(record.status)}>{formatValue(record.status)}</Badge>,
-  } ,
+  },
   {
     header: "Total",
     key: "totalAmount",

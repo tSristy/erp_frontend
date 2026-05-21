@@ -9,7 +9,13 @@ import { findStockTransferFormData, emptyStockTransferFormData, inventorySelectO
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Transfer Header", description: "Create stock transfer header information.", fields: [{ key: "transferNo", label: "Transfer No", type: "text", required: true }, { key: "transferDate", label: "Transfer Date", type: "date" }, { key: "sourceWarehouse", label: "Source Warehouse", type: "select", options: inventorySelectOptions.warehouses }, { key: "destinationWarehouse", label: "Destination Warehouse", type: "select", options: inventorySelectOptions.warehouses }, { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus }] }
+  { title: "Transfer Header", description: "Create stock transfer header information.", fields: [
+    { key: "transferNo", label: "Transfer No", type: "text", required: true },
+    { key: "transferDate", label: "Transfer Date", type: "date" },
+    { key: "sourceWarehouse", label: "Source Warehouse", type: "select", options: inventorySelectOptions.warehouses },
+    { key: "destinationWarehouse", label: "Destination Warehouse", type: "select", options: inventorySelectOptions.warehouses },
+    { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus }
+  ] }
 ];
 
 export default function StockTransferManagePage() {

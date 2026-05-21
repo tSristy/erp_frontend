@@ -9,7 +9,11 @@ import { findVendorDetailFormData, emptyVendorDetailFormData, inventorySelectOpt
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Vendor Information", description: "Configure vendor lead time and supplier profile.", fields: [{ key: "partner", label: "Partner", type: "select", required: true, options: inventorySelectOptions.businessPartners }, { key: "leadTimeDays", label: "Lead Time Days", type: "number" }, { key: "supplierType", label: "Supplier Type", type: "select", options: inventorySelectOptions.supplierTypes }] }
+  { title: "Vendor Information", description: "Configure vendor lead time and supplier profile.", fields: [
+    { key: "partner", label: "Partner", type: "select", required: true, options: inventorySelectOptions.businessPartners },
+    { key: "leadTimeDays", label: "Lead Time Days", type: "number" },
+    { key: "supplierType", label: "Supplier Type", type: "select", options: inventorySelectOptions.supplierTypes }
+  ] }
 ];
 
 export default function VendorDetailManagePage() {
