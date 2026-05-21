@@ -111,7 +111,7 @@ export interface DeliveryNoteDetailFormData {
   invoicedQuantity: number;
   unitCost: number;
   batch: string;
-  serialNumbers: string;
+  serialNumbers: string[];
 }
 
 export interface DeliveryNoteFormData {

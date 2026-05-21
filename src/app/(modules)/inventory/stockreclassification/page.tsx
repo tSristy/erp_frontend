@@ -13,14 +13,11 @@ const columns: Column<StockReclassificationData>[] = [
     header: "Reclass No",
     key: "reclassNo",
     render: (record) => (
-      <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.reclassNo)}</span>
-        {"name" in record && record.name && (
-          <span className="text-[11px] text-slate-500">{String(record.name)}</span>
-        )}
-      </div>
+      <span className="font-semibold leading-tight text-slate-900">
+        {formatValue(record.reclassNo)}
+      </span>
     ),
-  } ,
+  },
   {
     header: "Date",
     key: "reclassDate",

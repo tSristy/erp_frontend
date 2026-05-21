@@ -13,14 +13,11 @@ const columns: Column<StockTransferData>[] = [
     header: "Transfer No",
     key: "transferNo",
     render: (record) => (
-      <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.transferNo)}</span>
-        {"name" in record && record.name && (
-          <span className="text-[11px] text-slate-500">{String(record.name)}</span>
-        )}
-      </div>
+      <span className="font-semibold leading-tight text-slate-900">
+        {formatValue(record.transferNo)}
+      </span>
     ),
-  } ,
+  },
   {
     header: "Date",
     key: "transferDate",

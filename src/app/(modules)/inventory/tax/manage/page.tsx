@@ -9,7 +9,10 @@ import { findTaxFormData, emptyTaxFormData } from "@/services/inventory/inventor
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Tax Information", description: "Configure inventory tax rate.", fields: [{ key: "name", label: "Name", type: "text", required: true }, { key: "rate", label: "Rate (%)", type: "number", required: true }] }
+  { title: "Tax Information", description: "Configure inventory tax rate.", fields: [
+    { key: "name", label: "Name", type: "text", required: true },
+    { key: "rate", label: "Rate (%)", type: "number", required: true }
+  ] }
 ];
 
 export default function TaxManagePage() {

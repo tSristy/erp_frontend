@@ -27,7 +27,8 @@ const orderTypeOptions = [
 ];
 
 const headerFields: SalesFieldConfig[] = [
-  { key: "orderNo", label: "Order No", type: "text", colSpan: "full" },
+  { key: "orderNo", label: "Order No", type: "text"},
+  // { key: "orderNo", label: "Order No", type: "text", colSpan: "full" },
   { key: "orderDate", label: "Order Date", type: "date" },
   { key: "status", label: "Status", type: "select", options: orderStatusOptions },
   { key: "customer", label: "Customer", type: "select", options: salesSelectOptions.customers },

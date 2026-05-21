@@ -267,8 +267,26 @@ const deliveryNoteFormSeed: Record<string, DeliveryNoteFormData> = {
     warehouse: "MAIN-WH",
     deliveryType: "OUTBOUND",
     details: [
-      { id: 1, salesOrderDetail: "SOD-1", product: "PRD-LAPTOP", quantity: 10, invoicedQuantity: 0, unitCost: 18000, batch: "BATCH-001", serialNumbers: "SN-1001, SN-1002" },
-      { id: 2, salesOrderDetail: "SOD-2", product: "PRD-PRINTER", quantity: 5, invoicedQuantity: 0, unitCost: 4200, batch: "BATCH-002", serialNumbers: "" },
+      {
+        id: 1,
+        salesOrderDetail: "SOD-1",
+        product: "PRD-LAPTOP",
+        quantity: 10,
+        invoicedQuantity: 0,
+        unitCost: 18000,
+        batch: "BATCH-001",
+        serialNumbers: ["SN-1001", "SN-1002"],
+      },
+      {
+        id: 2,
+        salesOrderDetail: "SOD-2",
+        product: "PRD-PRINTER",
+        quantity: 5,
+        invoicedQuantity: 0,
+        unitCost: 4200,
+        batch: "BATCH-002",
+        serialNumbers: [],
+      },
     ],
   },
 };
@@ -346,7 +364,7 @@ export function createSalesOrderDetail(id: number) {
 }
 
 export function createDeliveryNoteDetail(id: number) {
-  return { id, salesOrderDetail: "", product: "", quantity: 0, invoicedQuantity: 0, unitCost: 0, batch: "", serialNumbers: "" };
+  return { id, salesOrderDetail: "", product: "", quantity: 0, invoicedQuantity: 0, unitCost: 0, batch: "", serialNumbers: [] };
 }
 
 export function createSalesInvoiceDetail(id: number) {
@@ -382,8 +400,16 @@ function cloneSalesOrderFormData(data: SalesOrderFormData): SalesOrderFormData {
   return { ...data, details: data.details.map((detail) => ({ ...detail })) };
 }
 
-function cloneDeliveryNoteFormData(data: DeliveryNoteFormData): DeliveryNoteFormData {
-  return { ...data, details: data.details.map((detail) => ({ ...detail })) };
+function cloneDeliveryNoteFormData(
+  data: DeliveryNoteFormData,
+): DeliveryNoteFormData {
+  return {
+    ...data,
+    details: data.details.map((detail) => ({
+      ...detail,
+      serialNumbers: [...detail.serialNumbers],
+    })),
+  };
 }
 
 function cloneSalesInvoiceFormData(data: SalesInvoiceFormData): SalesInvoiceFormData {

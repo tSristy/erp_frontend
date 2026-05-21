@@ -14,7 +14,6 @@ const columns: Column<CategoryData>[] = [
     render: (record) => (
       <div className="flex flex-col">
         <span className="font-semibold leading-tight text-slate-900">{formatValue(record.name)}</span>
-
       </div>
     ),
   } ,

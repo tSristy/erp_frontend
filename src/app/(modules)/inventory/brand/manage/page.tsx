@@ -9,7 +9,9 @@ import { findBrandFormData, emptyBrandFormData } from "@/services/inventory/inve
 type ManageMode = "create" | "edit" | "view";
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Brand Information", description: "Create a product brand.", fields: [{ key: "name", label: "Name", type: "text", required: true, colSpan: "full" }] }
+  { title: "Brand Information", description: "Create a product brand.", fields: [
+    { key: "name", label: "Name", type: "text", required: true, colSpan: "full" }
+  ] }
 ];
 
 export default function BrandManagePage() {
