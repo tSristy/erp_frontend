@@ -1,6 +1,6 @@
 "use server";
 
-import { API_CONFIG } from "@/config/api";
+import { api } from "@/utils/api.service";
 import { redirect } from "next/navigation";
 
 export type ActionState = {
@@ -14,26 +14,14 @@ export async function loginAction(
   const username = formData.get("username") as string;
   const password = formData.get("password") as string;
   try {
-    const response = await fetch(
-      `${API_CONFIG.baseUrl}/auth/login`,
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          username,
-          password,
-        }),
-        cache: "no-store",
-      }
-    );
+    const response = await api.post("/auth/login", {
+      username,
+      password,
+    });
 
-    const data = await response.json();
-
-    if (!response.ok) {
+    if (!response.success) {
       return {
-        error: data.message || "Login failed",
+        error: response.message || "Login failed",
       };
     }
 
