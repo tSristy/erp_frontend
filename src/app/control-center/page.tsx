@@ -4,8 +4,10 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { 
   Package, ShoppingCart, CreditCard, BarChart3, 
-  Settings, Search, LayoutGrid, ShieldCheck
+  Settings, Search, LayoutGrid, ShieldCheck,
+  Target, Headset, Factory, Store, Utensils, Users, HelpCircle
 } from 'lucide-react';
+import { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 
 // --- TYPES & CONSTANTS (Self-contained) ---
@@ -17,12 +19,7 @@ interface Module {
   icon: string;
 }
 
-const MODULES: Module[] = [ { id: 1, name: 'Inventory', description: 'Manage stocks and business units.', url: 'inventory', icon: 'Package' },
-  { id: 2, name: 'Sales & Invoicing', description: 'Track orders and VAT.', url: 'sales-invoicing', icon: 'ShoppingCart' },
-  { id: 3, name: 'Finance', description: 'Revenue and credit tracking.', url: 'finance', icon: 'CreditCard' },
-  { id: 4, name: 'I A M', description: 'Identity & Access Management.', url: 'identity-access', icon: 'ShieldCheck' },
-  { id: 5, name: 'Settings', description: 'Application configuration and preferences.', url: 'settings', icon: 'Settings' },
-  ];                                                  
+// Removed hardcoded MODULES array                                                  
 
 const IconMap: Record<string, React.ReactNode> = {
   Package: <Package size={24} />,
@@ -31,18 +28,41 @@ const IconMap: Record<string, React.ReactNode> = {
   BarChart3: <BarChart3 size={24} />,
   ShieldCheck: <ShieldCheck size={24} />,
   Settings: <Settings size={24} />,
+  Target: <Target size={24} />,
+  Headset: <Headset size={24} />,
+  Factory: <Factory size={24} />,
+  Store: <Store size={24} />,
+  Utensils: <Utensils size={24} />,
+  Users: <Users size={24} />
 };
 
 // --- MAIN COMPONENT ---
 export default function ModulesPage() {
   const [searchQuery, setSearchQuery] = useState('');
+  const [modules, setModules] = useState<Module[]>([]);
+
+  useEffect(() => {
+    fetch('http://localhost:8080/api/modules')
+      .then(res => res.json())
+      .then(data => {
+        const mapped = data.map((m: any) => ({
+          id: m.id,
+          name: m.name,
+          description: m.category || '',
+          url: m.route,
+          icon: m.icon
+        }));
+        setModules(mapped);
+      })
+      .catch(err => console.error("Failed to fetch modules:", err));
+  }, []);
 
   const filteredModules = useMemo(() => {
-    return MODULES.filter(m => 
+    return modules.filter(m => 
       m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       m.description.toLowerCase().includes(searchQuery.toLowerCase())
     );
-  }, [searchQuery]);
+  }, [searchQuery, modules]);
 
   return (
     <div className="min-h-screen bg-bg-deep text-text-primary font-sans flex flex-col">
@@ -96,7 +116,7 @@ export default function ModulesPage() {
                  className="bg-bg-card border border-border-dim rounded-2xl p-8 flex flex-col items-center text-center cursor-pointer shadow-sm hover:shadow-md hover:border-accent-blue transition-all"
 >
                   <div className="w-16 h-16 bg-white/5 rounded-2xl flex items-center justify-center mb-5 text-accent-blue">
-                    {IconMap[module.icon]}
+                    {IconMap[module.icon] || <HelpCircle size={24} />}
                   </div>
                   <h3 className="text-lg font-semibold">{module.name}</h3>
                   <p className="text-xs text-text-secondary mt-2 line-clamp-2">{module.description}</p>

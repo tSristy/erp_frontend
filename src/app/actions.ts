@@ -13,6 +13,7 @@ export async function loginAction(
 ): Promise<ActionState> {
   const username = formData.get("username") as string;
   const password = formData.get("password") as string;
+  let success = false;
   try {
     const response = await api.post("/auth/login", {
       username,
@@ -24,15 +25,18 @@ export async function loginAction(
         error: response.message || "Login failed",
       };
     }
-
-    redirect("/control-center");
-
+    
+    success = true;
   } catch (error) {
     console.error(error);
 
     return {
       error: "Something went wrong",
     };
+  }
+
+  if (success) {
+    redirect("/control-center");
   }
 
   return null;

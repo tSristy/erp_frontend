@@ -1,0 +1,117 @@
+"use client";
+import React, { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { 
+  Package, ShoppingCart, CreditCard, ShieldCheck, Settings, 
+  Target, Headset, Factory, Store, Utensils, Users, ArrowLeft,
+  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon
+} from 'lucide-react';
+
+interface MenuDTO {
+  id: number;
+  code: string;
+  name: string;
+  path: string;
+  icon: string;
+  displayOrder: number;
+  parentId: number | null;
+}
+
+const IconMap: Record<string, React.ReactNode> = {
+  Package: <Package size={18} />,
+  ShoppingCart: <ShoppingCart size={18} />,
+  CreditCard: <CreditCard size={18} />,
+  ShieldCheck: <ShieldCheck size={18} />,
+  Settings: <Settings size={18} />,
+  Target: <Target size={18} />,
+  Headset: <Headset size={18} />,
+  Factory: <Factory size={18} />,
+  Store: <Store size={18} />,
+  Utensils: <Utensils size={18} />,
+  Users: <Users size={18} />,
+  Warehouse: <Warehouse size={18} />,
+  BarChart2: <BarChart2 size={18} />,
+  LayoutDashboard: <LayoutDashboard size={18} />
+};
+
+const HeaderIconMap: Record<string, React.ReactNode> = {
+  Package: <Package size={24} className="text-accent-blue" />,
+  ShoppingCart: <ShoppingCart size={24} className="text-accent-blue" />,
+  CreditCard: <CreditCard size={24} className="text-accent-blue" />,
+  ShieldCheck: <ShieldCheck size={24} className="text-accent-blue" />,
+  Settings: <Settings size={24} className="text-accent-blue" />,
+  Target: <Target size={24} className="text-accent-blue" />,
+  Headset: <Headset size={24} className="text-accent-blue" />,
+  Factory: <Factory size={24} className="text-accent-blue" />,
+  Store: <Store size={24} className="text-accent-blue" />,
+  Utensils: <Utensils size={24} className="text-accent-blue" />,
+  Users: <Users size={24} className="text-accent-blue" />
+};
+
+interface ModuleSidebarProps {
+  moduleRoute: string;
+  title: string;
+  headerIcon: string;
+}
+
+export default function ModuleSidebar({ moduleRoute, title, headerIcon }: ModuleSidebarProps) {
+  const [menus, setMenus] = useState<MenuDTO[]>([]);
+  const pathname = usePathname();
+
+  useEffect(() => {
+    fetch(`http://localhost:8080/api/modules/${moduleRoute}/menus`)
+      .then(res => res.json())
+      .then(data => setMenus(data))
+      .catch(err => console.error("Failed to load menus", err));
+  }, [moduleRoute]);
+
+  return (
+    <aside className="w-64 border-r border-border-dim bg-white flex flex-col shrink-0">
+      <div className="p-6 flex items-center justify-between border-b border-border-dim">
+        <div className="flex items-center gap-2">
+          {HeaderIconMap[headerIcon] || <LayoutDashboard size={24} className="text-accent-blue" />}
+          <span className="font-bold text-text-primary">{title}</span>
+        </div>
+        <Link href="/control-center" title="Back to Launcher">
+          <ArrowLeft size={18} className="text-text-secondary hover:text-accent-blue transition-colors" />
+        </Link>
+      </div>
+
+      <nav className="flex-1 p-4 space-y-1 overflow-auto">
+        {menus.length === 0 ? (
+          <div className="text-xs text-text-secondary px-4">Loading menus...</div>
+        ) : (
+          menus.map(menu => {
+            // Note: Since route logic might differ, we assume path is absolute to the app root (e.g. "inventory/units") 
+            // If it starts with /, use it directly, otherwise prepend /
+            const href = menu.path.startsWith('/') ? menu.path : `/${menu.path}`;
+            const isActive = pathname === href;
+
+            return (
+              <Link 
+                key={menu.id} 
+                href={href} 
+                className={`flex items-center gap-3 px-4 py-2.5 rounded-lg text-sm transition-all ${
+                  isActive 
+                    ? 'bg-accent-blue/10 text-accent-blue font-medium' 
+                    : 'text-text-secondary hover:bg-bg-hover'
+                }`}
+              >
+                {IconMap[menu.icon] || <MenuIcon size={18} />}
+                {menu.name}
+              </Link>
+            );
+          })
+        )}
+      </nav>
+      
+      <div className="p-4 border-t border-border-dim">
+        <Link href={`/${moduleRoute}/settings`} className="flex items-center gap-3 px-4 py-2.5 w-full text-sm text-text-secondary hover:bg-bg-hover rounded-lg transition-all">
+          <Settings size={18} />
+          Settings
+        </Link>
+      </div>
+    </aside>
+  );
+}
