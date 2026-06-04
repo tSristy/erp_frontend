@@ -1,76 +1,116 @@
 "use client";
 
 import React, { useActionState } from 'react';
-import { loginAction } from './actions';
-import { LayoutGrid, Lock, User, ShieldCheck } from 'lucide-react';
+import { loginAction, buildContextAction } from './actions';
+import { LayoutGrid, Lock, User, ShieldCheck, Building } from 'lucide-react';
 
 export default function LoginPage() {
   const [state, formAction, isPending] = useActionState(loginAction, null);
+  const [contextState, contextAction, isContextPending] = useActionState(buildContextAction, null);
+
+  const currentStep = state?.step === 2 ? 2 : 1;
+  const activeState = currentStep === 1 ? state : contextState;
+  const isAnyPending = isPending || isContextPending;
 
   return (
     <main className="min-h-screen bg-bg-surface flex items-center justify-center p-6">
       <div className="w-full max-w-[440px]">
-        {/* Logo / Branding Area */}
-        
-
         {/* Login Card */}
         <div className="bg-bg-card border border-border-dim rounded-[24px] p-10 shadow-xl shadow-black/5">
           <div className="mb-8">
-            <h2 className="text-xl mb-3 font-semibold text-text-muted">Welcome Back</h2>
+            <h2 className="text-xl mb-3 font-semibold text-text-muted">
+              {currentStep === 1 ? "Welcome Back" : "Select Company"}
+            </h2>
           </div>
 
-          <form action={formAction} className="space-y-5">
-            {/* Username Input */}
-            <div className="space-y-2">
-              {/* <label className="text-xs font-bold uppercase tracking-wider text-text-secondary ml-1">
-                Username
-              </label> */}
-              <div className="relative group">
-                <User className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-accent-blue transition-colors" size={18} />
-                <input 
-                  name="username"
-                  type="text" 
-                  required
-                  placeholder="Enter your username"
-                  className="w-full bg-bg-surface border border-border-dim rounded-xl py-3 pl-12 pr-4 text-sm outline-none focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 transition-all text-text-primary"
-                />
+          {currentStep === 1 ? (
+            <form action={formAction} className="space-y-5">
+              {/* Username Input */}
+              <div className="space-y-2">
+                <div className="relative group">
+                  <User className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-accent-blue transition-colors" size={18} />
+                  <input 
+                    name="username"
+                    type="text" 
+                    required
+                    placeholder="Enter your username"
+                    className="w-full bg-bg-surface border border-border-dim rounded-xl py-3 pl-12 pr-4 text-sm outline-none focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 transition-all text-text-primary"
+                  />
+                </div>
               </div>
-            </div>
 
-            {/* Password Input */}
-            <div className="space-y-2">
-              <div className="relative group">
-                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-accent-blue transition-colors" size={18} />
-                <input 
-                  name="password"
-                  type="password" 
-                  required
-                  placeholder="••••••••"
-                  className="w-full bg-bg-surface border border-border-dim rounded-xl py-3 pl-12 pr-4 text-sm outline-none focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 transition-all text-text-primary"
-                />
+              {/* Password Input */}
+              <div className="space-y-2">
+                <div className="relative group">
+                  <Lock className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-accent-blue transition-colors" size={18} />
+                  <input 
+                    name="password"
+                    type="password" 
+                    required
+                    placeholder="••••••••"
+                    className="w-full bg-bg-surface border border-border-dim rounded-xl py-3 pl-12 pr-4 text-sm outline-none focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 transition-all text-text-primary"
+                  />
+                </div>
               </div>
-            </div>
 
-            {/* Error Message */}
-            {state?.error && (
-              <div className="bg-red-50 border border-red-100 text-red-600 text-xs p-3 rounded-lg flex items-center gap-2">
-                <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
-                {state.error}
+              {/* Error Message */}
+              {activeState?.error && (
+                <div className="bg-red-50 border border-red-100 text-red-600 text-xs p-3 rounded-lg flex items-center gap-2">
+                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
+                  {activeState.error}
+                </div>
+              )}
+
+              <button 
+                type="submit"
+                disabled={isAnyPending}
+                className="w-full bg-accent-blue hover:bg-blue-700 text-white py-3.5 rounded-xl font-bold text-sm shadow-lg shadow-accent-blue/20 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed mt-2"
+              >
+                {isPending ? "Verifying..." : "LOGIN"}
+              </button>
+
+              <div className="mt-4 text-center">
+                <p className="text-xs text-text-secondary">Don't have an account? <a href="#" className="text-accent-blue hover:underline">Sign up</a></p>
               </div>
-            )}
-
-            <button 
-              type="submit"
-              disabled={isPending}
-              className="w-full bg-accent-blue hover:bg-blue-700 text-white py-3.5 rounded-xl font-bold text-sm shadow-lg shadow-accent-blue/20 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed mt-2"
-            >
-              {isPending ? "Verifying..." : "LOGIN"}
-            </button>
-
-            <div className="mt-4 text-center">
-              <p className="text-xs text-text-secondary">Don't have an account? <a href="#" className="text-accent-blue hover:underline">Sign up</a></p>
+            </form>
+          ) : (
+            <form action={contextAction} className="space-y-5">
+              <input type="hidden" name="preAuthToken" value={state?.preAuthToken} />
+              
+              <div className="space-y-2">
+                <div className="relative group">
+                  <Building className="absolute left-4 top-1/2 -translate-y-1/2 text-text-muted group-focus-within:text-accent-blue transition-colors" size={18} />
+                  <select 
+                    name="companyCode"
+                    required
+                    defaultValue=""
+                    className="w-full bg-bg-surface border border-border-dim rounded-xl py-3 pl-12 pr-4 text-sm outline-none focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 transition-all text-text-primary appearance-none"
+                  >
+                    <option value="" disabled>Select a company...</option>
+                    {state?.companyCodes?.map(code => (
+                      <option key={code} value={code}>{code}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
-          </form>
+
+              {/* Error Message */}
+              {activeState?.error && (
+                <div className="bg-red-50 border border-red-100 text-red-600 text-xs p-3 rounded-lg flex items-center gap-2">
+                  <div className="w-1.5 h-1.5 bg-red-500 rounded-full animate-pulse" />
+                  {activeState.error}
+                </div>
+              )}
+
+              <button 
+                type="submit"
+                disabled={isAnyPending}
+                className="w-full bg-accent-blue hover:bg-blue-700 text-white py-3.5 rounded-xl font-bold text-sm shadow-lg shadow-accent-blue/20 transition-all active:scale-[0.98] disabled:opacity-70 disabled:cursor-not-allowed mt-2"
+              >
+                {isContextPending ? "Loading..." : "CONTINUE"}
+              </button>
+            </form>
+          )}
         </div>
 
         {/* Security Footer */}

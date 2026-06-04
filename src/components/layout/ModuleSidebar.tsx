@@ -5,8 +5,9 @@ import { usePathname } from 'next/navigation';
 import { 
   Package, ShoppingCart, CreditCard, ShieldCheck, Settings, 
   Target, Headset, Factory, Store, Utensils, Users, ArrowLeft,
-  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon
+  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut
 } from 'lucide-react';
+import { fetchMenusAction, logoutAction } from '@/app/actions';
 
 interface MenuDTO {
   id: number;
@@ -60,8 +61,7 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
   const pathname = usePathname();
 
   useEffect(() => {
-    fetch(`http://localhost:8080/api/modules/${moduleRoute}/menus`)
-      .then(res => res.json())
+    fetchMenusAction(moduleRoute)
       .then(data => setMenus(data))
       .catch(err => console.error("Failed to load menus", err));
   }, [moduleRoute]);
@@ -106,11 +106,15 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
         )}
       </nav>
       
-      <div className="p-4 border-t border-border-dim">
+      <div className="p-4 border-t border-border-dim space-y-1">
         <Link href={`/${moduleRoute}/settings`} className="flex items-center gap-3 px-4 py-2.5 w-full text-sm text-text-secondary hover:bg-bg-hover rounded-lg transition-all">
           <Settings size={18} />
           Settings
         </Link>
+        <button onClick={() => logoutAction()} className="flex items-center gap-3 px-4 py-2.5 w-full text-sm text-text-secondary hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all text-left">
+          <LogOut size={18} />
+          Logout
+        </button>
       </div>
     </aside>
   );
