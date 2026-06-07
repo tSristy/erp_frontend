@@ -1,5 +1,5 @@
-import UserForm from "@/components/forms/UserForm";
+import UserForm from "../UserForm";
 
 export default function CreateUserPage() {
-  return <UserForm mode="create" />;
+  return <UserForm key="create" mode="create" />;
 }

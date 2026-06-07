@@ -1,7 +1,7 @@
 "use client";
 
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from "next/navigation";
 import { Plus, Search, Filter, X, ChevronDown } from 'lucide-react';
 import { DataTable, Column } from '@/components/ui/DataTable';

@@ -93,10 +93,16 @@ export default function VendorDetailPage() {
     };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
-    const params = new URLSearchParams({ mode });
-    if (id) params.set("id", String(id));
-    router.push("/inventory/vendordetail/manage?" + params.toString());
+  const goToNew = () => {
+    router.push("/inventory/vendordetail/new");
+  };
+
+  const goToEdit = (id: number) => {
+    router.push(`/inventory/vendordetail/${id}`);
+  };
+
+  const goToView = (id: number) => {
+    router.push(`/inventory/vendordetail/${id}?mode=view`);
   };
 
   return (
@@ -110,7 +116,7 @@ export default function VendorDetailPage() {
         {canCreate && (
           <button
             type="button"
-            onClick={() => goToManage("create")}
+            onClick={goToNew}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -168,9 +174,9 @@ export default function VendorDetailPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
           onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToManage("view", record.id)}
+          onView={(record) => goToView(record.id)}
         />
       )}
     </div>

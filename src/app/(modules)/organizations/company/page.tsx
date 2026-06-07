@@ -96,12 +96,16 @@ export default function OrganizationCompanyPage() {
     };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", item?: CompanyRecord) => {
-    const params = new URLSearchParams({ mode });
-    if (item) {
-      params.set("id", String(item.id));
-    }
-    router.push(`/organizations/company/manage?${params.toString()}`);
+  const goToNew = () => {
+    router.push("/organizations/company/new");
+  };
+
+  const goToEdit = (item: CompanyRecord) => {
+    router.push(`/organizations/company/${item.id}`);
+  };
+
+  const goToView = (item: CompanyRecord) => {
+    router.push(`/organizations/company/${item.id}?mode=view`);
   };
 
   return (
@@ -117,7 +121,7 @@ export default function OrganizationCompanyPage() {
         </div>
 
         <button
-          onClick={() => goToManage("create")}
+          onClick={goToNew}
           className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
         >
           <Plus size={16} strokeWidth={3} /> Add New Company
@@ -176,9 +180,9 @@ export default function OrganizationCompanyPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={(item) => goToManage("edit", item)}
+          onEdit={goToEdit}
           onDelete={(item) => console.log("Delete", item)}
-          onView={(item) => goToManage("view", item)}
+          onView={goToView}
         />
       )}
     </div>

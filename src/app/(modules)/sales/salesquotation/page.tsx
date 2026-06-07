@@ -105,10 +105,16 @@ export default function QuotationPage() {
     };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
-    const params = new URLSearchParams({ mode });
-    if (id) params.set("id", String(id));
-    router.push("/sales/salesquotation/manage?" + params.toString());
+  const goToNew = () => {
+    router.push("/sales/salesquotation/new");
+  };
+
+  const goToEdit = (id: number) => {
+    router.push(`/sales/salesquotation/${id}`);
+  };
+
+  const goToView = (id: number) => {
+    router.push(`/sales/salesquotation/${id}?mode=view`);
   };
 
   return (
@@ -122,7 +128,7 @@ export default function QuotationPage() {
         {canCreate && (
           <button
             type="button"
-            onClick={() => goToManage("create")}
+            onClick={goToNew}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -180,9 +186,9 @@ export default function QuotationPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
           onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToManage("view", record.id)}
+          onView={(record) => goToView(record.id)}
         />
       )}
     </div>
