@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   Building2,
@@ -92,12 +92,13 @@ function cloneUserFormData(data: UserFormData): UserFormData {
   };
 }
 
-export default function UserFormPage() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
+type UserFormProps = {
+  mode?: UserFormMode;
+  id?: string | null;
+};
 
-  const mode = (searchParams.get("mode") ?? "create") as UserFormMode;
-  const id = searchParams.get("id");
+export default function UserForm({ mode = "create", id = null }: UserFormProps) {
+  const router = useRouter();
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
@@ -203,6 +204,7 @@ export default function UserFormPage() {
               <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
                 <User size={18} />
               </div>
+
               <div>
                 <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
                   Account Credentials
@@ -216,6 +218,7 @@ export default function UserFormPage() {
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div className="md:col-span-2">
                 <label className={labelClasses}>Username</label>
+
                 <div className="relative">
                   <User
                     className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -237,6 +240,7 @@ export default function UserFormPage() {
               {!isViewMode && (
                 <div className="md:col-span-2">
                   <label className={labelClasses}>Password</label>
+
                   <div className="relative">
                     <Lock
                       className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -261,6 +265,7 @@ export default function UserFormPage() {
 
               <div>
                 <label className={labelClasses}>Email Address</label>
+
                 <div className="relative">
                   <Mail
                     className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -279,6 +284,7 @@ export default function UserFormPage() {
 
               <div>
                 <label className={labelClasses}>Mobile Number</label>
+
                 <div className="relative">
                   <Phone
                     className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400"
@@ -290,7 +296,9 @@ export default function UserFormPage() {
                     className={inputClasses}
                     placeholder="+880 1XXX XXXXXX"
                     value={formData.mobile}
-                    onChange={(event) => updateForm("mobile", event.target.value)}
+                    onChange={(event) =>
+                      updateForm("mobile", event.target.value)
+                    }
                   />
                 </div>
               </div>
@@ -339,12 +347,15 @@ export default function UserFormPage() {
                     Allow user to log in
                   </p>
                 </div>
+
                 <input
                   type="checkbox"
                   disabled={isViewMode}
                   className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
                   checked={formData.active}
-                  onChange={(event) => updateForm("active", event.target.checked)}
+                  onChange={(event) =>
+                    updateForm("active", event.target.checked)
+                  }
                 />
               </label>
 
@@ -357,12 +368,15 @@ export default function UserFormPage() {
                     Block all access
                   </p>
                 </div>
+
                 <input
                   type="checkbox"
                   disabled={isViewMode}
                   className="h-5 w-5 rounded-md border-slate-300 accent-red-500 disabled:cursor-not-allowed"
                   checked={formData.locked}
-                  onChange={(event) => updateForm("locked", event.target.checked)}
+                  onChange={(event) =>
+                    updateForm("locked", event.target.checked)
+                  }
                 />
               </label>
             </div>
@@ -375,12 +389,14 @@ export default function UserFormPage() {
                 Security Log
               </h3>
             </div>
+
             <div className="flex items-center justify-between rounded-xl border border-blue-100 bg-white p-3">
               <span className="text-[10px] font-bold uppercase text-slate-500">
                 Failed Logins
               </span>
               <span className="text-lg">{formData.failedLoginAttempts}</span>
             </div>
+
             <p className="mt-3 text-[10px] leading-relaxed text-blue-700/70 italic">
               * This count will reset automatically upon a successful
               administrative password reset.
@@ -415,6 +431,32 @@ function SearchableMultiSelect({
   onChange: (values: string[]) => void;
 }) {
   const [search, setSearch] = useState("");
+  const dropdownRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+
+    const handleClickOutside = (event: MouseEvent) => {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(event.target as Node)
+      ) {
+        onOpenChange(false);
+      }
+    };
+
+    document.addEventListener("mousedown", handleClickOutside);
+
+    return () => {
+      document.removeEventListener("mousedown", handleClickOutside);
+    };
+  }, [open, onOpenChange]);
+
+  useEffect(() => {
+    if (!open) {
+      setSearch("");
+    }
+  }, [open]);
 
   const selectedOptions = options.filter((option) =>
     values.includes(option.value),
@@ -445,16 +487,21 @@ function SearchableMultiSelect({
 
   const removeValue = (value: string) => {
     if (disabled) return;
+
     onChange(values.filter((item) => item !== value));
   };
 
   return (
-    <div className="relative overflow-visible rounded-2xl border border-slate-100 bg-white p-5 shadow-sm shadow-slate-100/50">
+    <div
+      ref={dropdownRef}
+      className="relative overflow-visible rounded-2xl border border-slate-100 bg-white p-5 shadow-sm shadow-slate-100/50"
+    >
       <div className="mb-4 flex items-start justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
             {icon}
           </div>
+
           <div>
             <h4 className="text-xs font-black uppercase tracking-tight text-slate-900">
               {label}
@@ -478,6 +525,7 @@ function SearchableMultiSelect({
               className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700"
             >
               {option.label}
+
               {!disabled && (
                 <button
                   type="button"
@@ -503,6 +551,7 @@ function SearchableMultiSelect({
         className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-xs font-medium text-slate-700 transition-all hover:border-accent-blue disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
       >
         Search and assign {label}
+
         <ChevronDown
           size={16}
           className={`transition-transform ${open ? "rotate-180" : ""}`}
@@ -541,6 +590,7 @@ function SearchableMultiSelect({
                       <p className="text-sm font-bold text-slate-900">
                         {option.label}
                       </p>
+
                       {option.meta && (
                         <p className="mt-0.5 text-xs text-slate-500">
                           {option.meta}
