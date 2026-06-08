@@ -60,9 +60,15 @@ export default function PermissionListPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: PermissionData) => {
-    const params = new URLSearchParams({ mode });
-    if (item) params.set("id", String(item.id));
-    router.push(`/identity-access/permission/manage?${params.toString()}`);
+    if (mode === "create") {
+      router.push("/identity-access/permission/new");
+      return;
+    }
+
+    if (!item) return;
+
+    const modeQuery = mode === "view" ? "?mode=view" : "";
+    router.push(`/identity-access/permission/${item.id}${modeQuery}`);
   };
 
   return (

@@ -1,7 +1,7 @@
 "use client";
 
 
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useRouter } from "next/navigation";
 import { Plus, Search, Filter, X, ChevronDown } from 'lucide-react';
 import { DataTable, Column } from '@/components/ui/DataTable';
@@ -74,14 +74,16 @@ export default function UserListPage() {
   }, [currentPage, searchTerm]);
 
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
-    const params = new URLSearchParams({ mode });
+  const goToNew = () => {
+    router.push("/identity-access/user/new");
+  };
 
-    if (id) {
-      params.set("id", String(id));
-    }
+  const goToEdit = (id: number) => {
+    router.push(`/identity-access/user/${id}`);
+  };
 
-    router.push(`/identity-access/user/manage?${params.toString()}`);
+  const goToView = (id: number) => {
+    router.push(`/identity-access/user/${id}?mode=view`);
   };
 
   return (
@@ -91,7 +93,7 @@ export default function UserListPage() {
         {canCreate && (
           <button
             type="button"
-            onClick={() => goToManage("create")} 
+            onClick={goToNew} 
             className="flex items-center gap-2 bg-accent-blue text-white px-5 py-2 rounded-lg text-xs font-bold uppercase hover:bg-blue-700 transition-all shadow-sm shadow-accent-blue/10">
             <Plus size={16} strokeWidth={3} /> Add New User
           </button>
@@ -132,9 +134,9 @@ export default function UserListPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (user) => goToManage("edit", user.id) : undefined}
+          onEdit={canEdit ? (user) => goToEdit(user.id) : undefined}
           onDelete={canDelete ? (user) => console.log("Delete", user) : undefined}
-          onView={(user) => goToManage("view", user.id)}
+          onView={(user) => goToView(user.id)}
         />
       )}
     </div>

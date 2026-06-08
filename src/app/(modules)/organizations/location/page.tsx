@@ -102,12 +102,16 @@ export default function OrganizationLocationPage() {
     };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", item?: LocationRecord) => {
-    const params = new URLSearchParams({ mode });
-    if (item) {
-      params.set("id", String(item.id));
-    }
-    router.push(`/organizations/location/manage?${params.toString()}`);
+  const goToNew = () => {
+    router.push("/organizations/location/new");
+  };
+
+  const goToEdit = (item: LocationRecord) => {
+    router.push(`/organizations/location/${item.id}`);
+  };
+
+  const goToView = (item: LocationRecord) => {
+    router.push(`/organizations/location/${item.id}?mode=view`);
   };
 
   return (
@@ -123,7 +127,7 @@ export default function OrganizationLocationPage() {
         </div>
 
         <button
-          onClick={() => goToManage("create")}
+          onClick={goToNew}
           className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
         >
           <Plus size={16} strokeWidth={3} /> Add New Location
@@ -182,9 +186,9 @@ export default function OrganizationLocationPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={(item) => goToManage("edit", item)}
+          onEdit={goToEdit}
           onDelete={(item) => console.log("Delete", item)}
-          onView={(item) => goToManage("view", item)}
+          onView={goToView}
         />
       )}
     </div>
