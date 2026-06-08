@@ -68,9 +68,14 @@ export default function AttributePage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
-    const params = new URLSearchParams({ mode });
-    if (id) params.set("id", String(id));
-    router.push("/inventory/attribute/manage?" + params.toString());
+    if (mode === "create") {
+      router.push("/inventory/attribute/new");
+      return;
+    }
+
+    if (!id) return;
+
+    router.push(`/inventory/attribute/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 
   return (

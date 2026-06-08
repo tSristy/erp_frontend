@@ -58,9 +58,15 @@ export default function RoleListPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: RoleData) => {
-    const params = new URLSearchParams({ mode });
-    if (item) params.set("id", String(item.id));
-    router.push(`/identity-access/role/manage?${params.toString()}`);
+    if (mode === "create") {
+      router.push("/identity-access/role/new");
+      return;
+    }
+
+    if (!item) return;
+
+    const modeQuery = mode === "view" ? "?mode=view" : "";
+    router.push(`/identity-access/role/${item.id}${modeQuery}`);
   };
 
   return (

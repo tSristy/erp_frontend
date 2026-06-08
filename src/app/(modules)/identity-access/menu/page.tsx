@@ -61,9 +61,15 @@ export default function MenuListPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: MenuData) => {
-    const params = new URLSearchParams({ mode });
-    if (item) params.set("id", String(item.id));
-    router.push(`/identity-access/menu/manage?${params.toString()}`);
+    if (mode === "create") {
+      router.push("/identity-access/menu/new");
+      return;
+    }
+
+    if (!item) return;
+
+    const modeQuery = mode === "view" ? "?mode=view" : "";
+    router.push(`/identity-access/menu/${item.id}${modeQuery}`);
   };
 
   return (
