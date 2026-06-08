@@ -91,10 +91,16 @@ export default function UnitOfMeasurePage() {
     };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
-    const params = new URLSearchParams({ mode });
-    if (id) params.set("id", String(id));
-    router.push("/inventory/unitofmeasure/manage?" + params.toString());
+  const goToNew = () => {
+    router.push("/inventory/unitofmeasure/new");
+  };
+
+  const goToEdit = (id: number) => {
+    router.push(`/inventory/unitofmeasure/${id}`);
+  };
+
+  const goToView = (id: number) => {
+    router.push(`/inventory/unitofmeasure/${id}?mode=view`);
   };
 
   return (
@@ -108,7 +114,7 @@ export default function UnitOfMeasurePage() {
         {canCreate && (
           <button
             type="button"
-            onClick={() => goToManage("create")}
+            onClick={goToNew}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -166,9 +172,9 @@ export default function UnitOfMeasurePage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
           onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToManage("view", record.id)}
+          onView={(record) => goToView(record.id)}
         />
       )}
     </div>

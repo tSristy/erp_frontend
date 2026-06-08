@@ -15,6 +15,7 @@ export default function UserDetailsPage() {
 
   return (
     <UserForm
+      key={`${isViewMode ? "view" : "edit"}:${params.id ?? "new"}`}
       mode={isViewMode ? "view" : "edit"}
       id={params.id ?? null}
     />
