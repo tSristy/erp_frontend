@@ -102,9 +102,14 @@ export default function ProductPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
-    const params = new URLSearchParams({ mode });
-    if (id) params.set("id", String(id));
-    router.push("/inventory/product/manage?" + params.toString());
+    if (mode === "create") {
+      router.push("/inventory/product/new");
+      return;
+    }
+
+    if (!id) return;
+
+    router.push(`/inventory/product/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 
   return (

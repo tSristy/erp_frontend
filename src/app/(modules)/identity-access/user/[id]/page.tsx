@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";
-import UserForm from "@/components/forms/UserForm";
+import UserForm from "@/components/forms/identity-access/UserForm";
 
 type UserRouteParams = {
   id?: string;

@@ -94,9 +94,14 @@ export default function StockReclassificationPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
-    const params = new URLSearchParams({ mode });
-    if (id) params.set("id", String(id));
-    router.push("/inventory/stockreclassification/manage?" + params.toString());
+    if (mode === "create") {
+      router.push("/inventory/stockreclassification/new");
+      return;
+    }
+
+    if (!id) return;
+
+    router.push(`/inventory/stockreclassification/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 
   return (
