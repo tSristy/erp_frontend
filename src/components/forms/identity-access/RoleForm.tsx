@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, ShieldCheck, Undo2 } from "lucide-react";
 import { findRole } from "@/services/identity-access/iam-service";
@@ -31,16 +31,9 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(() => emptyRoleFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyRoleFormData);
-      return;
-    }
-
-    setFormData(findRole(id) ?? emptyRoleFormData);
-  }, [id, mode]);
+  const [formData, setFormData] = useState(() =>
+    mode === "create" || !id ? emptyRoleFormData : (findRole(id) ?? emptyRoleFormData),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Role";

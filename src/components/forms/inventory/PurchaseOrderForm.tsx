@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
 import type { PurchaseOrderFormData, InventoryFieldConfig, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
@@ -38,16 +38,9 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<PurchaseOrderFormData>(emptyPurchaseOrderFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyPurchaseOrderFormData);
-      return;
-    }
-
-    setFormData(findPurchaseOrderFormData(id));
-  }, [id, mode]);
+  const [formData, setFormData] = useState<PurchaseOrderFormData>(() =>
+    mode === "create" || !id ? emptyPurchaseOrderFormData : findPurchaseOrderFormData(id),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Purchase Order";

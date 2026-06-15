@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type { SalesOrderFormData, SalesOrderDetailFormData, SalesFieldConfig } from "@/types/sales/sales";
@@ -58,16 +58,9 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState<SalesOrderFormData>(emptySalesOrderFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptySalesOrderFormData);
-      return;
-    }
-
-    setFormData(findSalesOrderFormData(id));
-  }, [id, mode]);
+  const [formData, setFormData] = useState<SalesOrderFormData>(() =>
+    mode === "create" || !id ? emptySalesOrderFormData : findSalesOrderFormData(id),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Sales Order";

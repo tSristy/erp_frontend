@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutGrid, Save, Settings2, Undo2 } from "lucide-react";
 import { findIamModule } from "@/services/identity-access/iam-service";
@@ -58,16 +58,9 @@ export default function ModuleForm({
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(() => emptyModuleFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyModuleFormData);
-      return;
-    }
-
-    setFormData(findIamModule(id) ?? emptyModuleFormData);
-  }, [id, mode]);
+  const [formData, setFormData] = useState(() =>
+    mode === "create" || !id ? emptyModuleFormData : (findIamModule(id) ?? emptyModuleFormData),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Module";

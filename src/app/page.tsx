@@ -68,7 +68,7 @@ export default function LoginPage() {
             </button>
 
             <div className="mt-4 text-center">
-              <p className="text-xs text-text-secondary">Don't have an account? <a href="#" className="text-accent-blue hover:underline">Sign up</a></p>
+              <p className="text-xs text-text-secondary">Don&apos;t have an account? <a href="#" className="text-accent-blue hover:underline">Sign up</a></p>
               </div>
           </form>
         </div>

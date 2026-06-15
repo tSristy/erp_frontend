@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus } from "lucide-react";
 import type { StockReclassificationFormData, InventoryFieldConfig, StockReclassificationDetailFormData } from "@/types/inventory/inventory";
@@ -28,16 +28,9 @@ export default function StockReclassificationForm({ mode = "create", id = null }
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<StockReclassificationFormData>(emptyStockReclassificationFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyStockReclassificationFormData);
-      return;
-    }
-
-    setFormData(findStockReclassificationFormData(id));
-  }, [id, mode]);
+  const [formData, setFormData] = useState<StockReclassificationFormData>(() =>
+    mode === "create" || !id ? emptyStockReclassificationFormData : findStockReclassificationFormData(id),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Stock Reclassification";
