@@ -106,21 +106,14 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
   const isAdmin = true;
   // const isAdmin = false; // toggle this to test non-admin view
 
-  const [formData, setFormData] = useState<UserFormData>(
-    cloneUserFormData(emptyUserFormData),
+  const [formData, setFormData] = useState<UserFormData>(() =>
+    mode === "create" || !id
+      ? cloneUserFormData(emptyUserFormData)
+      : cloneUserFormData(findUserFormData(id)),
   );
 
   const [openAssignmentKey, setOpenAssignmentKey] =
     useState<UserAssignmentKey | null>(null);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(cloneUserFormData(emptyUserFormData));
-      return;
-    }
-
-    setFormData(cloneUserFormData(findUserFormData(id)));
-  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View User";
@@ -441,6 +434,7 @@ function SearchableMultiSelect({
         dropdownRef.current &&
         !dropdownRef.current.contains(event.target as Node)
       ) {
+        setSearch("");
         onOpenChange(false);
       }
     };
@@ -451,12 +445,6 @@ function SearchableMultiSelect({
       document.removeEventListener("mousedown", handleClickOutside);
     };
   }, [open, onOpenChange]);
-
-  useEffect(() => {
-    if (!open) {
-      setSearch("");
-    }
-  }, [open]);
 
   const selectedOptions = options.filter((option) =>
     values.includes(option.value),
@@ -547,7 +535,7 @@ function SearchableMultiSelect({
       <button
         type="button"
         disabled={disabled}
-        onClick={() => onOpenChange(!open)}
+        onClick={() => { if (open) setSearch(""); onOpenChange(!open); }}
         className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 text-left text-xs font-medium text-slate-700 transition-all hover:border-accent-blue disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400"
       >
         Search and assign {label}

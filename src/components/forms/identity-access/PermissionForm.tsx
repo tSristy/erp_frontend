@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, Save, Settings2, Undo2 } from "lucide-react";
 import {
@@ -39,16 +39,9 @@ export default function PermissionForm({
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(() => emptyPermissionFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyPermissionFormData);
-      return;
-    }
-
-    setFormData(findPermission(id) ?? emptyPermissionFormData);
-  }, [id, mode]);
+  const [formData, setFormData] = useState(() =>
+    mode === "create" || !id ? emptyPermissionFormData : (findPermission(id) ?? emptyPermissionFormData),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Permission";

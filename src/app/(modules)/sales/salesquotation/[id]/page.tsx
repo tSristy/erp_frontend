@@ -1,4 +1,4 @@
-import SalesQuotationForm from "../SalesQuotationForm";
+import SalesQuotationForm from "@/components/forms/sales/SalesQuotationForm";
 
 type SalesQuotationDetailsPageProps = {
   params: Promise<{ id: string }>;

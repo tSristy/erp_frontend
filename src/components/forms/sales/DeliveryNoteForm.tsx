@@ -1,11 +1,11 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Plus, Save, Trash2, Undo2, X } from "lucide-react";
 import type {
   DeliveryNoteDetailFormData, DeliveryNoteFormData, SalesFieldConfig, SalesSelectOption } from "@/types/sales/sales";
-import { createDeliveryNoteDetail, emptyDeliveryNoteFormData, findDeliveryNoteFormData, salesSelectOptions } from "@/services/sales/sales-service";
+import { createDeliveryNoteDetail, findDeliveryNoteFormData, salesSelectOptions } from "@/services/sales/sales-service";
 
 type DeliveryNoteFormMode = "create" | "edit" | "view";
 
@@ -66,18 +66,9 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState<DeliveryNoteFormData>(
-    emptyDeliveryNoteFormData,
+  const [formData, setFormData] = useState<DeliveryNoteFormData>(() =>
+    findDeliveryNoteFormData(mode === "create" || !id ? null : id),
   );
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(findDeliveryNoteFormData(null));
-      return;
-    }
-
-    setFormData(findDeliveryNoteFormData(id));
-  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Delivery Note";

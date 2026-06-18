@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus } from "lucide-react";
 import type { StockTransferFormData, InventoryFieldConfig, StockTransferDetailFormData } from "@/types/inventory/inventory";
@@ -30,16 +30,9 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<StockTransferFormData>(emptyStockTransferFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyStockTransferFormData);
-      return;
-    }
-
-    setFormData(findStockTransferFormData(id));
-  }, [id, mode]);
+  const [formData, setFormData] = useState<StockTransferFormData>(() =>
+    mode === "create" || !id ? emptyStockTransferFormData : findStockTransferFormData(id),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Stock Transfer";
