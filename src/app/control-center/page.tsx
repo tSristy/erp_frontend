@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { 
   Package, ShoppingCart, CreditCard, BarChart3, 
-  Settings, Search, LayoutGrid, ShieldCheck
+  Settings, Search, LayoutGrid, ShieldCheck, UsersRound
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -22,6 +22,7 @@ const MODULES: Module[] = [ { id: 1, name: 'Inventory', description: 'Manage sto
   { id: 3, name: 'Finance', description: 'Revenue and credit tracking.', url: 'finance', icon: 'CreditCard' },
   { id: 4, name: 'I A M', description: 'Identity & Access Management.', url: 'identity-access', icon: 'ShieldCheck' },
   { id: 5, name: 'Settings', description: 'Application configuration and preferences.', url: 'settings', icon: 'Settings' },
+  { id: 6, name: 'HR Management', description: 'Attendance and employee HR operations.', url: 'hr', icon: 'UsersRound' },
   ];                                                  
 
 const IconMap: Record<string, React.ReactNode> = {
@@ -31,6 +32,7 @@ const IconMap: Record<string, React.ReactNode> = {
   BarChart3: <BarChart3 size={24} />,
   ShieldCheck: <ShieldCheck size={24} />,
   Settings: <Settings size={24} />,
+  UsersRound: <UsersRound size={24} />,
 };
 
 // --- MAIN COMPONENT ---
