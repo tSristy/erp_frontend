@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { AttributeFormData, InventoryFieldConfig } from "@/types/inventory/inventory";
@@ -24,16 +24,9 @@ export default function AttributeForm({ mode = "create", id = null }: AttributeF
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<AttributeFormData>(emptyAttributeFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyAttributeFormData);
-      return;
-    }
-
-    setFormData(findAttributeFormData(id));
-  }, [id, mode]);
+  const [formData, setFormData] = useState<AttributeFormData>(() =>
+    mode === "create" || !id ? emptyAttributeFormData : findAttributeFormData(id),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Attribute";

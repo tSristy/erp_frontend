@@ -1,4 +1,4 @@
-import SalesInvoiceForm from "../SalesInvoiceForm";
+import SalesInvoiceForm from "@/components/forms/sales/SalesInvoiceForm";
 
 type SalesInvoiceDetailsPageProps = {
   params: Promise<{ id: string }>;

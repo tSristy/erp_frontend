@@ -1,0 +1,46 @@
+export type RestaurantOrderStatus = "NEW" | "KOT_SENT" | "SERVED" | "BILLED" | "PAID" | "CANCELLED";
+export type RestaurantOrderType = "DINE_IN" | "TAKE_AWAY" | "DELIVERY" | "PRE_ORDER";
+export type RestaurantTransactionType = "SALES" | "RETURN";
+export type PaymentMode = "CASH" | "CARD" | "MFS" | "DUE" | "LOYALTY_POINTS";
+
+export interface RestaurantOrderDetailFormData {
+  id: number;
+  product: string;
+  quantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface RestaurantPaymentFormData {
+  id: number;
+  paymentMode: PaymentMode;
+  amount: number;
+  referenceNumber?: string;
+}
+
+export interface RestaurantOrderFormData {
+  id?: number;
+  orderNo: string;
+  orderDate: string;
+  eventDateTime?: string; // For PRE_ORDER
+  tableNumber?: string;
+  waiterId?: string;
+  customer?: string;
+  warehouse: string;
+  status: RestaurantOrderStatus;
+  orderType: RestaurantOrderType;
+  type: RestaurantTransactionType;
+  referenceOrderId?: string; // For returns
+  totalAmount: number;
+  details: RestaurantOrderDetailFormData[];
+  payments: RestaurantPaymentFormData[];
+}
+
+export interface RestaurantFieldConfig {
+  key: string;
+  label: string;
+  type: "text" | "number" | "date" | "datetime-local" | "select" | "textarea";
+  options?: { value: string; label: string }[];
+  placeholder?: string;
+  colSpan?: "full" | "half";
+}

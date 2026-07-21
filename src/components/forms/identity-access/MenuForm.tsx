@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ListTree, Save, Settings2, Undo2 } from "lucide-react";
 import {
@@ -40,16 +40,9 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(() => emptyMenuFormData);
-
-  useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyMenuFormData);
-      return;
-    }
-
-    setFormData(findMenu(id) ?? emptyMenuFormData);
-  }, [id, mode]);
+  const [formData, setFormData] = useState(() =>
+    mode === "create" || !id ? emptyMenuFormData : (findMenu(id) ?? emptyMenuFormData),
+  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Menu";
