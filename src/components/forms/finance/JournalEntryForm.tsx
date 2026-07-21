@@ -1,0 +1,390 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { BookOpenCheck, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import type {
+  FinanceFormMode,
+  FinanceSelectOption,
+  JournalEntryFormData,
+  JournalEntryLineFormData,
+} from "@/types/finance/finance";
+import {
+  createJournalEntryLineRow,
+  emptyJournalEntryFormData,
+  financeSelectOptions,
+  findJournalEntryFormData,
+} from "@/services/finance/finance-service";
+
+type JournalEntryFormProps = {
+  mode?: FinanceFormMode;
+  id?: string | null;
+};
+
+const inputClasses =
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+
+const labelClasses =
+  "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+
+export default function JournalEntryForm({ mode = "create", id = null }: JournalEntryFormProps) {
+  const isViewMode = mode === "view";
+  const isEditMode = mode === "edit";
+
+  const pageTitle = useMemo(() => {
+    if (isViewMode) return "View Journal Entry";
+    if (isEditMode) return "Edit Journal Entry";
+    return "Create New Journal Entry";
+  }, [isEditMode, isViewMode]);
+
+  const initialFormData = useMemo(
+    () => (mode === "create" ? { ...emptyJournalEntryFormData, lines: [createJournalEntryLineRow(1), createJournalEntryLineRow(2)] } : findJournalEntryFormData(id)),
+    [id, mode],
+  );
+
+  return (
+    <JournalEntryManageForm
+      key={`${mode}:${id ?? "new"}`}
+      id={id}
+      pageTitle={pageTitle}
+      isViewMode={isViewMode}
+      isEditMode={isEditMode}
+      initialFormData={initialFormData}
+    />
+  );
+}
+
+function JournalEntryManageForm({
+  id,
+  pageTitle,
+  isViewMode,
+  isEditMode,
+  initialFormData,
+}: {
+  id: string | null;
+  pageTitle: string;
+  isViewMode: boolean;
+  isEditMode: boolean;
+  initialFormData: JournalEntryFormData;
+}) {
+  const router = useRouter();
+  const [formData, setFormData] = useState<JournalEntryFormData>(initialFormData);
+
+  const totalDebit = formData.lines.reduce((total, row) => total + (Number(row.debit) || 0), 0);
+  const totalCredit = formData.lines.reduce((total, row) => total + (Number(row.credit) || 0), 0);
+  const difference = totalDebit - totalCredit;
+
+  const updateForm = <K extends keyof JournalEntryFormData>(key: K, value: JournalEntryFormData[K]) => {
+    setFormData((previous) => ({ ...previous, [key]: value }));
+  };
+
+  const updateLine = <K extends keyof JournalEntryLineFormData>(index: number, key: K, value: JournalEntryLineFormData[K]) => {
+    setFormData((previous) => ({
+      ...previous,
+      lines: previous.lines.map((row, rowIndex) => (rowIndex === index ? { ...row, [key]: value } : row)),
+    }));
+  };
+
+  const addLineRow = () => {
+    setFormData((previous) => ({
+      ...previous,
+      lines: [...previous.lines, createJournalEntryLineRow(previous.lines.length + 1)],
+    }));
+  };
+
+  const removeLineRow = (index: number) => {
+    setFormData((previous) => ({
+      ...previous,
+      lines: previous.lines.filter((_, rowIndex) => rowIndex !== index),
+    }));
+  };
+
+  const handleSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+
+    if (isViewMode) {
+      router.back();
+      return;
+    }
+
+    const payload = {
+      ...formData,
+      totalDebit: totalDebit.toFixed(2),
+      totalCredit: totalCredit.toFixed(2),
+    };
+
+    console.log(isEditMode ? "Updating journal entry:" : "Creating journal entry:", { id, ...payload });
+    router.push("/finance/journalentry");
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
+      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
+          <p className="text-xs font-medium text-slate-500">Finance Management · Journal Entry</p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+          >
+            <Undo2 size={16} />
+            {isViewMode ? "Back" : "Discard"}
+          </button>
+
+          {!isViewMode && (
+            <button
+              type="submit"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+            >
+              <Save size={16} />
+              {isEditMode ? "Update now" : "Save now"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+            <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+              <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                <BookOpenCheck size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Journal Information</h3>
+                <p className="text-xs text-slate-500">Set posting date, reference and journal status.</p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+              <div>
+                <label className={labelClasses}>Journal No *</label>
+                <input
+                  type="text"
+                  disabled={isViewMode}
+                  required
+                  className={inputClasses}
+                  placeholder="JV-2026-0001"
+                  value={formData.journalNo}
+                  onChange={(event) => updateForm("journalNo", event.target.value)}
+                />
+              </div>
+
+              <div>
+                <label className={labelClasses}>Posting Date *</label>
+                <input
+                  type="date"
+                  disabled={isViewMode}
+                  required
+                  className={inputClasses}
+                  value={formData.postingDate}
+                  onChange={(event) => updateForm("postingDate", event.target.value)}
+                />
+              </div>
+
+              <SelectField
+                label="Status *"
+                disabled={isViewMode}
+                value={formData.status}
+                onChange={(value) => updateForm("status", value)}
+                options={financeSelectOptions.journalStatuses}
+                placeholder="Select Status"
+              />
+
+              <SelectField
+                label="Reference Type"
+                disabled={isViewMode}
+                value={formData.referenceType}
+                onChange={(value) => updateForm("referenceType", value)}
+                options={financeSelectOptions.referenceTypes}
+                placeholder="Select Reference Type"
+              />
+
+              <div>
+                <label className={labelClasses}>Reference ID</label>
+                <input
+                  type="number"
+                  disabled={isViewMode}
+                  className={inputClasses}
+                  value={formData.referenceId}
+                  onChange={(event) => updateForm("referenceId", event.target.value)}
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+            <div className="mb-8 flex items-center justify-between gap-4 border-b border-slate-50 pb-4">
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                  <BookOpenCheck size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Journal Entry Lines</h3>
+                  <p className="text-xs text-slate-500">JournalEntryLine rows are managed inside this journal entry.</p>
+                </div>
+              </div>
+              {!isViewMode && (
+                <button
+                  type="button"
+                  onClick={addLineRow}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50"
+                >
+                  <Plus size={15} />
+                  Add Line
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-3">
+              {formData.lines.map((row, index) => (
+                <div key={row.id} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-4 md:grid-cols-12">
+                  <div className="md:col-span-4">
+                    <SelectField
+                      label="Account"
+                      disabled={isViewMode}
+                      value={row.account}
+                      onChange={(value) => updateLine(index, "account", value)}
+                      options={financeSelectOptions.accounts}
+                      placeholder="Select Account"
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className={labelClasses}>Debit</label>
+                    <input
+                      type="number"
+                      disabled={isViewMode}
+                      className={inputClasses}
+                      value={row.debit}
+                      onChange={(event) => updateLine(index, "debit", event.target.value)}
+                    />
+                  </div>
+                  <div className="md:col-span-2">
+                    <label className={labelClasses}>Credit</label>
+                    <input
+                      type="number"
+                      disabled={isViewMode}
+                      className={inputClasses}
+                      value={row.credit}
+                      onChange={(event) => updateLine(index, "credit", event.target.value)}
+                    />
+                  </div>
+                  <div className="md:col-span-3">
+                    <SelectField
+                      label="Branch"
+                      disabled={isViewMode}
+                      value={row.branch}
+                      onChange={(value) => updateLine(index, "branch", value)}
+                      options={financeSelectOptions.branches}
+                      placeholder="Select Branch"
+                    />
+                  </div>
+                  <div className="flex items-end md:col-span-1">
+                    {!isViewMode && formData.lines.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeLineRow(index)}
+                        className="rounded-lg p-2 text-red-500 transition-all hover:bg-red-50"
+                      >
+                        <Trash2 size={17} />
+                      </button>
+                    )}
+                  </div>
+                  <div className="md:col-span-4">
+                    <SelectField
+                      label="Cost Center"
+                      disabled={isViewMode}
+                      value={row.costCenter}
+                      onChange={(value) => updateLine(index, "costCenter", value)}
+                      options={financeSelectOptions.costCenters}
+                      placeholder="Select Cost Center"
+                    />
+                  </div>
+                  <div className="md:col-span-4">
+                    <SelectField
+                      label="Profit Center"
+                      disabled={isViewMode}
+                      value={row.profitCenter}
+                      onChange={(value) => updateLine(index, "profitCenter", value)}
+                      options={financeSelectOptions.profitCenters}
+                      placeholder="Select Profit Center"
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-6 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="mb-3 flex items-center gap-2">
+              <BookOpenCheck size={18} className="text-accent-blue" />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Journal Setup</h3>
+            </div>
+            <p className="text-xs leading-relaxed text-slate-500">
+              Journal entry must balance debit and credit before posting.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">Journal Summary</h3>
+            <div className="space-y-3 text-sm">
+              <SummaryRow label="Total Debit" value={totalDebit.toFixed(2)} />
+              <SummaryRow label="Total Credit" value={totalCredit.toFixed(2)} />
+              <SummaryRow label="Difference" value={difference.toFixed(2)} />
+            </div>
+          </div>
+        </div>
+      </div>
+    </form>
+  );
+}
+
+function SelectField({
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  options: FinanceSelectOption[];
+  disabled: boolean;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  return (
+    <div>
+      <label className={labelClasses}>{label}</label>
+      <select
+        disabled={disabled}
+        className={inputClasses}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option.value || option.label} value={option.value}>
+            {option.label}{option.meta ? ` · ${option.meta}` : ""}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
+      <span className="text-xs font-bold uppercase text-slate-500">{label}</span>
+      <span className="font-semibold text-slate-900">{value}</span>
+    </div>
+  );
+}
