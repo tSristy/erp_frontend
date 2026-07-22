@@ -90,6 +90,23 @@ export interface BrandFormData {
   name: string;
 }
 
+export interface BatchData {
+  id: number;
+  batchNo: string | number;
+  product: string | number;
+  manufactureDate: string | number;
+  expiryDate: string | number;
+  active: boolean;
+}
+
+export interface BatchFormData {
+  batchNo: string;
+  product: string;
+  manufactureDate: string;
+  expiryDate: string;
+  active: boolean;
+}
+
 export interface CategoryData {
   id: number;
   name: string | number;

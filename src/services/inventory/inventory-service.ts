@@ -2,6 +2,7 @@ import type {
   InventoryListResponse,
   InventorySelectOption,
   AttributeData,
+  BatchData,
   BrandData,
   CategoryData,
   CostHeadData,
@@ -14,6 +15,7 @@ import type {
   StockReclassificationData,
   StockTransferData,
   AttributeFormData,
+  BatchFormData,
   BrandFormData,
   CategoryFormData,
   CostHeadFormData,
@@ -133,6 +135,8 @@ export const inventorySelectOptions: Record<string, InventorySelectOption[]> = {
 
 const attributeListSeed: AttributeData[] = [{ id: 1, name: "Color" }, { id: 2, name: "Size" }];
 
+const batchListSeed: BatchData[] = [{ id: 1, batchNo: "BCH-001", product: "PRD-001", manufactureDate: "2026-05-01", expiryDate: "2027-05-01", active: true }, { id: 2, batchNo: "BCH-002", product: "PRD-002", manufactureDate: "2026-06-01", expiryDate: "2027-06-01", active: true }];
+
 const brandListSeed: BrandData[] = [{ id: 1, name: "Techno Premium" }, { id: 2, name: "Eastern Goods" }];
 
 const categoryListSeed: CategoryData[] = [{ id: 1, name: "Food", parent: "" }, { id: 2, name: "Packaging", parent: "Raw Materials" }];
@@ -163,6 +167,14 @@ const stocktransferpageListSeed: StockTransferData[] = [{ id: 1, transferNo: "TR
 
 export const emptyAttributeFormData: AttributeFormData = {
   name: "",
+};
+
+export const emptyBatchFormData: BatchFormData = {
+  batchNo: "",
+  product: "",
+  manufactureDate: "",
+  expiryDate: "",
+  active: true,
 };
 
 export const emptyBrandFormData: BrandFormData = {
@@ -366,6 +378,10 @@ export async function fetchAttributes(params: FetchInventoryParams): Promise<Inv
   return filterAndPaginate(attributeListSeed, params);
 }
 
+export async function fetchBatches(params: FetchInventoryParams): Promise<InventoryListResponse<BatchData>> {
+  return filterAndPaginate(batchListSeed, params);
+}
+
 export async function fetchBrands(params: FetchInventoryParams): Promise<InventoryListResponse<BrandData>> {
   return filterAndPaginate(brandListSeed, params);
 }
@@ -412,6 +428,10 @@ export async function fetchStockTransfers(params: FetchInventoryParams): Promise
 
 export function findAttributeFormData(id: string | null): AttributeFormData {
   return clone(emptyAttributeFormData);
+}
+
+export function findBatchFormData(id: string | null): BatchFormData {
+  return clone(emptyBatchFormData);
 }
 
 export function findBrandFormData(id: string | null): BrandFormData {
