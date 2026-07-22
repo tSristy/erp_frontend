@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { AttributeData } from "@/types/inventory/inventory";
-import { fetchAttributes } from "@/services/inventory/inventory-service";
+import type { AttributeRecord } from "@/types/inventory/attribute";
+import { deleteAttribute, fetchAttributes } from "@/services/inventory/attribute-service";
 
-const columns: Column<AttributeData>[] = [
+const columns: Column<AttributeRecord>[] = [
   {
     header: "Name",
     key: "name",
@@ -16,7 +16,7 @@ const columns: Column<AttributeData>[] = [
         <span className="font-semibold leading-tight text-slate-900">{formatValue(record.name)}</span>
       </div>
     ),
-  }
+  },
 ];
 
 function formatValue(value: string | number | boolean | undefined) {
@@ -26,11 +26,12 @@ function formatValue(value: string | number | boolean | undefined) {
 
 export default function AttributePage() {
   const router = useRouter();
-  const [data, setData] = useState<AttributeData[]>([]);
+  const [data, setData] = useState<AttributeRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -38,42 +39,62 @@ export default function AttributePage() {
   const canEdit = permissions.includes("inventory-edit");
   const canDelete = permissions.includes("inventory-delete");
 
+  const loadRecords = useCallback(async (cancelled = false) => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchAttributes({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+      if (!cancelled) {
+        setData(result.data);
+        setTotalItems(result.total);
+      }
+    } catch (error) {
+      console.error("Failed to fetch attributes:", error);
+
+      if (!cancelled) {
+        setData([]);
+        setTotalItems(0);
+        setErrorMessage(error instanceof Error ? error.message : "Failed to fetch attributes.");
+      }
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+  }, [currentPage, searchTerm]);
+
   useEffect(() => {
     let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchAttributes({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadRecords();
+    loadRecords(cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [loadRecords]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
     if (mode === "create") {
-      router.push(`/inventory/attribute/new`);
+      router.push("/inventory/attribute/new");
       return;
     }
-    if (!id) return;
+
+    if (id === undefined || id === null) return;
+
     router.push(`/inventory/attribute/${id}${mode === "view" ? "?mode=view" : ""}`);
+  };
+
+  const handleDelete = async (record: AttributeRecord) => {
+    if (!record.id) return;
+
+    if (!confirm("Are you sure you want to delete this attribute?")) return;
+
+    try {
+      setErrorMessage("");
+      await deleteAttribute(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete attribute:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete attribute.");
+    }
   };
 
   return (
@@ -95,6 +116,12 @@ export default function AttributePage() {
           </button>
         )}
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
@@ -146,7 +173,7 @@ export default function AttributePage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToManage("view", record.id)}
         />
       )}

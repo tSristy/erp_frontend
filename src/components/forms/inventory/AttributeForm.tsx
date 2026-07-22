@@ -1,10 +1,17 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, Package, Save, Undo2 } from "lucide-react";
-import type { AttributeFormData, InventoryFieldConfig } from "@/types/inventory/inventory";
-import { findAttributeFormData, emptyAttributeFormData } from "@/services/inventory/inventory-service";
+import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
+import type { InventoryFieldConfig } from "@/types/inventory/inventory";
+import type { AttributeFormData } from "@/types/inventory/attribute";
+import {
+  buildAttributePayload,
+  createAttribute,
+  emptyAttributeFormData,
+  getAttributeById,
+  updateAttribute,
+} from "@/services/inventory/attribute-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -14,19 +21,18 @@ type AttributeFormProps = {
 };
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  { title: "Attribute Information", description: "Define the attribute name used for product specifications.", fields: [
-    { key: "name", label: "Name", type: "text", required: true, colSpan: "full" }
-  ] }
+  {
+    title: "Attribute Information",
+    description: "Define the attribute name used for product specifications.",
+    fields: [
+      { key: "name", label: "Name", type: "text", required: true, colSpan: "full" },
+    ],
+  },
 ];
 
 export default function AttributeForm({ mode = "create", id = null }: AttributeFormProps) {
-  const router = useRouter();
-
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<AttributeFormData>(() =>
-    mode === "create" || !id ? emptyAttributeFormData : findAttributeFormData(id),
-  );
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Attribute";
@@ -34,11 +40,75 @@ export default function AttributeForm({ mode = "create", id = null }: AttributeF
     return "Create New Attribute";
   }, [isEditMode, isViewMode]);
 
+  return (
+    <AttributeManageForm
+      key={`${mode}:${id ?? "new"}`}
+      id={id}
+      pageTitle={pageTitle}
+      isViewMode={isViewMode}
+      isEditMode={isEditMode}
+    />
+  );
+}
+
+function AttributeManageForm({
+  id,
+  pageTitle,
+  isViewMode,
+  isEditMode,
+}: {
+  id: string | null;
+  pageTitle: string;
+  isViewMode: boolean;
+  isEditMode: boolean;
+}) {
+  const router = useRouter();
+  const [formData, setFormData] = useState<AttributeFormData>(emptyAttributeFormData);
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadAttribute() {
+      if (!id || (!isEditMode && !isViewMode)) {
+        setFormData(emptyAttributeFormData);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const record = await getAttributeById(id);
+
+        if (!cancelled) {
+          setFormData(record);
+        }
+      } catch (error) {
+        console.error("Failed to load attribute:", error);
+
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load attribute.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadAttribute();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
+
   const updateForm = <K extends keyof AttributeFormData>(key: K, value: AttributeFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -46,9 +116,42 @@ export default function AttributeForm({ mode = "create", id = null }: AttributeF
       return;
     }
 
-    console.log(isEditMode ? "Updating inventory record:" : "Creating inventory record:", { id, ...formData });
-    router.push("/inventory/attribute");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      const payload = buildAttributePayload(formData);
+
+      if (isEditMode && id) {
+        await updateAttribute(id, payload);
+      } else {
+        await createAttribute(payload);
+      }
+
+      router.push("/inventory/attribute");
+      router.refresh();
+    } catch (error) {
+      console.error(isEditMode ? "Failed to update attribute:" : "Failed to create attribute:", error);
+      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update attribute." : "Failed to create attribute.");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading attribute...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
@@ -71,14 +174,21 @@ export default function AttributeForm({ mode = "create", id = null }: AttributeF
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -89,28 +199,21 @@ export default function AttributeForm({ mode = "create", id = null }: AttributeF
               description={section.description}
               fields={section.fields}
               formData={formData}
-              disabled={isViewMode}
+              disabled={isViewMode || saving}
               onChange={updateForm}
             />
           ))}
-
         </div>
 
         <div className="space-y-6 lg:col-span-4">
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <div className="mb-6 flex items-center gap-2">
+            <div className="mb-3 flex items-center gap-2">
               <Package size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Attribute Setup</h3>
             </div>
-            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>This form uses inventory service-layer static data for now.</p>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
-                <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
-                  <AlertCircle size={16} /> Backend Ready
-                </div>
-                Replace the service function with ERP API integration when backend endpoints are ready.
-              </div>
-            </div>
+            <p className="text-xs leading-relaxed text-slate-500">
+              Product attributes are used to describe product variants and specifications such as color, size, capacity, material, or model.
+            </p>
           </div>
         </div>
       </div>
@@ -238,5 +341,3 @@ function InventoryField({
     </div>
   );
 }
-
-
