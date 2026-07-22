@@ -74,7 +74,7 @@ export default function TaxPage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/inventory/tax/new");
+    router.push("/inventory/tax/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {

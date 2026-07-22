@@ -1,9 +1,30 @@
 "use client";
 
-import React from "react";
 import Link from "next/link";
 import { ArrowRight, FileText, PackageCheck, ReceiptText, ShoppingCart } from "lucide-react";
 
+const salesCards = [
+  {
+    title: "Sales Quotation",
+    href: "/sales/salesquotation",
+    icon: FileText,
+  },
+  {
+    title: "Sales Order",
+    href: "/sales/salesorder",
+    icon: ShoppingCart,
+  },
+  {
+    title: "Delivery Note",
+    href: "/sales/deliverynote",
+    icon: PackageCheck,
+  },
+  {
+    title: "Sales Invoice",
+    href: "/sales/salesinvoice",
+    icon: ReceiptText,
+  },
+];
 
 export default function SalesDashboardPage() {
   return (
@@ -13,6 +34,30 @@ export default function SalesDashboardPage() {
         <p className="mt-1 text-sm text-slate-500">
           Manage sales quotation, order, delivery, and invoice workflows.
         </p>
+      </div>
+
+      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
+        {salesCards.map((card) => {
+          const Icon = card.icon;
+
+          return (
+            <Link
+              key={card.href}
+              href={card.href}
+              className="group rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50 transition-all hover:border-blue-100 hover:bg-blue-50/30"
+            >
+              <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-accent-blue">
+                <Icon size={20} />
+              </div>
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <h2 className="text-sm font-bold uppercase tracking-tight text-slate-800">{card.title}</h2>
+                </div>
+                <ArrowRight size={18} className="mt-0.5 text-slate-300 transition-all group-hover:translate-x-1 group-hover:text-accent-blue" />
+              </div>
+            </Link>
+          );
+        })}
       </div>
     </div>
   );

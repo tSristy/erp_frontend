@@ -51,7 +51,7 @@ export default function ControlCenterClient({ initialModules }: { initialModules
           <div className="w-8 h-8 bg-accent-blue rounded-md flex items-center justify-center text-white shadow-lg shadow-accent-blue/20">
             <LayoutGrid size={18} />
           </div>
-          <h1 className="text-xl font-bold tracking-widest uppercase">VAT</h1>
+          <h1 className="text-xl font-bold tracking-widest uppercase">BESPOKE</h1>
         </div>
 
         <div className="flex-1 max-w-md mx-12 hidden md:block">

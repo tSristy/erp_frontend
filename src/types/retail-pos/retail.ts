@@ -2,11 +2,18 @@ export type RetailTransactionStatus = "PENDING" | "COMPLETED" | "VOIDED";
 export type RetailTransactionType = "SALES" | "RETURN";
 export type PaymentMode = "CASH" | "CARD" | "MFS" | "DUE" | "LOYALTY_POINTS";
 
+export interface RetailTransactionDetailDiscountFormData {
+  id: number;
+  discountName: string;
+  discountAmount: number;
+}
+
 export interface RetailTransactionDetailFormData {
   id: number;
   product: string;
   quantity: number;
   unitPrice: number;
+  discounts: RetailTransactionDetailDiscountFormData[];
   lineTotal: number;
 }
 
@@ -22,11 +29,14 @@ export interface RetailTransactionFormData {
   transactionNo: string;
   transactionDate: string;
   customer: string;
+  walkInCustomerName?: string;
+  walkInCustomerPhone?: string;
   warehouse: string;
   status: RetailTransactionStatus;
   type: RetailTransactionType;
   referenceTransactionId?: string; // For returns
   totalAmount: number;
+  discountAmount: number;
   details: RetailTransactionDetailFormData[];
   payments: RetailTransactionPaymentFormData[];
 }

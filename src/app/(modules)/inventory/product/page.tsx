@@ -103,7 +103,7 @@ export default function ProductPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     if (mode === "create") {
-      router.push("/inventory/product/new");
+      router.push("/inventory/product/manage?mode=create");
       return;
     }
 

@@ -1,22 +1,10 @@
-"use client";
-
-import { useParams, useSearchParams } from "next/navigation";
 import AttributeForm from "@/components/forms/inventory/AttributeForm";
 
-type AttributeRouteParams = {
-  id?: string;
+type EditPageProps = {
+  params: Promise<{ id: string }>;
 };
 
-export default function AttributeDetailsPage() {
-  const params = useParams<AttributeRouteParams>();
-  const searchParams = useSearchParams();
-
-  const isViewMode = searchParams.get("mode") === "view";
-
-  return (
-    <AttributeForm
-      mode={isViewMode ? "view" : "edit"}
-      id={params.id ?? null}
-    />
-  );
+export default async function AttributeEditPage({ params }: EditPageProps) {
+  const { id } = await params;
+  return <AttributeForm mode="edit" id={id} />;
 }

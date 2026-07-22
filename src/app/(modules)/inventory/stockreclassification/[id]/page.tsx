@@ -1,22 +1,10 @@
-"use client";
-
-import { useParams, useSearchParams } from "next/navigation";
 import StockReclassificationForm from "@/components/forms/inventory/StockReclassificationForm";
 
-type StockReclassificationRouteParams = {
-  id?: string;
+type EditPageProps = {
+  params: Promise<{ id: string }>;
 };
 
-export default function StockReclassificationDetailsPage() {
-  const params = useParams<StockReclassificationRouteParams>();
-  const searchParams = useSearchParams();
-
-  const isViewMode = searchParams.get("mode") === "view";
-
-  return (
-    <StockReclassificationForm
-      mode={isViewMode ? "view" : "edit"}
-      id={params.id ?? null}
-    />
-  );
+export default async function StockReclassificationEditPage({ params }: EditPageProps) {
+  const { id } = await params;
+  return <StockReclassificationForm mode="edit" id={id} />;
 }

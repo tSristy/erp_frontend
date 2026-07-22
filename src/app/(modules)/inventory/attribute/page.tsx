@@ -69,7 +69,7 @@ export default function AttributePage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     if (mode === "create") {
-      router.push("/inventory/attribute/new");
+      router.push("/inventory/attribute/manage?mode=create");
       return;
     }
 

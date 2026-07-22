@@ -106,15 +106,15 @@ export default function InvoicePage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/sales/salesinvoice/new");
+    router.push("/sales/salesinvoice/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {
-    router.push(`/sales/salesinvoice/${id}`);
+    router.push(`/sales/salesinvoice/manage?mode=edit&id=${id}`);
   };
 
   const goToView = (id: number) => {
-    router.push(`/sales/salesinvoice/${id}?mode=view`);
+    router.push(`/sales/salesinvoice/manage?mode=view&id=${id}`);
   };
 
   return (

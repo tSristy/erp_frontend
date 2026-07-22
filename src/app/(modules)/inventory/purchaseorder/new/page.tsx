@@ -1,5 +1,5 @@
 import PurchaseOrderForm from "@/components/forms/inventory/PurchaseOrderForm";
 
-export default function CreatePurchaseOrderPage() {
-  return <PurchaseOrderForm mode="create" />;
+export default function PurchaseOrderNewPage() {
+  return <PurchaseOrderForm mode="create" id={null} />;
 }

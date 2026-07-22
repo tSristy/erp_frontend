@@ -1,5 +1,5 @@
 import DeliveryNoteForm from "@/components/forms/sales/DeliveryNoteForm";
 
-export default function CreateDeliveryNotePage() {
-  return <DeliveryNoteForm mode="create" />;
+export default function DeliveryNoteNewPage() {
+  return <DeliveryNoteForm mode="create" id={null} />;
 }

@@ -1,0 +1,54 @@
+"use client";
+
+import React, { useState } from "react";
+import { useRouter } from "next/navigation";
+import { Plus, Search } from "lucide-react";
+import { DataTable, type Column } from "@/components/ui/DataTable";
+
+const columns: Column<any>[] = [
+  { header: "ID", key: "id", render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span> },
+  { header: "Name", key: "name", render: (record) => <span className="font-semibold text-slate-900">{record.name}</span> },
+  { header: "Status", key: "status", render: (record) => <span className="text-slate-600">{record.status}</span> },
+];
+
+export default function LeadsPage() {
+  const router = useRouter();
+  const [searchTerm, setSearchTerm] = useState("");
+
+  return (
+    <div className="min-h-screen bg-white p-10 font-sans">
+      <div className="mb-10 flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Leads</h1>
+          <p className="text-xs font-medium text-slate-500">Manage sales leads and prospects.</p>
+        </div>
+
+        <button onClick={() => router.push("/sales-crm/leads/manage?mode=create")} className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-indigo-700">
+          <Plus size={16} strokeWidth={3} />
+          Create New
+        </button>
+      </div>
+
+      <div className="relative mb-6">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+        <input
+          type="text"
+          value={searchTerm}
+          onChange={(e) => setSearchTerm(e.target.value)}
+          placeholder="Search Leads..."
+          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-slate-400"
+        />
+      </div>
+
+      <DataTable
+        columns={columns}
+        data={[]}
+        currentPage={1}
+        totalPages={1}
+        onPageChange={() => {}}
+        totalItems={0}
+        itemsPerPage={10}
+      />
+    </div>
+  );
+}

@@ -1,22 +1,10 @@
-"use client";
-
-import { useParams, useSearchParams } from "next/navigation";
 import CategoryForm from "@/components/forms/inventory/CategoryForm";
 
-type CategoryRouteParams = {
-  id?: string;
+type EditPageProps = {
+  params: Promise<{ id: string }>;
 };
 
-export default function CategoryDetailsPage() {
-  const params = useParams<CategoryRouteParams>();
-  const searchParams = useSearchParams();
-
-  const isViewMode = searchParams.get("mode") === "view";
-
-  return (
-    <CategoryForm
-      mode={isViewMode ? "view" : "edit"}
-      id={params.id ?? null}
-    />
-  );
+export default async function CategoryEditPage({ params }: EditPageProps) {
+  const { id } = await params;
+  return <CategoryForm mode="edit" id={id} />;
 }

@@ -4,9 +4,10 @@ const nextConfig: NextConfig = {
   /* config options here */
   reactCompiler: true,
   allowedDevOrigins: [
-  "192.168.0.106",
-  "localhost",
-]
+    "27.147.132.236",
+    "10.100.17.125",
+    "localhost",
+  ]
 
 };
 

@@ -4,7 +4,7 @@ import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
 import type { PurchaseOrderFormData, InventoryFieldConfig, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
-import { findPurchaseOrderFormData, emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost } from "@/services/inventory/inventory-service";
+import { findPurchaseOrderFormData, emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -38,7 +38,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<PurchaseOrderFormData>(() =>
+  const [formData, setFormData] = useState<PurchaseOrderFormDataExtended>(() =>
     mode === "create" || !id ? emptyPurchaseOrderFormData : findPurchaseOrderFormData(id),
   );
 
@@ -48,7 +48,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     return "Create New Purchase Order";
   }, [isEditMode, isViewMode]);
 
-  const updateForm = <K extends keyof PurchaseOrderFormData>(key: K, value: PurchaseOrderFormData[K]) => {
+  const updateForm = <K extends keyof PurchaseOrderFormDataExtended>(key: K, value: PurchaseOrderFormDataExtended[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
@@ -107,6 +107,51 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               onChange={updateForm}
             />
           ))}
+
+          {formData.orderType === "IMPORT" && (
+            <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+              <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+                <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                  <Package size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Import Details</h3>
+                  <p className="text-xs text-slate-500">LC and currency information for import orders.</p>
+                </div>
+              </div>
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div>
+                  <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Letter of Credit No</label>
+                  <input
+                    disabled={isViewMode}
+                    value={formData.letterOfCredit ?? ""}
+                    onChange={(e) => updateForm("letterOfCredit", e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Currency</label>
+                  <input
+                    disabled={isViewMode}
+                    value={formData.currency ?? ""}
+                    onChange={(e) => updateForm("currency", e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Exchange Rate</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    disabled={isViewMode}
+                    value={formData.exchangeRate ?? ""}
+                    onChange={(e) => updateForm("exchangeRate", e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+                  />
+                </div>
+              </div>
+            </div>
+          )}
 
           <PurchaseOrderDetailsSection
             details={formData.details}

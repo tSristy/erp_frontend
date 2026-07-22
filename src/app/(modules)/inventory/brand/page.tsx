@@ -68,7 +68,7 @@ export default function BrandPage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/inventory/brand/new");
+    router.push("/inventory/brand/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {

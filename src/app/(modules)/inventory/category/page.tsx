@@ -73,7 +73,7 @@ export default function CategoryPage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/inventory/category/new");
+    router.push("/inventory/category/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {

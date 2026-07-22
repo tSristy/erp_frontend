@@ -1,4 +1,14 @@
-export type ManufacturingOrderStatus = "PLANNED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+import { api } from "@/utils/api.service";
+
+/* =========================================================
+ * Types
+ * ========================================================= */
+
+export type ManufacturingOrderStatus =
+  | "PLANNED"
+  | "IN_PROGRESS"
+  | "COMPLETED"
+  | "CANCELLED";
 
 export interface ManufacturingOrderFormData {
   id?: number;
@@ -12,50 +22,302 @@ export interface ManufacturingOrderFormData {
   status: ManufacturingOrderStatus;
 }
 
-export const productionSelectOptions = {
-  finishedGoods: [
-    { value: "SFG-100", label: "Pizza Dough (SFG)" },
-    { value: "SFG-101", label: "Tomato Sauce (SFG)" },
-    { value: "FG-201", label: "Margherita Pizza (FG)" },
-  ],
-  boms: [
-    { value: "BOM-1", label: "Dough Recipe v1" },
-    { value: "BOM-2", label: "Sauce Recipe v2" },
-    { value: "BOM-3", label: "Margherita Assembly" },
-  ],
-  warehouses: [
-    { value: "WH-3", label: "Main Kitchen" },
-    { value: "WH-4", label: "Prep Kitchen" },
-  ],
-  status: [
-    { value: "PLANNED", label: "Planned" },
-    { value: "IN_PROGRESS", label: "In Progress" },
-    { value: "COMPLETED", label: "Completed" },
-    { value: "CANCELLED", label: "Cancelled" },
-  ]
-};
+export interface BomItemDTO {
+  id?: number;
+  bomId?: number;
+  rawMaterialId: string;
+  quantity: number;
+}
 
-export const emptyManufacturingFormData = (): ManufacturingOrderFormData => ({
-  orderNo: `MFG-${Math.floor(Math.random() * 10000)}`,
-  orderDate: new Date().toISOString().split('T')[0],
-  finishedGoodId: "",
-  bomId: "",
-  productionWarehouseId: "WH-3",
-  plannedQuantity: 1,
-  producedQuantity: 0,
-  status: "PLANNED",
-});
+export interface BillOfMaterialDTO {
+  id?: number;
+  finishedGoodId: string;
+  baseQuantity: number;
+  active: boolean;
+  items: BomItemDTO[];
+}
 
-export const findManufacturingFormData = (id: string | null): ManufacturingOrderFormData => {
-  if (!id) return emptyManufacturingFormData();
+export interface ProductDTO {
+  id: number;
+  sku: string;
+  name: string;
+  code?: string;
+  type?: string;
+}
+
+export interface WarehouseDTO {
+  id: number;
+  code: string;
+  name: string;
+}
+
+export interface SelectOption {
+  value: string;
+  label: string;
+}
+
+/* =========================================================
+ * Common Helpers
+ * ========================================================= */
+
+function extractArray<T>(response: any): T[] {
+  if (!response?.success) {
+    throw new Error(response?.message || "Request failed");
+  }
+
+  return Array.isArray(response.data)
+    ? response.data
+    : [];
+}
+
+function extractObject<T>(response: any): T {
+  if (!response?.success) {
+    throw new Error(response?.message || "Request failed");
+  }
+
+  return response.data as T;
+}
+
+/* =========================================================
+ * Product Dropdowns
+ * ========================================================= */
+
+export async function fetchFinishedGoods(): Promise<SelectOption[]> {
+  const response = await api.get("/inventory/products", {
+    params: {
+      type: "FINISHED_GOOD",
+    },
+  });
+
+  const products = extractArray<ProductDTO>(response);
+
+  return products.map((item) => ({
+    value: item.sku,
+    label: item.name,
+  }));
+}
+
+export async function fetchRawMaterials(): Promise<SelectOption[]> {
+  const response = await api.get("/inventory/products", {
+    params: {
+      type: "RAW_MATERIAL",
+    },
+  });
+
+  const products = extractArray<ProductDTO>(response);
+
+  return products.map((item) => ({
+    value: item.sku,
+    label: item.name,
+  }));
+}
+
+/* =========================================================
+ * Warehouses
+ * ========================================================= */
+
+export async function fetchWarehouses(): Promise<SelectOption[]> {
+  const response = await api.get("/inventory/warehouses");
+
+  const warehouses =
+    extractArray<WarehouseDTO>(response);
+
+  return warehouses.map((warehouse) => ({
+    value: warehouse.code,
+    label: warehouse.name,
+  }));
+}
+
+/* =========================================================
+ * BOM APIs
+ * ========================================================= */
+
+export async function fetchBoms(
+  params?: Record<string, any>
+): Promise<BillOfMaterialDTO[]> {
+  const response = await api.get(
+    "/api/production/bill-of-materials",
+    {
+      params,
+    }
+  );
+
+  return extractArray<BillOfMaterialDTO>(
+    response
+  );
+}
+
+export async function fetchBomById(
+  id: number
+): Promise<BillOfMaterialDTO> {
+  const response = await api.get(
+    `/api/production/bill-of-materials/${id}`
+  );
+
+  return extractObject<BillOfMaterialDTO>(
+    response
+  );
+}
+
+export async function createBom(
+  payload: BillOfMaterialDTO
+): Promise<BillOfMaterialDTO> {
+  const response = await api.post(
+    "/api/production/bill-of-materials",
+    payload
+  );
+
+  return extractObject<BillOfMaterialDTO>(
+    response
+  );
+}
+
+export async function updateBom(
+  id: number,
+  payload: BillOfMaterialDTO
+): Promise<BillOfMaterialDTO> {
+  const response = await api.put(
+    `/api/production/bill-of-materials/${id}`,
+    payload
+  );
+
+  return extractObject<BillOfMaterialDTO>(
+    response
+  );
+}
+
+export async function deleteBom(
+  id: number
+): Promise<void> {
+  const response = await api.delete(
+    `/api/production/bill-of-materials/${id}`
+  );
+
+  if (!response?.success) {
+    throw new Error(
+      response?.message || "Failed to delete BOM"
+    );
+  }
+}
+
+export async function fetchBomDropdown(): Promise<SelectOption[]> {
+  const boms = await fetchBoms();
+
+  return boms.map((bom) => ({
+    value: String(bom.id),
+    label: `BOM #${bom.id} - ${bom.finishedGoodId}`,
+  }));
+}
+
+/* =========================================================
+ * Manufacturing Order APIs
+ * ========================================================= */
+
+export async function fetchManufacturingOrders(
+  params?: Record<string, any>
+): Promise<ManufacturingOrderFormData[]> {
+  const response = await api.get(
+    "/api/production/manufacturing-orders",
+    {
+      params,
+    }
+  );
+
+  return extractArray<ManufacturingOrderFormData>(
+    response
+  );
+}
+
+export async function fetchManufacturingOrderById(
+  id: number
+): Promise<ManufacturingOrderFormData> {
+  const response = await api.get(
+    `/api/production/manufacturing-orders/${id}`
+  );
+
+  return extractObject<ManufacturingOrderFormData>(
+    response
+  );
+}
+
+export async function createManufacturingOrder(
+  payload: ManufacturingOrderFormData
+): Promise<ManufacturingOrderFormData> {
+  const response = await api.post(
+    "/api/production/manufacturing-orders",
+    payload
+  );
+
+  return extractObject<ManufacturingOrderFormData>(
+    response
+  );
+}
+
+export async function updateManufacturingOrder(
+  id: number,
+  payload: ManufacturingOrderFormData
+): Promise<ManufacturingOrderFormData> {
+  const response = await api.put(
+    `/api/production/manufacturing-orders/${id}`,
+    payload
+  );
+
+  return extractObject<ManufacturingOrderFormData>(
+    response
+  );
+}
+
+export async function deleteManufacturingOrder(
+  id: number
+): Promise<void> {
+  const response = await api.delete(
+    `/api/production/manufacturing-orders/${id}`
+  );
+
+  if (!response?.success) {
+    throw new Error(
+      response?.message ||
+        "Failed to delete manufacturing order"
+    );
+  }
+}
+
+/* =========================================================
+ * Form Helpers
+ * ========================================================= */
+
+export function createEmptyManufacturingOrder(): ManufacturingOrderFormData {
   return {
-    ...emptyManufacturingFormData(),
-    id: Number(id),
-    orderNo: `MFG-${id}`,
-    finishedGoodId: "SFG-100",
-    bomId: "BOM-1",
-    plannedQuantity: 50,
-    producedQuantity: 50,
-    status: "COMPLETED"
+    orderNo: "",
+    orderDate: new Date()
+      .toISOString()
+      .slice(0, 10),
+    finishedGoodId: "",
+    bomId: "",
+    productionWarehouseId: "",
+    plannedQuantity: 1,
+    producedQuantity: 0,
+    status: "PLANNED",
   };
+}
+
+export const productionSelectOptions = {
+  status: [
+    {
+      value: "PLANNED",
+      label: "Planned",
+    },
+    {
+      value: "IN_PROGRESS",
+      label: "In Progress",
+    },
+    {
+      value: "COMPLETED",
+      label: "Completed",
+    },
+    {
+      value: "CANCELLED",
+      label: "Cancelled",
+    },
+  ],
 };

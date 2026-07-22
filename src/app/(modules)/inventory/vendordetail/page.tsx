@@ -94,7 +94,7 @@ export default function VendorDetailPage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/inventory/vendordetail/new");
+    router.push("/inventory/vendordetail/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {

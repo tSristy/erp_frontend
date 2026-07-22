@@ -21,8 +21,8 @@ export const retailSelectOptions = {
     { value: "LOYALTY_POINTS", label: "Loyalty Points" },
   ],
   referenceTransactions: [
-    { value: "TXN-001", label: "TXN-001 (Sales - 2 items)" },
-    { value: "TXN-002", label: "TXN-002 (Sales - 1 item)" },
+    { value: "TXN-101", label: "TXN-101 (Sales - 1 items)" },
+    { value: "TXN-102", label: "TXN-102 (Sales - 1 item)" },
   ],
 };
 
@@ -31,6 +31,7 @@ export const createRetailDetail = (id: number): RetailTransactionDetailFormData 
   product: "",
   quantity: 1,
   unitPrice: 0,
+  discounts: [],
   lineTotal: 0,
 });
 
@@ -44,24 +45,75 @@ export const emptyRetailFormData = (type: RetailTransactionType = "SALES"): Reta
   transactionNo: `TXN-${Math.floor(Math.random() * 10000)}`,
   transactionDate: new Date().toISOString().split('T')[0],
   customer: "",
+  walkInCustomerName: "",
+  walkInCustomerPhone: "",
   warehouse: "1",
   status: "PENDING",
   type,
   totalAmount: 0,
+  discountAmount: 0,
   details: [createRetailDetail(1)],
   payments: [createRetailPayment(1)],
 });
 
-export const findRetailFormData = (id: string | null): RetailTransactionFormData => {
-  if (!id) return emptyRetailFormData();
-  // Mock data
-  return {
+let mockTransactions: RetailTransactionFormData[] = [
+  {
     ...emptyRetailFormData(),
-    id: Number(id),
-    transactionNo: `TXN-${id}`,
+    id: 101,
+    transactionNo: "TXN-101",
     customer: "1",
     totalAmount: 150,
-  };
+    discountAmount: 0,
+    details: [
+      { id: 1, product: "101", quantity: 2, unitPrice: 75, discounts: [], lineTotal: 150 }
+    ],
+    payments: [
+      { id: 1, paymentMode: "CASH", amount: 150, referenceNumber: "" }
+    ]
+  },
+  {
+    ...emptyRetailFormData(),
+    id: 102,
+    transactionNo: "TXN-102",
+    customer: "2",
+    totalAmount: 300,
+    discountAmount: 0,
+    details: [
+      { id: 2, product: "102", quantity: 1, unitPrice: 300, discounts: [], lineTotal: 300 }
+    ],
+    payments: [
+      { id: 2, paymentMode: "CARD", amount: 300, referenceNumber: "REF123" }
+    ]
+  }
+];
+
+export const getMockTransactions = (): RetailTransactionFormData[] => {
+  if (typeof window !== "undefined") {
+    const stored = localStorage.getItem("mockTransactions");
+    if (stored) return JSON.parse(stored);
+    localStorage.setItem("mockTransactions", JSON.stringify(mockTransactions));
+  }
+  return [...mockTransactions];
+};
+
+export const findRetailFormData = (id: string | null): RetailTransactionFormData => {
+  if (!id) return emptyRetailFormData();
+  const existing = getMockTransactions().find(t => t.id === Number(id));
+  if (existing) return JSON.parse(JSON.stringify(existing)); // return clone
+  return emptyRetailFormData();
+};
+
+export const saveRetailTransaction = (data: RetailTransactionFormData) => {
+  const current = getMockTransactions();
+  if (data.id) {
+    const updated = current.map(t => t.id === data.id ? data : t);
+    if (typeof window !== "undefined") localStorage.setItem("mockTransactions", JSON.stringify(updated));
+  } else {
+    data.id = Date.now();
+    if (!data.transactionNo) data.transactionNo = `TXN-${data.id}`;
+    const updated = [...current, data];
+    if (typeof window !== "undefined") localStorage.setItem("mockTransactions", JSON.stringify(updated));
+  }
 };
 
 export const validateReturnQuantity = (referenceId: string, currentDetails: RetailTransactionDetailFormData[]): string | null => {

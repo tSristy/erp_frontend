@@ -6,7 +6,7 @@ import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { RetailTransactionFormData } from "@/types/retail-pos/retail";
-import { findRetailFormData } from "@/services/retail-pos/retail-service";
+import { getMockTransactions, retailSelectOptions } from "@/services/retail-pos/retail-service";
 
 const columns: Column<RetailTransactionFormData>[] = [
   {
@@ -22,12 +22,19 @@ const columns: Column<RetailTransactionFormData>[] = [
   {
     header: "Customer",
     key: "customer",
-    render: (record) => <span className="text-slate-500">{formatValue(record.customer || "Walk-in")}</span>,
+    render: (record) => {
+      const customerName = retailSelectOptions.customers.find(c => c.value === record.customer)?.label || record.customer;
+      const walkInInfo = record.walkInCustomerName ? ` (${record.walkInCustomerName})` : "";
+      return <span className="text-slate-500">{formatValue(customerName === "Walk-in Customer" ? customerName + walkInInfo : customerName)}</span>;
+    },
   },
   {
     header: "Warehouse",
     key: "warehouse",
-    render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
+    render: (record) => {
+      const warehouseName = retailSelectOptions.warehouses.find(w => w.value === record.warehouse)?.label || record.warehouse;
+      return <span className="text-slate-500">{formatValue(warehouseName)}</span>;
+    },
   },
   {
     header: "Status",
@@ -72,12 +79,12 @@ export default function PosSalesPage() {
   const canDelete = true;
 
   useEffect(() => {
-    // Mock fetch data
     setTimeout(() => {
-      setData([findRetailFormData("101"), findRetailFormData("102")]);
-      setTotalItems(2);
+      const allData = getMockTransactions();
+      setData(allData);
+      setTotalItems(allData.length);
       setLoading(false);
-    }, 500);
+    }, 200);
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {

@@ -1,5 +1,5 @@
 import SalesOrderForm from "@/components/forms/sales/SalesOrderForm";
 
-export default function CreateSalesOrderPage() {
-  return <SalesOrderForm mode="create" />;
+export default function SalesOrderNewPage() {
+  return <SalesOrderForm mode="create" id={null} />;
 }

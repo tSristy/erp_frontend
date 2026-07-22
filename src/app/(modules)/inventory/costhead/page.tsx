@@ -92,7 +92,7 @@ export default function CostHeadPage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/inventory/costhead/new");
+    router.push("/inventory/costhead/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {

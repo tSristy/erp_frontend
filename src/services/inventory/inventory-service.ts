@@ -31,6 +31,12 @@ import type {
   StockTransferDetailFormData
 } from "@/types/inventory/inventory";
 
+// Define extra fields for PurchaseOrderFormData that we need
+export interface PurchaseOrderFormDataExtended extends PurchaseOrderFormData {
+  currency?: string;
+  exchangeRate?: string;
+  letterOfCredit?: string;
+}
 
 type FetchInventoryParams = { page: number; limit: number; search?: string };
 
@@ -102,6 +108,7 @@ export const inventorySelectOptions: Record<string, InventorySelectOption[]> = {
   orderTypes: [
     { value: "STANDARD", label: "Standard" },
     { value: "RETURN", label: "Return" },
+    { value: "IMPORT", label: "Import" },
   ],
   transferStatus: [
     { value: "DRAFT", label: "Draft" },
@@ -257,7 +264,7 @@ export const emptyProductFormData: ProductFormData = {
   tax: "",
 };
 
-export const emptyPurchaseOrderFormData: PurchaseOrderFormData = {
+export const emptyPurchaseOrderFormData: PurchaseOrderFormDataExtended = {
   poNo: "",
   poDate: "",
   vendor: "",
@@ -270,6 +277,9 @@ export const emptyPurchaseOrderFormData: PurchaseOrderFormData = {
   taxAmount: "0",
   discountAmount: "0",
   remarks: "",
+  currency: "BDT",
+  exchangeRate: "1.0",
+  letterOfCredit: "",
   details: [createPurchaseOrderDetail(1)],
 };
 
@@ -436,10 +446,10 @@ export function findProductFormData(id: string | null): ProductFormData {
   return clone(emptyProductFormData);
 }
 
-export function findPurchaseOrderFormData(id: string | null): PurchaseOrderFormData {
+export function findPurchaseOrderFormData(id: string | null): PurchaseOrderFormDataExtended {
   if (!id) return clone(emptyPurchaseOrderFormData);
   const existing = purchaseOrderFormSeed[id];
-  return clone(existing ?? emptyPurchaseOrderFormData);
+  return clone(existing ?? emptyPurchaseOrderFormData) as PurchaseOrderFormDataExtended;
 }
 
 export function findStockReclassificationFormData(id: string | null): StockReclassificationFormData {

@@ -1,22 +1,10 @@
-"use client";
-
-import { useParams, useSearchParams } from "next/navigation";
 import PurchaseOrderForm from "@/components/forms/inventory/PurchaseOrderForm";
 
-type PurchaseOrderRouteParams = {
-  id?: string;
+type EditPageProps = {
+  params: Promise<{ id: string }>;
 };
 
-export default function PurchaseOrderDetailsPage() {
-  const params = useParams<PurchaseOrderRouteParams>();
-  const searchParams = useSearchParams();
-
-  const isViewMode = searchParams.get("mode") === "view";
-
-  return (
-    <PurchaseOrderForm
-      mode={isViewMode ? "view" : "edit"}
-      id={params.id ?? null}
-    />
-  );
+export default async function PurchaseOrderEditPage({ params }: EditPageProps) {
+  const { id } = await params;
+  return <PurchaseOrderForm mode="edit" id={id} />;
 }

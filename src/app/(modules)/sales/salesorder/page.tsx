@@ -106,15 +106,15 @@ export default function OrderPage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/sales/salesorder/new");
+    router.push("/sales/salesorder/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {
-    router.push(`/sales/salesorder/${id}`);
+    router.push(`/sales/salesorder/manage?mode=edit&id=${id}`);
   };
 
   const goToView = (id: number) => {
-    router.push(`/sales/salesorder/${id}?mode=view`);
+    router.push(`/sales/salesorder/manage?mode=view&id=${id}`);
   };
 
   return (

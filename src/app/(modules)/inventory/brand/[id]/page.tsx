@@ -1,22 +1,10 @@
-"use client";
-
-import { useParams, useSearchParams } from "next/navigation";
 import BrandForm from "@/components/forms/inventory/BrandForm";
 
-type BrandRouteParams = {
-  id?: string;
+type EditPageProps = {
+  params: Promise<{ id: string }>;
 };
 
-export default function BrandDetailsPage() {
-  const params = useParams<BrandRouteParams>();
-  const searchParams = useSearchParams();
-
-  const isViewMode = searchParams.get("mode") === "view";
-
-  return (
-    <BrandForm
-      mode={isViewMode ? "view" : "edit"}
-      id={params.id ?? null}
-    />
-  );
+export default async function BrandEditPage({ params }: EditPageProps) {
+  const { id } = await params;
+  return <BrandForm mode="edit" id={id} />;
 }

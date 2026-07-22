@@ -1,13 +1,14 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { ListTree, Save, Settings2, Undo2 } from "lucide-react";
 import {
   findMenu,
-  menusSeed,
-  modulesSeed,
+  fetchIamModules,
+  fetchMenus,
 } from "@/services/identity-access/iam-service";
+import type { IamModuleData, MenuData } from "@/types/identity-access/iam";
 
 type MenuFormMode = "create" | "edit" | "view";
 
@@ -24,7 +25,7 @@ const emptyMenuFormData = {
   icon: "",
   displayOrder: 10,
   visible: true,
-  module: modulesSeed[0]?.code ?? "",
+  module: "",
   parent: "",
 };
 
@@ -40,9 +41,52 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(() =>
-    mode === "create" || !id ? emptyMenuFormData : (findMenu(id) ?? emptyMenuFormData),
-  );
+  const [formData, setFormData] = useState(emptyMenuFormData);
+  const [isLoading, setIsLoading] = useState(true);
+  const [modules, setModules] = useState<IamModuleData[]>([]);
+  const [menus, setMenus] = useState<MenuData[]>([]);
+
+  useEffect(() => {
+    async function loadData() {
+      try {
+        const modulesRes = await fetchIamModules({ page: 1, limit: 100 });
+        const mods = modulesRes.data;
+        setModules(mods);
+
+        if ((mode === "edit" || mode === "view") && id) {
+          const data = await findMenu(id);
+          if (data) {
+            setFormData(data);
+          }
+        } else if (mode === "create") {
+          if (mods.length > 0) {
+            setFormData((prev) => ({ ...prev, module: mods[0].code }));
+          }
+        }
+      } catch (err) {
+        console.error(err);
+      } finally {
+        setIsLoading(false);
+      }
+    }
+    loadData();
+  }, [mode, id]);
+
+  useEffect(() => {
+    async function loadMenus() {
+      if (formData.module) {
+        try {
+          const menusRes = await fetchMenus({ page: 1, limit: 100, moduleCode: formData.module });
+          setMenus(menusRes.data);
+        } catch (err) {
+          console.error(err);
+        }
+      } else {
+        setMenus([]);
+      }
+    }
+    loadMenus();
+  }, [formData.module]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Menu";
@@ -63,6 +107,10 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
       recordId: id,
     });
   };
+
+  if (isLoading) {
+    return <div className="p-10 text-slate-500">Loading menu...</div>;
+  }
 
   return (
     <div className="min-h-screen bg-white px-10 pb-10 font-sans">
@@ -180,7 +228,7 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
                     setFormData({ ...formData, module: event.target.value })
                   }
                 >
-                  {modulesSeed.map((module) => (
+                  {modules.map((module) => (
                     <option key={module.code} value={module.code}>
                       {module.name}
                     </option>
@@ -199,7 +247,7 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
                   }
                 >
                   <option value="">No Parent</option>
-                  {menusSeed.map((menu) => (
+                  {menus.map((menu) => (
                     <option key={menu.code} value={menu.code}>
                       {menu.name}
                     </option>

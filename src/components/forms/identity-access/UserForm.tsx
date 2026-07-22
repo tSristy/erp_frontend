@@ -28,9 +28,10 @@ import type {
 } from "@/types/identity-access/iam";
 import {
   emptyUserFormData,
-  findUserFormData,
-  userAssignmentOptions,
+  fetchUserFormData,
+  fetchUserAssignmentOptions,
 } from "@/services/identity-access/iam-service";
+import { API_CONFIG } from "@/config/api";
 
 type UserFormMode = "create" | "edit" | "view";
 
@@ -80,18 +81,6 @@ const assignmentFields: AssignmentField[] = [
   },
 ];
 
-function cloneUserFormData(data: UserFormData): UserFormData {
-  return {
-    ...data,
-    roles: [...data.roles],
-    companies: [...data.companies],
-    branches: [...data.branches],
-    warehouses: [...data.warehouses],
-    profitCenters: [...data.profitCenters],
-    costCenters: [...data.costCenters],
-  };
-}
-
 type UserFormProps = {
   mode?: UserFormMode;
   id?: string | null;
@@ -102,18 +91,33 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-
   const isAdmin = true;
-  // const isAdmin = false; // toggle this to test non-admin view
 
-  const [formData, setFormData] = useState<UserFormData>(() =>
-    mode === "create" || !id
-      ? cloneUserFormData(emptyUserFormData)
-      : cloneUserFormData(findUserFormData(id)),
-  );
+  const [formData, setFormData] = useState<UserFormData>(emptyUserFormData);
+  const [assignmentOptions, setAssignmentOptions] = useState<Record<UserAssignmentKey, IamSelectOption[]> | null>(null);
+  const [loading, setLoading] = useState(true);
+  
+  const [openAssignmentKey, setOpenAssignmentKey] = useState<UserAssignmentKey | null>(null);
 
-  const [openAssignmentKey, setOpenAssignmentKey] =
-    useState<UserAssignmentKey | null>(null);
+  useEffect(() => {
+    async function init() {
+      try {
+        setLoading(true);
+        const options = await fetchUserAssignmentOptions();
+        setAssignmentOptions(options);
+
+        if (id && mode !== "create") {
+          const data = await fetchUserFormData(id);
+          setFormData(data);
+        }
+      } catch (error) {
+        console.error("Failed to load user form data", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+    init();
+  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View User";
@@ -131,7 +135,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
     }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -139,13 +143,33 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
       return;
     }
 
-    console.log(isEditMode ? "Updating user:" : "Creating user:", {
-      id,
-      ...formData,
-    });
+    try {
+      const url = isEditMode 
+        ? `${API_CONFIG.baseUrl}/identity-access/users/${id}`
+        : `${API_CONFIG.baseUrl}/identity-access/users`;
+        
+      const response = await fetch(url, {
+        method: isEditMode ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(formData)
+      });
 
-    router.push("/identity-access/user");
+      if (!response.ok) {
+        throw new Error("Failed to save user");
+      }
+
+      router.push("/identity-access/user");
+    } catch (error) {
+      console.error(error);
+      alert("Error saving user");
+    }
   };
+
+  if (loading) {
+    return <div className="p-10 text-center">Loading...</div>;
+  }
 
   const inputClasses =
     "w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
@@ -298,7 +322,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
             </div>
           </div>
 
-          {isAdmin && (
+          {isAdmin && assignmentOptions && (
             <div className="grid grid-cols-1 gap-5">
               {assignmentFields.map((field) => (
                 <SearchableMultiSelect
@@ -307,8 +331,8 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
                   label={field.label}
                   description={field.description}
                   icon={field.icon}
-                  options={userAssignmentOptions[field.key]}
-                  values={formData[field.key]}
+                  options={assignmentOptions[field.key]}
+                  values={formData[field.key] || []}
                   disabled={isViewMode}
                   open={openAssignmentKey === field.key}
                   onOpenChange={(open) =>

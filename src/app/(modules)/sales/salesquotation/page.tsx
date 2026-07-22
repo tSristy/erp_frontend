@@ -106,15 +106,15 @@ export default function QuotationPage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/sales/salesquotation/new");
+    router.push("/sales/salesquotation/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {
-    router.push(`/sales/salesquotation/${id}`);
+    router.push(`/sales/salesquotation/manage?mode=edit&id=${id}`);
   };
 
   const goToView = (id: number) => {
-    router.push(`/sales/salesquotation/${id}?mode=view`);
+    router.push(`/sales/salesquotation/manage?mode=view&id=${id}`);
   };
 
   return (

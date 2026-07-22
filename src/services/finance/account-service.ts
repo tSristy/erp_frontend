@@ -1,0 +1,47 @@
+import { api } from '@/utils/api.service';
+import type { AccountRecord } from '@/types/finance/account';
+
+const BASE_PATH = '/api/finance/accounts';
+
+export async function fetchAccounts(params: any = {}) {
+  const result = await api.get(BASE_PATH, { params });
+  if (!result.success) {
+    throw new Error(result.message || 'Failed to fetch accounts');
+  }
+  return {
+    data: result.data?.content || result.data || [],
+    total: result.data?.totalElements || result.data?.length || 0,
+  };
+}
+
+export async function getAccountById(id: string | number) {
+  const result = await api.get(`${BASE_PATH}/${id}`);
+  if (!result.success) {
+    throw new Error(result.message || 'Failed to fetch account');
+  }
+  return result.data;
+}
+
+export async function createAccount(data: AccountRecord) {
+  const result = await api.post(BASE_PATH, data);
+  if (!result.success) {
+    throw new Error(result.message || 'Failed to create account');
+  }
+  return result.data;
+}
+
+export async function updateAccount(id: string | number, data: Partial<AccountRecord>) {
+  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  if (!result.success) {
+    throw new Error(result.message || 'Failed to update account');
+  }
+  return result.data;
+}
+
+export async function deleteAccount(id: string | number) {
+  const result = await api.delete(`${BASE_PATH}/${id}`);
+  if (!result.success) {
+    throw new Error(result.message || 'Failed to delete account');
+  }
+  return result.data;
+}

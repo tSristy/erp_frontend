@@ -6,7 +6,7 @@ import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { RetailTransactionFormData } from "@/types/retail-pos/retail";
-import { findRetailFormData } from "@/services/retail-pos/retail-service";
+import { getMockTransactions, retailSelectOptions } from "@/services/retail-pos/retail-service";
 
 const columns: Column<RetailTransactionFormData>[] = [
   {
@@ -27,7 +27,11 @@ const columns: Column<RetailTransactionFormData>[] = [
   {
     header: "Customer",
     key: "customer",
-    render: (record) => <span className="text-slate-500">{formatValue(record.customer || "Walk-in")}</span>,
+    render: (record) => {
+      const customerName = retailSelectOptions.customers.find(c => c.value === record.customer)?.label || record.customer;
+      const walkInInfo = record.walkInCustomerName ? ` (${record.walkInCustomerName})` : "";
+      return <span className="text-slate-500">{formatValue(customerName === "Walk-in Customer" ? customerName + walkInInfo : customerName)}</span>;
+    },
   },
   {
     header: "Status",
@@ -72,8 +76,15 @@ export default function PosReturnPage() {
 
   useEffect(() => {
     setTimeout(() => {
-      setData([{...findRetailFormData("201"), referenceTransactionId: "TXN-101", type: "RETURN"}]);
-      setTotalItems(1);
+      const allReturns = getMockTransactions().filter(t => t.type === "RETURN");
+      // Add a fallback dummy return if none exist so the page isn't totally empty
+      if (allReturns.length === 0) {
+         setData([{...getMockTransactions()[0] || {}, id: 201, transactionNo: "TXN-201", referenceTransactionId: "TXN-101", type: "RETURN", totalAmount: 0} as any]);
+         setTotalItems(1);
+      } else {
+         setData(allReturns);
+         setTotalItems(allReturns.length);
+      }
       setLoading(false);
     }, 500);
   }, [currentPage, searchTerm]);

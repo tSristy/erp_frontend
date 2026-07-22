@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutGrid, Save, Settings2, Undo2 } from "lucide-react";
 import { findIamModule } from "@/services/identity-access/iam-service";
@@ -58,9 +58,26 @@ export default function ModuleForm({
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(() =>
-    mode === "create" || !id ? emptyModuleFormData : (findIamModule(id) ?? emptyModuleFormData),
-  );
+  const [formData, setFormData] = useState(emptyModuleFormData);
+  const [isLoading, setIsLoading] = useState(mode !== "create" && !!id);
+
+  useEffect(() => {
+    if ((mode === "edit" || mode === "view") && id) {
+      findIamModule(id)
+        .then((data) => {
+          if (data) {
+            setFormData(data);
+          }
+          setIsLoading(false);
+        })
+        .catch((err) => {
+          console.error(err);
+          setIsLoading(false);
+        });
+    } else {
+      setIsLoading(false);
+    }
+  }, [mode, id]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Module";
@@ -81,6 +98,10 @@ export default function ModuleForm({
       recordId: id,
     });
   };
+
+  if (isLoading) {
+    return <div className="p-10 text-slate-500">Loading module...</div>;
+  }
 
   return (
     <div className="min-h-screen bg-white px-10 pb-10 font-sans">

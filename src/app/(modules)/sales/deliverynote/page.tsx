@@ -106,15 +106,15 @@ export default function DeliveryNotePage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/sales/deliverynote/new");
+    router.push("/sales/deliverynote/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {
-    router.push(`/sales/deliverynote/${id}`);
+    router.push(`/sales/deliverynote/manage?mode=edit&id=${id}`);
   };
 
   const goToView = (id: number) => {
-    router.push(`/sales/deliverynote/${id}?mode=view`);
+    router.push(`/sales/deliverynote/manage?mode=view&id=${id}`);
   };
 
   return (

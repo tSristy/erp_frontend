@@ -92,7 +92,7 @@ export default function UnitOfMeasurePage() {
   }, [currentPage, searchTerm]);
 
   const goToNew = () => {
-    router.push("/inventory/unitofmeasure/new");
+    router.push("/inventory/unitofmeasure/manage?mode=create");
   };
 
   const goToEdit = (id: number) => {

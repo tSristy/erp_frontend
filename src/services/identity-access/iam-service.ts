@@ -129,7 +129,21 @@ export async function fetchUsers(params: FetchParams): Promise<UserListResponse>
 export async function fetchRoles(
   params: FetchParams,
 ): Promise<IamListResponse<RoleData>> {
-  return filterAndPaginate(rolesSeed, params, ["code", "name"]);
+  const url = new URL(`${API_CONFIG.baseUrl}/identity-access/roles`);
+
+  if (params.search) {
+    url.searchParams.set("search", params.search);
+  }
+
+  const response = await fetch(url.toString());
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch roles");
+  }
+
+  const data = (await response.json()) as RoleData[];
+  
+  return filterAndPaginate(data, params, ["code", "name"]);
 }
 
 export async function fetchIamModules(
@@ -157,16 +171,28 @@ export async function fetchMenus(
 export async function fetchPermissions(
   params: FetchParams,
 ): Promise<IamListResponse<PermissionData>> {
-  return filterAndPaginate(permissionsSeed, params, [
-    "code",
-    "name",
-    "moduleCode",
-    "actionType",
-  ]);
+  const url = new URL(`${API_CONFIG.baseUrl}/identity-access/permissions`);
+
+  const response = await fetch(url.toString());
+
+  if (!response.ok) {
+    throw new Error("Failed to fetch permissions");
+  }
+
+  const data = (await response.json()) as PermissionData[];
+  
+  return filterAndPaginate(data, params, ["code", "name", "moduleCode", "actionType"]);
 }
 
-export function findRole(id: string | null): RoleData | undefined {
-  return rolesSeed.find((item) => String(item.id) === id);
+export async function fetchRole(id: string | null): Promise<RoleData | undefined> {
+  if (!id) return undefined;
+  try {
+    const response = await fetch(`${API_CONFIG.baseUrl}/identity-access/roles/${id}`);
+    if (!response.ok) return undefined;
+    return response.json();
+  } catch {
+    return undefined;
+  }
 }
 
 export function findIamModule(id: string | null): IamModuleData | undefined {
@@ -177,8 +203,15 @@ export function findMenu(id: string | null): MenuData | undefined {
   return menusSeed.find((item) => String(item.id) === id);
 }
 
-export function findPermission(id: string | null): PermissionData | undefined {
-  return permissionsSeed.find((item) => String(item.id) === id);
+export async function fetchRolePermissions(id: string | null): Promise<string[]> {
+  if (!id) return [];
+  try {
+    const response = await fetch(`${API_CONFIG.baseUrl}/identity-access/roles/${id}/permissions`);
+    if (!response.ok) return [];
+    return response.json();
+  } catch {
+    return [];
+  }
 }
 
 async function fetchUsersFromErpApi({
@@ -187,9 +220,6 @@ async function fetchUsersFromErpApi({
   search,
 }: FetchParams): Promise<UserListResponse> {
   const url = new URL(`${API_CONFIG.baseUrl}/identity-access/users`);
-
-  url.searchParams.set("page", String(page));
-  url.searchParams.set("limit", String(limit));
 
   if (search) {
     url.searchParams.set("search", search);
@@ -201,7 +231,9 @@ async function fetchUsersFromErpApi({
     throw new Error("Failed to fetch users");
   }
 
-  return response.json() as Promise<UserListResponse>;
+  const data = (await response.json()) as UserData[];
+  
+  return filterAndPaginate(data, { page, limit, search }, ["username", "email", "name"]);
 }
 
 
@@ -391,8 +423,43 @@ export const userAssignmentOptions: Record<UserAssignmentKey, IamSelectOption[]>
   ],
 };
 
-export function findUserFormData(id: string | null): UserFormData {
+export async function fetchUserFormData(id: string | null): Promise<UserFormData> {
   if (!id) return emptyUserFormData;
-  return userFormSeed[id] ?? emptyUserFormData;
+  
+  try {
+    const response = await fetch(`${API_CONFIG.baseUrl}/identity-access/users/${id}`);
+    if (!response.ok) return emptyUserFormData;
+    
+    // In a real app, map the UserDto back to UserFormData here. 
+    // For now, return what we get assuming it matches the shape.
+    const userDto = await response.json();
+    return {
+      ...emptyUserFormData,
+      ...userDto,
+      // Map other fields like roles, companies if they were included
+    };
+} catch {
+    return emptyUserFormData;
+  }
+}
+
+export async function fetchUserAssignmentOptions(): Promise<Record<UserAssignmentKey, IamSelectOption[]>> {
+  // Fetch real roles from API
+  let dynamicRoles: IamSelectOption[] = [];
+  try {
+    const rolesResult = await fetchRoles({ page: 1, limit: 100 });
+    dynamicRoles = rolesResult.data.map(r => ({
+      value: r.code,
+      label: r.name || r.code,
+      meta: "Role"
+    }));
+  } catch (error) {
+    console.error("Failed to fetch roles for assignment", error);
+  }
+
+  return {
+    ...userAssignmentOptions,
+    roles: dynamicRoles.length > 0 ? dynamicRoles : userAssignmentOptions.roles
+  };
 }
 // End - Temporary IAM user manage static data for frontend testing.

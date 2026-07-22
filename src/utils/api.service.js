@@ -1,4 +1,6 @@
-const BASE_URL = process.env.ERP_API_BASE_URL || "http://localhost:8080"
+const BASE_URL = typeof window !== 'undefined' 
+  ? "/api/proxy" 
+  : (process.env.NEXT_PUBLIC_ERP_API_BASE_URL || process.env.ERP_API_BASE_URL || "http://localhost:8080");
 
 function buildQuery(params = {}) {
   const searchParams = new URLSearchParams()

@@ -1,0 +1,58 @@
+import { NextRequest, NextResponse } from "next/server";
+import { cookies } from "next/headers";
+
+async function proxyRequest(req: NextRequest, { params }: { params: Promise<{ path: string[] }> }) {
+  try {
+    const resolvedParams = await params;
+    const path = resolvedParams.path.join("/");
+    const searchParams = req.nextUrl.search;
+    
+    const targetBaseUrl = process.env.NEXT_PUBLIC_ERP_API_BASE_URL || process.env.ERP_API_BASE_URL || "http://localhost:8080";
+    const targetUrl = `${targetBaseUrl}/${path}${searchParams}`;
+
+    const cookieStore = await cookies();
+    const token = cookieStore.get("accessToken")?.value;
+
+    const headers = new Headers(req.headers);
+    // Remove host header to avoid backend issues
+    headers.delete("host");
+    headers.delete("connection");
+
+    if (token) {
+      headers.set("Authorization", `Bearer ${token}`);
+    }
+
+    const options: RequestInit = {
+      method: req.method,
+      headers,
+      redirect: "manual",
+    };
+
+    if (req.method !== "GET" && req.method !== "HEAD") {
+      const bodyText = await req.text();
+      if (bodyText) {
+        options.body = bodyText;
+      }
+    }
+
+    const response = await fetch(targetUrl, options);
+
+    const responseHeaders = new Headers(response.headers);
+    responseHeaders.delete("content-encoding"); // Let Next.js handle compression
+
+    return new NextResponse(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: responseHeaders,
+    });
+  } catch (error: any) {
+    console.error("Proxy error:", error);
+    return NextResponse.json({ success: false, message: "Proxy error", error: error.message }, { status: 500 });
+  }
+}
+
+export const GET = proxyRequest;
+export const POST = proxyRequest;
+export const PUT = proxyRequest;
+export const DELETE = proxyRequest;
+export const PATCH = proxyRequest;

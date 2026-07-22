@@ -1,9 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, ShieldCheck, Undo2 } from "lucide-react";
-import { findRole } from "@/services/identity-access/iam-service";
+import { fetchRole, fetchPermissions, fetchRolePermissions } from "@/services/identity-access/iam-service";
+import type { PermissionData } from "@/types/identity-access/iam";
+import { API_CONFIG } from "@/config/api";
 
 type RoleFormMode = "create" | "edit" | "view";
 
@@ -31,9 +33,34 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(() =>
-    mode === "create" || !id ? emptyRoleFormData : (findRole(id) ?? emptyRoleFormData),
-  );
+  const [formData, setFormData] = useState(emptyRoleFormData);
+  const [permissions, setPermissions] = useState<PermissionData[]>([]);
+  const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadData() {
+      try {
+        setLoading(true);
+        const permsResult = await fetchPermissions({ page: 1, limit: 1000 });
+        setPermissions(permsResult.data);
+
+        if (id && mode !== "create") {
+          const roleData = await fetchRole(id);
+          if (roleData) {
+            setFormData({ ...emptyRoleFormData, ...roleData });
+            const rolePerms = await fetchRolePermissions(id);
+            setSelectedPermissions(rolePerms);
+          }
+        }
+      } catch (error) {
+        console.error("Failed to load role data", error);
+      } finally {
+        setLoading(false);
+      }
+    }
+    loadData();
+  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Role";
@@ -41,7 +68,7 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
     return "Create New Role";
   }, [isEditMode, isViewMode]);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -49,11 +76,54 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
       return;
     }
 
-    console.log(isEditMode ? "Updating Role:" : "Creating Role:", {
-      ...formData,
-      recordId: id,
-    });
+    try {
+      const url = isEditMode 
+        ? `${API_CONFIG.baseUrl}/identity-access/roles/${id}`
+        : `${API_CONFIG.baseUrl}/identity-access/roles`;
+        
+      const response = await fetch(url, {
+        method: isEditMode ? 'PUT' : 'POST',
+        headers: {
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          code: formData.code,
+          name: formData.name,
+          permissions: selectedPermissions
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error("Failed to save role");
+      }
+
+      router.push("/identity-access/role");
+    } catch (error) {
+      console.error(error);
+      alert("Error saving role");
+    }
   };
+
+  const togglePermission = (code: string) => {
+    if (isViewMode) return;
+    if (selectedPermissions.includes(code)) {
+      setSelectedPermissions(selectedPermissions.filter(p => p !== code));
+    } else {
+      setSelectedPermissions([...selectedPermissions, code]);
+    }
+  };
+
+  if (loading) {
+    return <div className="p-10 text-center">Loading role data...</div>;
+  }
+
+  // Group permissions by moduleCode
+  const groupedPermissions = permissions.reduce((acc, perm) => {
+    const mod = perm.moduleCode || "GLOBAL";
+    if (!acc[mod]) acc[mod] = [];
+    acc[mod].push(perm);
+    return acc;
+  }, {} as Record<string, PermissionData[]>);
 
   return (
     <div className="min-h-screen bg-white px-10 pb-10 font-sans">
@@ -136,6 +206,59 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
               </div>
             </div>
           </div>
+          
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+             <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+              <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                <ShieldCheck size={18} />
+              </div>
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                Permissions Configuration
+              </h3>
+            </div>
+            
+            <div className="space-y-8">
+              {Object.entries(groupedPermissions).map(([moduleCode, perms]) => (
+                <div key={moduleCode}>
+                  <h4 className="mb-4 text-xs font-bold uppercase tracking-wider text-slate-500 border-b border-slate-100 pb-2">
+                    {moduleCode === 'null' || !moduleCode ? 'GLOBAL' : moduleCode}
+                  </h4>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {perms.map(perm => {
+                      const isSelected = selectedPermissions.includes(perm.code);
+                      return (
+                        <label 
+                          key={perm.code}
+                          className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-all ${
+                            isSelected ? 'border-accent-blue bg-blue-50/30' : 'border-slate-100 hover:border-slate-300 bg-slate-50/50'
+                          } ${isViewMode ? 'opacity-80 cursor-not-allowed' : ''}`}
+                        >
+                          <input 
+                            type="checkbox"
+                            disabled={isViewMode}
+                            checked={isSelected}
+                            onChange={() => togglePermission(perm.code)}
+                            className="mt-1 h-4 w-4 rounded border-slate-300 text-accent-blue"
+                          />
+                          <div>
+                            <p className={`text-xs font-bold ${isSelected ? 'text-accent-blue' : 'text-slate-700'}`}>
+                              {perm.name || perm.code}
+                            </p>
+                            {perm.description && (
+                              <p className="text-[10px] text-slate-500 leading-snug mt-1">
+                                {perm.description}
+                              </p>
+                            )}
+                          </div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+          
         </div>
 
         <div className="space-y-6 lg:col-span-4">

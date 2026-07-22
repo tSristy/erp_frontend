@@ -1,22 +1,10 @@
-"use client";
-
-import { useParams, useSearchParams } from "next/navigation";
 import SalesOrderForm from "@/components/forms/sales/SalesOrderForm";
 
-type SalesOrderRouteParams = {
-  id?: string;
+type EditPageProps = {
+  params: Promise<{ id: string }>;
 };
 
-export default function SalesOrderDetailsPage() {
-  const params = useParams<SalesOrderRouteParams>();
-  const searchParams = useSearchParams();
-
-  const isViewMode = searchParams.get("mode") === "view";
-
-  return (
-    <SalesOrderForm
-      mode={isViewMode ? "view" : "edit"}
-      id={params.id ?? null}
-    />
-  );
+export default async function SalesOrderEditPage({ params }: EditPageProps) {
+  const { id } = await params;
+  return <SalesOrderForm mode="edit" id={id} />;
 }
