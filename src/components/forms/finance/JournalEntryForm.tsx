@@ -388,11 +388,10 @@ function JournalEntryManageForm({
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
               <div>
-                <label className={labelClasses}>Journal No *</label>
+                <label className={labelClasses}>Journal No</label>
                 <input
                   type="text"
                   disabled={isViewMode || saving}
-                  required
                   className={inputClasses}
                   placeholder="JV-2026-0001"
                   value={formData.journalNo}
