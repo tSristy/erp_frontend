@@ -1,24 +1,44 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpenCheck, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import { fetchAccounts } from "@/services/finance/account-service";
+import { fetchCostCenters } from "@/services/finance/cost-center-service";
+import { fetchProfitCenters } from "@/services/finance/profit-center-service";
+import type { AccountRecord } from "@/types/finance/account";
+import type { CostCenterRecord } from "@/types/finance/cost-center";
+import type { ProfitCenterRecord } from "@/types/finance/profit-center";
 import type {
   FinanceFormMode,
   FinanceSelectOption,
+} from "@/types/finance/finance";
+import type {
   JournalEntryFormData,
   JournalEntryLineFormData,
-} from "@/types/finance/finance";
+} from "@/types/finance/journal";
 import {
   createJournalEntryLineRow,
   emptyJournalEntryFormData,
   financeSelectOptions,
-  findJournalEntryFormData,
 } from "@/services/finance/finance-service";
+import {
+  buildJournalEntryPayload,
+  createJournalEntry,
+  getJournalEntryById,
+  updateJournalEntry,
+} from "@/services/finance/journal-entry-service";
 
 type JournalEntryFormProps = {
   mode?: FinanceFormMode;
   id?: string | null;
+};
+
+type JournalEntrySelectOptions = {
+  accounts: FinanceSelectOption[];
+  costCenters: FinanceSelectOption[];
+  profitCenters: FinanceSelectOption[];
+  branches: FinanceSelectOption[];
 };
 
 const inputClasses =
@@ -27,7 +47,15 @@ const inputClasses =
 const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
-export default function JournalEntryForm({ mode = "create", id = null }: JournalEntryFormProps) {
+const defaultJournalEntryFormData = (): JournalEntryFormData => ({
+  ...emptyJournalEntryFormData,
+  lines: [createJournalEntryLineRow(1), createJournalEntryLineRow(2)],
+});
+
+export default function JournalEntryForm({
+  mode = "create",
+  id = null,
+}: JournalEntryFormProps) {
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
@@ -37,11 +65,6 @@ export default function JournalEntryForm({ mode = "create", id = null }: Journal
     return "Create New Journal Entry";
   }, [isEditMode, isViewMode]);
 
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyJournalEntryFormData, lines: [createJournalEntryLineRow(1), createJournalEntryLineRow(2)] } : findJournalEntryFormData(id)),
-    [id, mode],
-  );
-
   return (
     <JournalEntryManageForm
       key={`${mode}:${id ?? "new"}`}
@@ -49,7 +72,6 @@ export default function JournalEntryForm({ mode = "create", id = null }: Journal
       pageTitle={pageTitle}
       isViewMode={isViewMode}
       isEditMode={isEditMode}
-      initialFormData={initialFormData}
     />
   );
 }
@@ -59,36 +81,179 @@ function JournalEntryManageForm({
   pageTitle,
   isViewMode,
   isEditMode,
-  initialFormData,
 }: {
   id: string | null;
   pageTitle: string;
   isViewMode: boolean;
   isEditMode: boolean;
-  initialFormData: JournalEntryFormData;
 }) {
   const router = useRouter();
-  const [formData, setFormData] = useState<JournalEntryFormData>(initialFormData);
+  const [formData, setFormData] = useState<JournalEntryFormData>(
+    defaultJournalEntryFormData,
+  );
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [selectOptions, setSelectOptions] =
+    useState<JournalEntrySelectOptions>({
+      accounts: financeSelectOptions.accounts,
+      costCenters: financeSelectOptions.costCenters,
+      profitCenters: financeSelectOptions.profitCenters,
+      branches: financeSelectOptions.branches,
+    });
 
-  const totalDebit = formData.lines.reduce((total, row) => total + (Number(row.debit) || 0), 0);
-  const totalCredit = formData.lines.reduce((total, row) => total + (Number(row.credit) || 0), 0);
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSelectOptions() {
+      try {
+        const [accountResult, costCenterResult, profitCenterResult] =
+          await Promise.allSettled([
+            fetchAccounts({ page: 1, limit: 500 }),
+            fetchCostCenters({ page: 1, limit: 500 }),
+            fetchProfitCenters({ page: 1, limit: 500 }),
+          ]);
+
+        if (cancelled) return;
+
+        setSelectOptions((previous) => {
+          const accounts: AccountRecord[] =
+            accountResult.status === "fulfilled"
+              ? accountResult.value.data
+              : [];
+
+          const costCenters: CostCenterRecord[] =
+            costCenterResult.status === "fulfilled"
+              ? costCenterResult.value.data
+              : [];
+
+          const profitCenters: ProfitCenterRecord[] =
+            profitCenterResult.status === "fulfilled"
+              ? profitCenterResult.value.data
+              : [];
+
+          return {
+            ...previous,
+            accounts: accounts.length
+              ? accounts
+                  .filter((account: AccountRecord) => account.id)
+                  .map((account: AccountRecord) => ({
+                    value: String(account.id),
+                    label: account.name,
+                    meta: account.code,
+                  }))
+              : previous.accounts,
+
+            costCenters: costCenters.length
+              ? costCenters
+                  .filter((costCenter: CostCenterRecord) => costCenter.id)
+                  .map((costCenter: CostCenterRecord) => ({
+                    value: String(costCenter.id),
+                    label: costCenter.name,
+                    meta: costCenter.code,
+                  }))
+              : previous.costCenters,
+
+            profitCenters: profitCenters.length
+              ? profitCenters
+                  .filter((profitCenter: ProfitCenterRecord) => profitCenter.id)
+                  .map((profitCenter: ProfitCenterRecord) => ({
+                    value: String(profitCenter.id),
+                    label: profitCenter.name,
+                    meta: profitCenter.code,
+                  }))
+              : previous.profitCenters,
+          };
+        });
+      } catch (error) {
+        console.error("Failed to load journal entry dropdown data:", error);
+      }
+    }
+
+    loadSelectOptions();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadJournalEntry() {
+      if (!id || (!isEditMode && !isViewMode)) {
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const record = await getJournalEntryById(id);
+
+        if (!cancelled) {
+          setFormData({
+            ...record,
+            lines: record.lines.length
+              ? record.lines
+              : [createJournalEntryLineRow(1), createJournalEntryLineRow(2)],
+          });
+        }
+      } catch (error) {
+        console.error("Failed to load journal entry:", error);
+
+        if (!cancelled) {
+          setErrorMessage("Failed to load journal entry. Please try again.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadJournalEntry();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
+
+  const totalDebit = formData.lines.reduce(
+    (total, row) => total + (Number(row.debit) || 0),
+    0,
+  );
+  const totalCredit = formData.lines.reduce(
+    (total, row) => total + (Number(row.credit) || 0),
+    0,
+  );
   const difference = totalDebit - totalCredit;
 
-  const updateForm = <K extends keyof JournalEntryFormData>(key: K, value: JournalEntryFormData[K]) => {
+  const updateForm = <K extends keyof JournalEntryFormData>(
+    key: K,
+    value: JournalEntryFormData[K],
+  ) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
-  const updateLine = <K extends keyof JournalEntryLineFormData>(index: number, key: K, value: JournalEntryLineFormData[K]) => {
+  const updateLine = <K extends keyof JournalEntryLineFormData>(
+    index: number,
+    key: K,
+    value: JournalEntryLineFormData[K],
+  ) => {
     setFormData((previous) => ({
       ...previous,
-      lines: previous.lines.map((row, rowIndex) => (rowIndex === index ? { ...row, [key]: value } : row)),
+      lines: previous.lines.map((row, rowIndex) =>
+        rowIndex === index ? { ...row, [key]: value } : row,
+      ),
     }));
   };
 
   const addLineRow = () => {
     setFormData((previous) => ({
       ...previous,
-      lines: [...previous.lines, createJournalEntryLineRow(previous.lines.length + 1)],
+      lines: [
+        ...previous.lines,
+        createJournalEntryLineRow(previous.lines.length + 1),
+      ],
     }));
   };
 
@@ -99,7 +264,7 @@ function JournalEntryManageForm({
     }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -107,22 +272,72 @@ function JournalEntryManageForm({
       return;
     }
 
-    const payload = {
-      ...formData,
-      totalDebit: totalDebit.toFixed(2),
-      totalCredit: totalCredit.toFixed(2),
-    };
+    try {
+      setSaving(true);
+      setErrorMessage("");
 
-    console.log(isEditMode ? "Updating journal entry:" : "Creating journal entry:", { id, ...payload });
-    router.push("/finance/journalentry");
+      const payload = buildJournalEntryPayload({
+        ...formData,
+        totalDebit: totalDebit.toFixed(2),
+        totalCredit: totalCredit.toFixed(2),
+      });
+
+      if (isEditMode && id) {
+        await updateJournalEntry(id, payload);
+      } else {
+        await createJournalEntry(payload);
+      }
+
+      router.push("/finance/journalentry");
+      router.refresh();
+    } catch (error) {
+      console.error(
+        isEditMode
+          ? "Failed to update journal entry:"
+          : "Failed to create journal entry:",
+        error,
+      );
+
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update journal entry. Please try again."
+            : "Failed to create journal entry. Please try again.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading journal entry...
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
+    <form
+      onSubmit={handleSubmit}
+      className="min-h-screen bg-white px-10 pb-36 font-sans"
+    >
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-          <p className="text-xs font-medium text-slate-500">Finance Management · Journal Entry</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            {pageTitle}
+          </h1>
+          <p className="text-xs font-medium text-slate-500">
+            Finance Management · Journal Entry
+          </p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -138,14 +353,21 @@ function JournalEntryManageForm({
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -155,8 +377,12 @@ function JournalEntryManageForm({
                 <BookOpenCheck size={18} />
               </div>
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Journal Information</h3>
-                <p className="text-xs text-slate-500">Set posting date, reference and journal status.</p>
+                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                  Journal Information
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Set posting date, reference and journal status.
+                </p>
               </div>
             </div>
 
@@ -165,12 +391,14 @@ function JournalEntryManageForm({
                 <label className={labelClasses}>Journal No *</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   placeholder="JV-2026-0001"
                   value={formData.journalNo}
-                  onChange={(event) => updateForm("journalNo", event.target.value)}
+                  onChange={(event) =>
+                    updateForm("journalNo", event.target.value)
+                  }
                 />
               </div>
 
@@ -178,17 +406,19 @@ function JournalEntryManageForm({
                 <label className={labelClasses}>Posting Date *</label>
                 <input
                   type="date"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   value={formData.postingDate}
-                  onChange={(event) => updateForm("postingDate", event.target.value)}
+                  onChange={(event) =>
+                    updateForm("postingDate", event.target.value)
+                  }
                 />
               </div>
 
               <SelectField
                 label="Status *"
-                disabled={isViewMode}
+                disabled={isViewMode || saving}
                 value={formData.status}
                 onChange={(value) => updateForm("status", value)}
                 options={financeSelectOptions.journalStatuses}
@@ -197,7 +427,7 @@ function JournalEntryManageForm({
 
               <SelectField
                 label="Reference Type"
-                disabled={isViewMode}
+                disabled={isViewMode || saving}
                 value={formData.referenceType}
                 onChange={(value) => updateForm("referenceType", value)}
                 options={financeSelectOptions.referenceTypes}
@@ -208,10 +438,12 @@ function JournalEntryManageForm({
                 <label className={labelClasses}>Reference ID</label>
                 <input
                   type="number"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   className={inputClasses}
                   value={formData.referenceId}
-                  onChange={(event) => updateForm("referenceId", event.target.value)}
+                  onChange={(event) =>
+                    updateForm("referenceId", event.target.value)
+                  }
                 />
               </div>
             </div>
@@ -224,15 +456,21 @@ function JournalEntryManageForm({
                   <BookOpenCheck size={18} />
                 </div>
                 <div>
-                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Journal Entry Lines</h3>
-                  <p className="text-xs text-slate-500">JournalEntryLine rows are managed inside this journal entry.</p>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                    Journal Entry Lines
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    JournalEntryLine rows are managed inside this journal entry.
+                  </p>
                 </div>
               </div>
+
               {!isViewMode && (
                 <button
                   type="button"
                   onClick={addLineRow}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50"
+                  disabled={saving}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70"
                 >
                   <Plus size={15} />
                   Add Line
@@ -242,75 +480,93 @@ function JournalEntryManageForm({
 
             <div className="space-y-3">
               {formData.lines.map((row, index) => (
-                <div key={row.id} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-4 md:grid-cols-12">
+                <div
+                  key={row.id}
+                  className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-4 md:grid-cols-12"
+                >
                   <div className="md:col-span-4">
                     <SelectField
                       label="Account"
-                      disabled={isViewMode}
-                      value={row.account}
+                      disabled={isViewMode || saving}
+                      value={String(row.account)}
                       onChange={(value) => updateLine(index, "account", value)}
-                      options={financeSelectOptions.accounts}
+                      options={selectOptions.accounts}
                       placeholder="Select Account"
                     />
                   </div>
+
                   <div className="md:col-span-2">
                     <label className={labelClasses}>Debit</label>
                     <input
                       type="number"
-                      disabled={isViewMode}
+                      disabled={isViewMode || saving}
                       className={inputClasses}
                       value={row.debit}
-                      onChange={(event) => updateLine(index, "debit", event.target.value)}
+                      onChange={(event) =>
+                        updateLine(index, "debit", event.target.value)
+                      }
                     />
                   </div>
+
                   <div className="md:col-span-2">
                     <label className={labelClasses}>Credit</label>
                     <input
                       type="number"
-                      disabled={isViewMode}
+                      disabled={isViewMode || saving}
                       className={inputClasses}
                       value={row.credit}
-                      onChange={(event) => updateLine(index, "credit", event.target.value)}
+                      onChange={(event) =>
+                        updateLine(index, "credit", event.target.value)
+                      }
                     />
                   </div>
+
                   <div className="md:col-span-3">
                     <SelectField
                       label="Branch"
-                      disabled={isViewMode}
-                      value={row.branch}
+                      disabled={isViewMode || saving}
+                      value={String(row.branch)}
                       onChange={(value) => updateLine(index, "branch", value)}
-                      options={financeSelectOptions.branches}
+                      options={selectOptions.branches}
                       placeholder="Select Branch"
                     />
                   </div>
+
                   <div className="flex items-end md:col-span-1">
                     {!isViewMode && formData.lines.length > 1 && (
                       <button
                         type="button"
                         onClick={() => removeLineRow(index)}
-                        className="rounded-lg p-2 text-red-500 transition-all hover:bg-red-50"
+                        disabled={saving}
+                        className="rounded-lg p-2 text-red-500 transition-all hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-70"
                       >
                         <Trash2 size={17} />
                       </button>
                     )}
                   </div>
+
                   <div className="md:col-span-4">
                     <SelectField
                       label="Cost Center"
-                      disabled={isViewMode}
-                      value={row.costCenter}
-                      onChange={(value) => updateLine(index, "costCenter", value)}
-                      options={financeSelectOptions.costCenters}
+                      disabled={isViewMode || saving}
+                      value={String(row.costCenter)}
+                      onChange={(value) =>
+                        updateLine(index, "costCenter", value)
+                      }
+                      options={selectOptions.costCenters}
                       placeholder="Select Cost Center"
                     />
                   </div>
+
                   <div className="md:col-span-4">
                     <SelectField
                       label="Profit Center"
-                      disabled={isViewMode}
-                      value={row.profitCenter}
-                      onChange={(value) => updateLine(index, "profitCenter", value)}
-                      options={financeSelectOptions.profitCenters}
+                      disabled={isViewMode || saving}
+                      value={String(row.profitCenter)}
+                      onChange={(value) =>
+                        updateLine(index, "profitCenter", value)
+                      }
+                      options={selectOptions.profitCenters}
                       placeholder="Select Profit Center"
                     />
                   </div>
@@ -324,7 +580,9 @@ function JournalEntryManageForm({
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
             <div className="mb-3 flex items-center gap-2">
               <BookOpenCheck size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Journal Setup</h3>
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                Journal Setup
+              </h3>
             </div>
             <p className="text-xs leading-relaxed text-slate-500">
               Journal entry must balance debit and credit before posting.
@@ -332,10 +590,15 @@ function JournalEntryManageForm({
           </div>
 
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">Journal Summary</h3>
+            <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">
+              Journal Summary
+            </h3>
             <div className="space-y-3 text-sm">
               <SummaryRow label="Total Debit" value={totalDebit.toFixed(2)} />
-              <SummaryRow label="Total Credit" value={totalCredit.toFixed(2)} />
+              <SummaryRow
+                label="Total Credit"
+                value={totalCredit.toFixed(2)}
+              />
               <SummaryRow label="Difference" value={difference.toFixed(2)} />
             </div>
           </div>
@@ -372,7 +635,8 @@ function SelectField({
         <option value="">{placeholder}</option>
         {options.map((option) => (
           <option key={option.value || option.label} value={option.value}>
-            {option.label}{option.meta ? ` · ${option.meta}` : ""}
+            {option.label}
+            {option.meta ? ` · ${option.meta}` : ""}
           </option>
         ))}
       </select>
@@ -383,7 +647,9 @@ function SelectField({
 function SummaryRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
-      <span className="text-xs font-bold uppercase text-slate-500">{label}</span>
+      <span className="text-xs font-bold uppercase text-slate-500">
+        {label}
+      </span>
       <span className="font-semibold text-slate-900">{value}</span>
     </div>
   );

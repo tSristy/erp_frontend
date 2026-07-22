@@ -8,13 +8,15 @@ import type {
   FiscalPeriodFormData,
   FiscalYearData,
   FiscalYearFormData,
-  JournalEntryData,
-  JournalEntryFormData,
-  JournalEntryLineFormData,
   StatementSetupAccountFormData,
   StatementSetupData,
   StatementSetupFormData,
 } from "@/types/finance/finance";
+import type {
+  JournalEntryData,
+  JournalEntryFormData,
+  JournalEntryLineFormData,
+} from "@/types/finance/journal";
 
 type FetchFinanceParams = {
   page: number;

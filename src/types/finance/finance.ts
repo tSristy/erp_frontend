@@ -84,37 +84,37 @@ export interface FiscalYearFormData {
   periods: FiscalPeriodFormData[];
 }
 
-export interface JournalEntryLineFormData {
-  id: string;
-  account: string;
-  debit: string;
-  credit: string;
-  costCenter: string;
-  profitCenter: string;
-  branch: string;
-}
+// export interface JournalEntryLineFormData {
+//   id: string | number;
+//   account: string;
+//   debit: string;
+//   credit: string;
+//   costCenter: string;
+//   profitCenter: string;
+//   branch: string;
+// }
 
-export interface JournalEntryData {
-  id: number;
-  journalNo: string;
-  postingDate: string;
-  referenceType: string;
-  referenceId: string | number;
-  status: string;
-  totalDebit: string | number;
-  totalCredit: string | number;
-}
+// export interface JournalEntryData {
+//   id: string | number;
+//   journalNo: string;
+//   postingDate: string;
+//   referenceType: string;
+//   referenceId: string | number;
+//   status: string;
+//   totalDebit: string | number;
+//   totalCredit: string | number;
+// }
 
-export interface JournalEntryFormData {
-  journalNo: string;
-  postingDate: string;
-  referenceType: string;
-  referenceId: string;
-  status: string;
-  totalDebit: string;
-  totalCredit: string;
-  lines: JournalEntryLineFormData[];
-}
+// export interface JournalEntryFormData {
+//   journalNo: string;
+//   postingDate: string;
+//   referenceType: string;
+//   referenceId: string;
+//   status: string;
+//   totalDebit: string;
+//   totalCredit: string;
+//   lines: JournalEntryLineFormData[];
+// }
 
 export interface StatementSetupAccountFormData {
   id: string;
@@ -153,5 +153,5 @@ export interface StatementSetupFormData {
 export type AccountListResponse = FinanceListResponse<AccountData>;
 export type AccountBalanceListResponse = FinanceListResponse<AccountBalanceData>;
 export type FiscalYearListResponse = FinanceListResponse<FiscalYearData>;
-export type JournalEntryListResponse = FinanceListResponse<JournalEntryData>;
+// export type JournalEntryListResponse = FinanceListResponse<JournalEntryData>;
 export type StatementSetupListResponse = FinanceListResponse<StatementSetupData>;

@@ -5,8 +5,8 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Badge } from "@/components/ui/Badge";
-import type { JournalEntryData } from "@/types/finance/finance";
-import { fetchJournalEntries } from "@/services/finance/finance-service";
+import type { JournalEntryData } from "@/types/finance/journal";
+import { deleteJournalEntry, fetchJournalEntries } from "@/services/finance/journal-entry-service";
 
 const columns: Column<JournalEntryData>[] = [
   {
@@ -39,31 +39,30 @@ export default function JournalentryPage() {
   const canEdit = permissions.includes("finance-edit");
   const canDelete = permissions.includes("finance-delete");
 
+  const loadRecords = async (cancelled = false) => {
+    try {
+      setLoading(true);
+      const result = await fetchJournalEntries({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+      if (!cancelled) {
+        setData(result.data);
+        setTotalItems(result.total);
+      }
+    } catch (error) {
+      console.error(error);
+
+      if (!cancelled) {
+        setData([]);
+        setTotalItems(0);
+      }
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchJournalEntries({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadRecords();
+    loadRecords(cancelled);
 
     return () => {
       cancelled = true;
@@ -80,6 +79,19 @@ export default function JournalentryPage() {
 
     const modeQuery = mode === "view" ? "?mode=view" : "";
     router.push(`/finance/journalentry/${item.id}${modeQuery}`);
+  };
+
+  const handleDelete = async (item: JournalEntryData) => {
+    if (!item.id) return;
+
+    if (!confirm("Are you sure you want to delete this journal entry?")) return;
+
+    try {
+      await deleteJournalEntry(item.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete journal entry:", error);
+    }
   };
 
   return (
@@ -152,7 +164,7 @@ export default function JournalentryPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToManage("view", record)}
         />
       )}
