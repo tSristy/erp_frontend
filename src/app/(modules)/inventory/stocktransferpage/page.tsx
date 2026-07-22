@@ -100,12 +100,10 @@ export default function StockTransferPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     if (mode === "create") {
-      router.push("/inventory/stocktransferpage/manage?mode=create");
+      router.push(`/inventory/stocktransferpage/new`);
       return;
     }
-
     if (!id) return;
-
     router.push(`/inventory/stocktransferpage/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 

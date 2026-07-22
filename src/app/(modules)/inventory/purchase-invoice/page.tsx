@@ -59,11 +59,11 @@ export default function PurchaseInvoicePage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
-    const params = new URLSearchParams({ mode });
-    if (item && item.id) {
-      params.set("id", String(item.id));
+    if (mode === "create") {
+      router.push(`/inventory/purchase-invoice/new`);
+    } else if (item && item.id) {
+      router.push(`/inventory/purchase-invoice/${item.id}?mode=${mode}`);
     }
-    router.push(`/inventory/purchase-invoice/manage?${params.toString()}`);
   };
 
   return (

@@ -95,12 +95,10 @@ export default function StockReclassificationPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     if (mode === "create") {
-      router.push("/inventory/stockreclassification/manage?mode=create");
+      router.push(`/inventory/stockreclassification/new`);
       return;
     }
-
     if (!id) return;
-
     router.push(`/inventory/stockreclassification/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 

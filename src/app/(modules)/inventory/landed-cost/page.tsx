@@ -58,11 +58,11 @@ export default function LandedCostPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
-    const params = new URLSearchParams({ mode });
-    if (item && item.id) {
-      params.set("id", String(item.id));
+    if (mode === "create") {
+      router.push(`/inventory/landed-cost/new`);
+    } else if (item && item.id) {
+      router.push(`/inventory/landed-cost/${item.id}?mode=${mode}`);
     }
-    router.push(`/inventory/landed-cost/manage?${params.toString()}`);
   };
 
   return (

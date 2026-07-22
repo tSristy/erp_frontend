@@ -103,12 +103,10 @@ export default function BusinessPartnerPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     if (mode === "create") {
-      router.push("/inventory/businesspartner/manage?mode=create");
+      router.push(`/inventory/businesspartner/new`);
       return;
     }
-
     if (!id) return;
-
     router.push(`/inventory/businesspartner/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 

@@ -59,11 +59,11 @@ export default function PaymentVoucherPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
-    const params = new URLSearchParams({ mode });
-    if (item && item.id) {
-      params.set("id", String(item.id));
+    if (mode === "create") {
+      router.push(`/finance/payment-voucher/new`);
+    } else if (item && item.id) {
+      router.push(`/finance/payment-voucher/${item.id}?mode=${mode}`);
     }
-    router.push(`/finance/payment-voucher/manage?${params.toString()}`);
   };
 
   return (

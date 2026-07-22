@@ -59,11 +59,11 @@ export default function PaymentReceiptPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
-    const params = new URLSearchParams({ mode });
-    if (item && item.id) {
-      params.set("id", String(item.id));
+    if (mode === "create") {
+      router.push(`/finance/payment-receipt/new`);
+    } else if (item && item.id) {
+      router.push(`/finance/payment-receipt/${item.id}?mode=${mode}`);
     }
-    router.push(`/finance/payment-receipt/manage?${params.toString()}`);
   };
 
   return (

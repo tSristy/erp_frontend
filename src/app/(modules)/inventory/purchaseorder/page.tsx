@@ -107,12 +107,10 @@ export default function PurchaseOrderPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     if (mode === "create") {
-      router.push("/inventory/purchaseorder/manage?mode=create");
+      router.push(`/inventory/purchaseorder/new`);
       return;
     }
-
     if (!id) return;
-
     router.push(`/inventory/purchaseorder/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 

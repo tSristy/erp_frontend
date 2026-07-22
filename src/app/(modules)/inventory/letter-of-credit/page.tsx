@@ -58,11 +58,11 @@ export default function LetterOfCreditPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
-    const params = new URLSearchParams({ mode });
-    if (item && item.id) {
-      params.set("id", String(item.id));
+    if (mode === "create") {
+      router.push(`/inventory/letter-of-credit/new`);
+    } else if (item && item.id) {
+      router.push(`/inventory/letter-of-credit/${item.id}?mode=${mode}`);
     }
-    router.push(`/inventory/letter-of-credit/manage?${params.toString()}`);
   };
 
   return (

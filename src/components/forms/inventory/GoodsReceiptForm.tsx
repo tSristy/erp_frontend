@@ -2,12 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Card, CardHeader, CardTitle, CardContent, CardFooter } from "@/components/ui/Card";
-import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { Select } from "@/components/ui/Select";
-import { Label } from "@/components/ui/Label";
-import { Table, TableHeader, TableRow, TableHead, TableBody, TableCell } from "@/components/ui/Table";
 import { createGoodsReceipt, getGoodsReceiptById, updateGoodsReceipt, postGoodsReceipt, createGoodsReceiptReturn } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrders, inventorySelectOptions, findPurchaseOrderFormData } from "@/services/inventory/inventory-service";
 
@@ -36,7 +31,6 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const [poList, setPoList] = useState<any[]>([]);
 
   useEffect(() => {
-    // Load POs for dropdown (mocking with inventory-service for now, though it should be API)
     fetchPurchaseOrders({ page: 1, limit: 100 }).then(res => {
       setPoList(res.data);
     });
@@ -78,9 +72,6 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const handlePoChange = async (poId: string) => {
     handleChange("purchaseOrderId", poId);
     
-    // Simulate loading PO details to populate rows.
-    // In a real app, this should call the backend `api/purchase-orders/{poId}`.
-    // Here we use findPurchaseOrderFormData from our mock.
     if (!poId) {
       handleChange("details", []);
       return;
@@ -89,13 +80,13 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     try {
       const poData = findPurchaseOrderFormData(poId);
       if (poData) {
-        handleChange("vendorId", poData.vendor.replace("BP-00", "")); // Very rough hack to map mock PO string to ID
-        handleChange("warehouseId", "1"); // Hack for warehouse ID
+        handleChange("vendorId", poData.vendor.replace("BP-00", ""));
+        handleChange("warehouseId", "1");
         
-        const details = poData.details.map(d => ({
-          productId: d.product.replace("PRD-00", ""), // Hack mapping
+        const details = poData.details.map((d: any) => ({
+          productId: d.product.replace("PRD-00", ""),
           productName: `Product ${d.product}`,
-          serialTracked: true, // Just for demo, you would fetch product details here to know
+          serialTracked: true,
           batchTracked: true,
           quantity: parseInt(d.orderedQty) - parseInt(d.receivedQty),
           unitCost: parseFloat(d.unitPrice),
@@ -200,7 +191,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     setIsReturning(true);
     try {
       const res = await createGoodsReceiptReturn(id);
-      router.push(`/inventory/goodsreceipt/manage?mode=edit&id=${res.id}`);
+      router.push(`/inventory/goodsreceipt/${res.id}?mode=edit`);
     } catch (error) {
       console.error("Failed to create return", error);
       alert("Failed to create return GRN");
@@ -213,204 +204,246 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const isDraft = formData.status === "DRAFT";
 
   return (
-    <Card className="max-w-6xl mx-auto">
-      <CardHeader className="flex flex-row items-center justify-between">
-        <CardTitle>
-          {mode === "create" ? "Create Goods Receipt" : mode === "edit" ? "Edit Goods Receipt" : "View Goods Receipt"}
-          {formData.grnNo && ` - ${formData.grnNo}`}
-          <span className={`ml-4 text-sm px-2 py-1 rounded ${formData.status === 'POSTED' ? 'bg-green-100 text-green-800' : 'bg-gray-100 text-gray-800'}`}>
-            {formData.status}
-          </span>
-        </CardTitle>
-        <div className="space-x-2">
-          {mode === "view" && isDraft && (
-            <Button variant="outline" onClick={() => router.push(`/inventory/goodsreceipt/manage?mode=edit&id=${id}`)}>Edit</Button>
-          )}
-          {isView && isDraft && (
-            <Button onClick={handlePost} disabled={isPosting}>{isPosting ? "Posting..." : "Post"}</Button>
-          )}
-          {isView && formData.status === "POSTED" && (
-            <Button onClick={handleReturn} disabled={isReturning} variant="destructive">Create Return</Button>
-          )}
-        </div>
-      </CardHeader>
-      
-      <CardContent>
-        <form id="grn-form" onSubmit={handleSubmit} className="space-y-6">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="space-y-2">
-              <Label>Purchase Order</Label>
-              <Select 
-                value={formData.purchaseOrderId} 
-                onChange={(e) => handlePoChange(e.target.value)}
-                disabled={isView || formData.details.length > 0}
+    <div className="min-h-screen bg-slate-50/50 p-10 font-sans">
+      <div className="mx-auto max-w-6xl">
+        <div className="flex items-center justify-between mb-8">
+          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+            {mode === "create" ? "Create Goods Receipt" : mode === "edit" ? "Edit Goods Receipt" : "View Goods Receipt"}
+            {formData.grnNo && ` - ${formData.grnNo}`}
+            <span className={`ml-4 text-sm px-2 py-1 rounded ${formData.status === 'POSTED' ? 'bg-green-100 text-green-800' : 'bg-slate-200 text-slate-800'}`}>
+              {formData.status}
+            </span>
+          </h1>
+          <div className="flex space-x-3">
+            {mode === "view" && isDraft && (
+              <button 
+                type="button"
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                onClick={() => router.push(`/inventory/goodsreceipt/${id}?mode=edit`)}
               >
-                <option value="">Select PO...</option>
-                {poList.map(po => (
-                  <option key={po.id} value={po.id}>{po.poNo}</option>
-                ))}
-              </Select>
-            </div>
-            
-            <div className="space-y-2">
-              <Label>GRN Date</Label>
+                Edit
+              </button>
+            )}
+            {isView && isDraft && (
+              <button 
+                type="button"
+                className="rounded-xl bg-accent-blue px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                onClick={handlePost} 
+                disabled={isPosting}
+              >
+                {isPosting ? "Posting..." : "Post"}
+              </button>
+            )}
+            {isView && formData.status === "POSTED" && (
+              <button 
+                type="button"
+                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
+                onClick={handleReturn} 
+                disabled={isReturning}
+              >
+                Create Return
+              </button>
+            )}
+          </div>
+        </div>
+
+        <form id="grn-form" onSubmit={handleSubmit} className="space-y-8">
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+            <h2 className="mb-6 text-sm font-bold uppercase tracking-wider text-slate-900">
+              General Information
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold text-slate-700">Purchase Order</label>
+                <select 
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm outline-none transition-all focus:border-accent-blue focus:bg-white"
+                  value={formData.purchaseOrderId} 
+                  onChange={(e) => handlePoChange(e.target.value)}
+                  disabled={isView || formData.details.length > 0}
+                >
+                  <option value="">Select PO...</option>
+                  {poList.map(po => (
+                    <option key={po.id} value={po.id}>{po.poNo}</option>
+                  ))}
+                </select>
+              </div>
+              
               <Input 
+                label="GRN Date"
                 type="date" 
                 value={formData.grnDate} 
                 onChange={(e) => handleChange("grnDate", e.target.value)} 
                 disabled={isView}
-                required
               />
-            </div>
-            
-            <div className="space-y-2">
-              <Label>Vendor ID</Label>
+              
               <Input 
+                label="Vendor ID"
                 type="number"
                 value={formData.vendorId}
                 onChange={(e) => handleChange("vendorId", e.target.value)}
                 disabled={isView || !!formData.purchaseOrderId}
-                required
               />
-            </div>
 
-            <div className="space-y-2">
-              <Label>Warehouse ID</Label>
               <Input 
+                label="Warehouse ID"
                 type="number"
                 value={formData.warehouseId}
                 onChange={(e) => handleChange("warehouseId", e.target.value)}
                 disabled={isView || !!formData.purchaseOrderId}
-                required
               />
             </div>
           </div>
 
-          <div className="pt-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-medium">Receipt Details</h3>
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+            <div className="flex justify-between items-center mb-6">
+              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">
+                Receipt Details
+              </h2>
               {!isView && (
-                <Button type="button" variant="outline" size="sm" onClick={addDetailRow}>Add Item</Button>
+                <button 
+                  type="button" 
+                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+                  onClick={addDetailRow}
+                >
+                  + Add Item
+                </button>
               )}
             </div>
             
             <div className="overflow-x-auto">
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Product ID</TableHead>
-                    <TableHead>Quantity</TableHead>
-                    <TableHead>Unit Cost</TableHead>
-                    <TableHead>Batch Info</TableHead>
-                    <TableHead>Serials (comma separated)</TableHead>
-                    {!isView && <TableHead className="w-[50px]"></TableHead>}
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
+              <table className="w-full text-left text-sm text-slate-600">
+                <thead className="border-b border-slate-200 bg-slate-50/50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Product ID</th>
+                    <th className="px-4 py-3 font-semibold">Quantity</th>
+                    <th className="px-4 py-3 font-semibold">Unit Cost</th>
+                    <th className="px-4 py-3 font-semibold">Batch Info</th>
+                    <th className="px-4 py-3 font-semibold">Serials (comma separated)</th>
+                    {!isView && <th className="px-4 py-3 w-[50px]"></th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200">
                   {formData.details.length === 0 ? (
-                    <TableRow>
-                      <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                    <tr>
+                      <td colSpan={6} className="text-center text-slate-400 py-8">
                         No items added. Select a PO or add manually.
-                      </TableCell>
-                    </TableRow>
+                      </td>
+                    </tr>
                   ) : formData.details.map((row: any, index: number) => (
-                    <TableRow key={index}>
-                      <TableCell>
-                        <Input 
+                    <tr key={index} className="hover:bg-slate-50/50">
+                      <td className="p-2">
+                        <input 
                           type="number"
+                          className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
                           value={row.productId} 
                           onChange={(e) => handleDetailChange(index, "productId", e.target.value)}
                           disabled={isView || !!formData.purchaseOrderId}
                           required
-                          placeholder="Product ID"
+                          placeholder="ID"
                         />
-                      </TableCell>
-                      <TableCell>
-                        <Input 
+                      </td>
+                      <td className="p-2">
+                        <input 
                           type="number" 
                           step="0.01"
+                          className="w-24 rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
                           value={row.quantity} 
                           onChange={(e) => handleDetailChange(index, "quantity", e.target.value)}
                           disabled={isView}
                           required
-                          className="w-24"
                         />
-                      </TableCell>
-                      <TableCell>
-                        <Input 
+                      </td>
+                      <td className="p-2">
+                        <input 
                           type="number" 
                           step="0.01"
+                          className="w-24 rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
                           value={row.unitCost} 
                           onChange={(e) => handleDetailChange(index, "unitCost", e.target.value)}
                           disabled={isView || !!formData.purchaseOrderId}
                           required
-                          className="w-24"
                         />
-                      </TableCell>
-                      <TableCell>
-                        <div className="space-y-2">
-                          <Input 
-                            placeholder="Batch No"
-                            value={row.batchNo} 
-                            onChange={(e) => handleDetailChange(index, "batchNo", e.target.value)}
+                      </td>
+                      <td className="p-2 space-y-2">
+                        <input 
+                          className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs outline-none focus:border-accent-blue"
+                          placeholder="Batch No"
+                          value={row.batchNo} 
+                          onChange={(e) => handleDetailChange(index, "batchNo", e.target.value)}
+                          disabled={isView}
+                        />
+                        <div className="flex gap-2">
+                          <input 
+                            type="date"
+                            title="Manufacture Date"
+                            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-[10px] outline-none focus:border-accent-blue"
+                            value={row.manufactureDate} 
+                            onChange={(e) => handleDetailChange(index, "manufactureDate", e.target.value)}
                             disabled={isView}
                           />
-                          <div className="flex gap-2">
-                            <Input 
-                              type="date"
-                              title="Manufacture Date"
-                              value={row.manufactureDate} 
-                              onChange={(e) => handleDetailChange(index, "manufactureDate", e.target.value)}
-                              disabled={isView}
-                              className="text-xs"
-                            />
-                            <Input 
-                              type="date"
-                              title="Expiry Date"
-                              value={row.expiryDate} 
-                              onChange={(e) => handleDetailChange(index, "expiryDate", e.target.value)}
-                              disabled={isView}
-                              className="text-xs"
-                            />
-                          </div>
+                          <input 
+                            type="date"
+                            title="Expiry Date"
+                            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-[10px] outline-none focus:border-accent-blue"
+                            value={row.expiryDate} 
+                            onChange={(e) => handleDetailChange(index, "expiryDate", e.target.value)}
+                            disabled={isView}
+                          />
                         </div>
-                      </TableCell>
-                      <TableCell>
-                        <Input 
+                      </td>
+                      <td className="p-2">
+                        <input 
+                          className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
                           placeholder="SN1, SN2..."
                           value={row.serialNumbers} 
                           onChange={(e) => handleDetailChange(index, "serialNumbers", e.target.value)}
                           disabled={isView}
                         />
-                      </TableCell>
+                      </td>
                       {!isView && (
-                        <TableCell>
-                          <Button type="button" variant="ghost" size="sm" onClick={() => removeDetailRow(index)} className="text-red-500">✕</Button>
-                        </TableCell>
+                        <td className="p-2 text-center">
+                          <button 
+                            type="button" 
+                            onClick={() => removeDetailRow(index)} 
+                            className="text-red-500 hover:text-red-700 font-bold"
+                          >
+                            ✕
+                          </button>
+                        </td>
                       )}
-                    </TableRow>
+                    </tr>
                   ))}
-                </TableBody>
-              </Table>
+                </tbody>
+              </table>
             </div>
             
-            <div className="flex justify-end mt-4">
-              <div className="text-xl font-bold">
+            <div className="flex justify-end mt-6 pt-4 border-t border-slate-200">
+              <div className="text-xl font-bold text-slate-900">
                 Total: ${formData.details.reduce((sum: number, r: any) => sum + (parseFloat(r.quantity || 0) * parseFloat(r.unitCost || 0)), 0).toFixed(2)}
               </div>
             </div>
           </div>
+
+          {!isView && (
+            <div className="flex items-center justify-end gap-4">
+              <button 
+                type="button" 
+                className="rounded-xl border border-slate-200 bg-white px-6 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
+                onClick={() => router.back()}
+              >
+                Cancel
+              </button>
+              <button 
+                type="submit" 
+                className="rounded-xl bg-accent-blue px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+                disabled={loading}
+              >
+                {loading ? "Saving..." : "Save GRN"}
+              </button>
+            </div>
+          )}
         </form>
-      </CardContent>
-      
-      {!isView && (
-        <CardFooter className="flex justify-end space-x-2">
-          <Button type="button" variant="outline" onClick={() => router.back()}>Cancel</Button>
-          <Button type="submit" form="grn-form" disabled={loading}>
-            {loading ? "Saving..." : "Save GRN"}
-          </Button>
-        </CardFooter>
-      )}
-    </Card>
+      </div>
+    </div>
   );
 }
