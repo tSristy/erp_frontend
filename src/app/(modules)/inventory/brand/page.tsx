@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { BrandData } from "@/types/inventory/inventory";
-import { fetchBrands } from "@/services/inventory/inventory-service";
+import type { BrandRecord } from "@/types/inventory/brand";
+import { deleteBrand, fetchBrands } from "@/services/inventory/brand-service";
 
-const columns: Column<BrandData>[] = [
+const columns: Column<BrandRecord>[] = [
   {
     header: "Name",
     key: "name",
@@ -16,7 +16,7 @@ const columns: Column<BrandData>[] = [
         <span className="font-semibold leading-tight text-slate-900">{formatValue(record.name)}</span>
       </div>
     ),
-  }
+  },
 ];
 
 function formatValue(value: string | number | boolean | undefined) {
@@ -26,11 +26,12 @@ function formatValue(value: string | number | boolean | undefined) {
 
 export default function BrandPage() {
   const router = useRouter();
-  const [data, setData] = useState<BrandData[]>([]);
+  const [data, setData] = useState<BrandRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -38,45 +39,62 @@ export default function BrandPage() {
   const canEdit = permissions.includes("inventory-edit");
   const canDelete = permissions.includes("inventory-delete");
 
+  const loadRecords = useCallback(async (cancelled = false) => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchBrands({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+      if (!cancelled) {
+        setData(result.data);
+        setTotalItems(result.total);
+      }
+    } catch (error) {
+      console.error("Failed to fetch brands:", error);
+
+      if (!cancelled) {
+        setData([]);
+        setTotalItems(0);
+        setErrorMessage(error instanceof Error ? error.message : "Failed to fetch brands.");
+      }
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+  }, [currentPage, searchTerm]);
+
   useEffect(() => {
     let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchBrands({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadRecords();
+    loadRecords(cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [loadRecords]);
 
-  const goToNew = () => {
-    router.push("/inventory/brand/manage?mode=create");
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
+    if (mode === "create") {
+      router.push("/inventory/brand/new");
+      return;
+    }
+
+    if (id === undefined || id === null) return;
+
+    router.push(`/inventory/brand/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 
-  const goToEdit = (id: number) => {
-    router.push(`/inventory/brand/${id}`);
-  };
+  const handleDelete = async (record: BrandRecord) => {
+    if (!record.id) return;
 
-  const goToView = (id: number) => {
-    router.push(`/inventory/brand/${id}?mode=view`);
+    if (!confirm("Are you sure you want to delete this brand?")) return;
+
+    try {
+      setErrorMessage("");
+      await deleteBrand(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete brand:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete brand.");
+    }
   };
 
   return (
@@ -90,7 +108,7 @@ export default function BrandPage() {
         {canCreate && (
           <button
             type="button"
-            onClick={goToNew}
+            onClick={() => goToManage("create")}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -98,6 +116,12 @@ export default function BrandPage() {
           </button>
         )}
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
@@ -148,9 +172,9 @@ export default function BrandPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToView(record.id)}
+          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          onView={(record) => goToManage("view", record.id)}
         />
       )}
     </div>
