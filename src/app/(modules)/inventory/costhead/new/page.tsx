@@ -1,5 +1,5 @@
 import CostHeadForm from "@/components/forms/inventory/CostHeadForm";
 
 export default function CostHeadNewPage() {
-  return <CostHeadForm mode="create" id={null} />;
+  return <CostHeadForm key="create" mode="create" id={null} />;
 }

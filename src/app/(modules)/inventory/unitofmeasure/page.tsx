@@ -1,47 +1,30 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { UnitOfMeasureData } from "@/types/inventory/inventory";
-import { fetchUnitsOfMeasure } from "@/services/inventory/inventory-service";
+import { Badge } from "@/components/ui/Badge";
+import type { UnitOfMeasureRecord } from "@/types/inventory/unit-of-measure";
+import { deleteUnitOfMeasure, fetchUnitOfMeasures } from "@/services/inventory/unit-of-measure-service";
 
-const columns: Column<UnitOfMeasureData>[] = [
+const columns: Column<UnitOfMeasureRecord>[] = [
   {
     header: "Code",
     key: "code",
-    render: (record) => (
-      <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.code)}</span>
-        {"name" in record && record.name && (
-          <span className="text-[11px] text-slate-500">{String(record.name)}</span>
-        )}
-      </div>
-    ),
-  } ,
+    render: (record) => <span className="font-semibold text-slate-900">{formatValue(record.code)}</span>,
+  },
   {
     header: "Name",
     key: "name",
-    render: (record) => <span className="text-slate-500">{formatValue(record.name)}</span>,
-  } ,
+    render: (record) => <span>{formatValue(record.name)}</span>,
+  },
   {
     header: "Status",
     key: "active",
-    render: (record) => <Badge variant={getBadgeVariant(record.active)}>{formatValue(record.active)}</Badge>,
-  }
+    render: (record) => <Badge variant={record.active ? "success" : "neutral"}>{record.active ? "Active" : "Inactive"}</Badge>,
+  },
 ];
-
-function getBadgeVariant(value: string | number | boolean | undefined) {
-  const normalized = String(value ?? "").toLowerCase();
-
-  if (["active", "completed", "approved", "true"].includes(normalized)) return "success" as const;
-  if (["draft", "pending"].includes(normalized)) return "warning" as const;
-  if (["cancelled", "inactive", "false"].includes(normalized)) return "neutral" as const;
-
-  return "blue" as const;
-}
 
 function formatValue(value: string | number | boolean | undefined) {
   if (typeof value === "boolean") return value ? "Active" : "Inactive";
@@ -50,11 +33,12 @@ function formatValue(value: string | number | boolean | undefined) {
 
 export default function UnitOfMeasurePage() {
   const router = useRouter();
-  const [data, setData] = useState<UnitOfMeasureData[]>([]);
+  const [data, setData] = useState<UnitOfMeasureRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -62,59 +46,76 @@ export default function UnitOfMeasurePage() {
   const canEdit = permissions.includes("inventory-edit");
   const canDelete = permissions.includes("inventory-delete");
 
+  const loadRecords = useCallback(async (cancelled = false) => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchUnitOfMeasures({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+      if (!cancelled) {
+        setData(result.data);
+        setTotalItems(result.total);
+      }
+    } catch (error) {
+      console.error("Failed to fetch unit of measures:", error);
+
+      if (!cancelled) {
+        setData([]);
+        setTotalItems(0);
+        setErrorMessage(error instanceof Error ? error.message : "Failed to fetch unit of measures.");
+      }
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+  }, [currentPage, searchTerm]);
+
   useEffect(() => {
     let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchUnitsOfMeasure({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadRecords();
+    loadRecords(cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [loadRecords]);
 
-  const goToNew = () => {
-    router.push("/inventory/unitofmeasure/manage?mode=create");
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
+    if (mode === "create") {
+      router.push("/inventory/unitofmeasure/new");
+      return;
+    }
+
+    if (id === undefined || id === null) return;
+
+    router.push(`/inventory/unitofmeasure/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 
-  const goToEdit = (id: number) => {
-    router.push(`/inventory/unitofmeasure/${id}`);
-  };
+  const handleDelete = async (record: UnitOfMeasureRecord) => {
+    if (!record.id) return;
 
-  const goToView = (id: number) => {
-    router.push(`/inventory/unitofmeasure/${id}?mode=view`);
+    if (!confirm("Are you sure you want to delete this unit of measure?")) return;
+
+    try {
+      setErrorMessage("");
+      await deleteUnitOfMeasure(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete unit of measure:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete unit of measure.");
+    }
   };
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
       <div className="mb-10 flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Unit of Measure</h1>
-          <p className="text-xs font-medium text-slate-500">Manage product units used in stock and purchase flows.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Unit of Measure Management</h1>
+          <p className="text-xs font-medium text-slate-500">Maintain measurement units used across inventory transactions.</p>
         </div>
 
         {canCreate && (
           <button
             type="button"
-            onClick={goToNew}
+            onClick={() => goToManage("create")}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -122,6 +123,12 @@ export default function UnitOfMeasurePage() {
           </button>
         )}
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
@@ -132,7 +139,7 @@ export default function UnitOfMeasurePage() {
             setSearchTerm(event.target.value);
             setCurrentPage(1);
           }}
-          placeholder="Search by code or name..."
+          placeholder="Search by code or unit name..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
         />
       </div>
@@ -144,7 +151,7 @@ export default function UnitOfMeasurePage() {
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
           Active <X size={14} className="cursor-pointer" />
         </div>
-        {["Status", "Category"].map((filter) => (
+        {["Status", "Type"].map((filter) => (
           <button
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
@@ -172,9 +179,9 @@ export default function UnitOfMeasurePage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToView(record.id)}
+          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          onView={(record) => goToManage("view", record.id)}
         />
       )}
     </div>

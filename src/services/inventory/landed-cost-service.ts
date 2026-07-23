@@ -1,38 +1,187 @@
-import { api } from '@/utils/api.service';
+import { api } from "@/utils/api.service";
+import type { InventoryListResponse } from "@/types/inventory/inventory";
+import type {
+  LandedCostVoucherFormData,
+  LandedCostVoucherPayload,
+  LandedCostVoucherRecord,
+} from "@/types/inventory/landed-cost";
 
-const BASE_PATH = '/api/inventory/landed-cost-vouchers';
+const BASE_PATH = "/api/inventory/landed-cost-vouchers";
 
-export async function fetchLandedCostVouchers(params: any = {}) {
-  const result = await api.get(BASE_PATH, { params });
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to fetch landed cost vouchers');
-  }
+export const emptyLandedCostVoucherFormData: LandedCostVoucherFormData = {
+  voucherNo: "",
+  postingDate: "",
+  referenceNo: "",
+  totalSecondaryCost: "0",
+  status: "DRAFT",
+};
+
+type FetchLandedCostParams = {
+  page?: number;
+  limit?: number;
+  search?: string;
+};
+
+type UnknownRecord = Record<string, unknown>;
+
+function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
+  const payload = data as {
+    content?: T[];
+    records?: T[];
+    items?: T[];
+    results?: T[];
+    data?: T[];
+    totalElements?: number;
+    totalRecords?: number;
+    totalItems?: number;
+    total?: number;
+    length?: number;
+  };
+
+  const records =
+    payload?.content ||
+    payload?.records ||
+    payload?.items ||
+    payload?.results ||
+    payload?.data ||
+    (Array.isArray(data) ? data : []);
+
   return {
-    data: result.data?.content || result.data || [],
-    total: result.data?.totalElements || result.data?.length || 0,
+    data: records as T[],
+    total:
+      payload?.totalElements ||
+      payload?.totalRecords ||
+      payload?.totalItems ||
+      payload?.total ||
+      records.length ||
+      0,
   };
 }
 
-export async function getLandedCostVoucherById(id: string | number) {
-  const result = await api.get(`${BASE_PATH}/${id}`);
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to fetch landed cost voucher');
+function formatApiError(result: { status?: number; message?: string; error?: unknown }, fallback: string) {
+  if (typeof result.error === "string" && result.error.trim()) {
+    return `${fallback}: ${result.error}`;
   }
-  return result.data;
+
+  if (result.error && typeof result.error === "object") {
+    const errorRecord = result.error as UnknownRecord;
+    const details = errorRecord.message || errorRecord.error || errorRecord.detail || errorRecord.path;
+
+    if (details) {
+      return `${fallback}: ${String(details)}`;
+    }
+
+    return `${fallback}: ${JSON.stringify(result.error)}`;
+  }
+
+  return result.message || fallback;
 }
 
-export async function createLandedCostVoucher(data: any) {
-  const result = await api.post(BASE_PATH, data);
+function toStringValue(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function toNullableString(value: string) {
+  const trimmedValue = value.trim();
+  return trimmedValue ? trimmedValue : undefined;
+}
+
+function toNullableNumber(value: string) {
+  const trimmedValue = value.trim();
+  if (!trimmedValue) return undefined;
+
+  const numericValue = Number(trimmedValue);
+  return Number.isFinite(numericValue) ? numericValue : undefined;
+}
+
+function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
+  ) as T;
+}
+
+export function mapLandedCostVoucherRecord(record: unknown, index = 0): LandedCostVoucherRecord {
+  const item = (record || {}) as UnknownRecord;
+
+  return {
+    id: toStringValue(item.id, `landed-cost-${index + 1}`),
+    voucherNo: toStringValue(item.voucherNo ?? item.landedCostNo ?? item.number),
+    postingDate: toStringValue(item.postingDate ?? item.date ?? item.voucherDate),
+    referenceNo: toStringValue(item.referenceNo ?? item.referenceNumber ?? item.refNo),
+    totalSecondaryCost: toStringValue(item.totalSecondaryCost ?? item.secondaryCost ?? item.amount ?? item.totalAmount, "0"),
+    status: toStringValue(item.status, "DRAFT"),
+  };
+}
+
+export function mapLandedCostVoucherToFormData(record: unknown): LandedCostVoucherFormData {
+  const mapped = mapLandedCostVoucherRecord(record);
+
+  return {
+    voucherNo: mapped.voucherNo,
+    postingDate: mapped.postingDate,
+    referenceNo: mapped.referenceNo,
+    totalSecondaryCost: mapped.totalSecondaryCost,
+    status: mapped.status,
+  };
+}
+
+export function buildLandedCostVoucherPayload(formData: LandedCostVoucherFormData): LandedCostVoucherPayload {
+  return cleanPayload({
+    voucherNo: toNullableString(formData.voucherNo),
+    postingDate: toNullableString(formData.postingDate),
+    referenceNo: toNullableString(formData.referenceNo),
+    totalSecondaryCost: toNullableNumber(formData.totalSecondaryCost),
+  });
+}
+
+export async function fetchLandedCostVouchers(params: FetchLandedCostParams = {}): Promise<InventoryListResponse<LandedCostVoucherRecord>> {
+  const result = await api.get(BASE_PATH, {
+    params: {
+      page: params.page ?? 1,
+      limit: params.limit ?? 10,
+      search: params.search ?? "",
+    },
+  });
+
   if (!result.success) {
-    throw new Error(result.message || 'Failed to create landed cost voucher');
+    throw new Error(formatApiError(result, "Failed to fetch landed cost vouchers"));
   }
+
+  const response = normalizeListResponse<unknown>(result.data);
+
+  return {
+    data: response.data.map(mapLandedCostVoucherRecord),
+    total: response.total,
+  };
+}
+
+export async function getLandedCostVoucherById(id: string | number): Promise<LandedCostVoucherFormData> {
+  const result = await api.get(`${BASE_PATH}/${id}`);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to fetch landed cost voucher"));
+  }
+
+  return mapLandedCostVoucherToFormData(result.data);
+}
+
+export async function createLandedCostVoucher(data: LandedCostVoucherPayload) {
+  const result = await api.post(BASE_PATH, data);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to create landed cost voucher"));
+  }
+
   return result.data;
 }
 
 export async function postLandedCostVoucher(id: string | number) {
   const result = await api.post(`${BASE_PATH}/${id}/post`);
+
   if (!result.success) {
-    throw new Error(result.message || 'Failed to post landed cost voucher');
+    throw new Error(formatApiError(result, "Failed to post landed cost voucher"));
   }
+
   return result.data;
 }

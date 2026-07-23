@@ -1,52 +1,55 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { BusinessPartnerData } from "@/types/inventory/inventory";
-import { fetchBusinessPartners } from "@/services/inventory/inventory-service";
+import type { BusinessPartnerRecord } from "@/types/inventory/business-partner";
+import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 
-const columns: Column<BusinessPartnerData>[] = [
+const columns: Column<BusinessPartnerRecord>[] = [
   {
     header: "Code",
     key: "code",
     render: (record) => (
       <div className="flex flex-col">
         <span className="font-semibold leading-tight text-slate-900">{formatValue(record.code)}</span>
-        {"name" in record && record.name && (
-          <span className="text-[11px] text-slate-500">{String(record.name)}</span>
-        )}
+        {record.name && <span className="text-[11px] text-slate-500">{record.name}</span>}
       </div>
     ),
-  } ,
+  },
   {
     header: "Name",
     key: "name",
     render: (record) => <span className="text-slate-500">{formatValue(record.name)}</span>,
-  } ,
+  },
   {
     header: "Partner Type",
     key: "partnerType",
     render: (record) => <Badge variant={getBadgeVariant(record.partnerType)}>{formatValue(record.partnerType)}</Badge>,
-  } ,
+  },
+  {
+    header: "Role",
+    key: "role",
+    render: (record) => <span className="text-slate-500">{formatValue(record.role)}</span>,
+  },
   {
     header: "Mobile",
     key: "mobile",
     render: (record) => <span className="text-slate-500">{formatValue(record.mobile)}</span>,
-  } ,
+  },
   {
     header: "Status",
     key: "active",
     render: (record) => <Badge variant={getBadgeVariant(record.active)}>{formatValue(record.active)}</Badge>,
-  }
+  },
 ];
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
   const normalized = String(value ?? "").toLowerCase();
 
-  if (["active", "completed", "approved", "true"].includes(normalized)) return "success" as const;
+  if (["active", "completed", "approved", "true", "customer", "vendor", "both"].includes(normalized)) return "success" as const;
   if (["draft", "pending"].includes(normalized)) return "warning" as const;
   if (["cancelled", "inactive", "false"].includes(normalized)) return "neutral" as const;
 
@@ -60,7 +63,7 @@ function formatValue(value: string | number | boolean | undefined) {
 
 export default function BusinessPartnerPage() {
   const router = useRouter();
-  const [data, setData] = useState<BusinessPartnerData[]>([]);
+  const [data, setData] = useState<BusinessPartnerRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -69,22 +72,20 @@ export default function BusinessPartnerPage() {
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
   const canCreate = permissions.includes("inventory-create");
-  const canEdit = permissions.includes("inventory-edit");
-  const canDelete = permissions.includes("inventory-delete");
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadRecords() {
+  const loadRecords = useCallback(
+    async (cancelled = false) => {
       try {
         setLoading(true);
         const result = await fetchBusinessPartners({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
         if (!cancelled) {
           setData(result.data);
           setTotalItems(result.total);
         }
       } catch (error) {
-        console.error(error);
+        console.error("Failed to fetch business partners:", error);
+
         if (!cancelled) {
           setData([]);
           setTotalItems(0);
@@ -92,22 +93,28 @@ export default function BusinessPartnerPage() {
       } finally {
         if (!cancelled) setLoading(false);
       }
-    }
+    },
+    [currentPage, searchTerm],
+  );
 
-    loadRecords();
+  useEffect(() => {
+    let cancelled = false;
+    loadRecords(cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [loadRecords]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+  const goToManage = (mode: "create" | "view", item?: BusinessPartnerRecord) => {
     if (mode === "create") {
-      router.push(`/inventory/businesspartner/new`);
+      router.push("/inventory/businesspartner/new");
       return;
     }
-    if (!id) return;
-    router.push(`/inventory/businesspartner/${id}${mode === "view" ? "?mode=view" : ""}`);
+
+    if (!item?.code) return;
+
+    router.push(`/inventory/businesspartner/${encodeURIComponent(item.code)}?mode=view`);
   };
 
   return (
@@ -151,7 +158,7 @@ export default function BusinessPartnerPage() {
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
           Active <X size={14} className="cursor-pointer" />
         </div>
-        {["Status", "Category"].map((filter) => (
+        {["Status", "Partner Type"].map((filter) => (
           <button
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
@@ -179,9 +186,7 @@ export default function BusinessPartnerPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToManage("view", record.id)}
+          onView={(record) => goToManage("view", record)}
         />
       )}
     </div>

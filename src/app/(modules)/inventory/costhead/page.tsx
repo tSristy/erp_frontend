@@ -1,43 +1,41 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { CostHeadData } from "@/types/inventory/inventory";
-import { fetchCostHeads } from "@/services/inventory/inventory-service";
+import type { CostHeadRecord } from "@/types/inventory/cost-head";
+import { deleteCostHead, fetchCostHeads } from "@/services/inventory/cost-head-service";
 
-const columns: Column<CostHeadData>[] = [
+const columns: Column<CostHeadRecord>[] = [
   {
     header: "Code",
     key: "code",
     render: (record) => (
       <div className="flex flex-col">
         <span className="font-semibold leading-tight text-slate-900">{formatValue(record.code)}</span>
-        {"name" in record && record.name && (
-          <span className="text-[11px] text-slate-500">{String(record.name)}</span>
-        )}
+        {record.name && <span className="text-[11px] text-slate-500">{record.name}</span>}
       </div>
     ),
-  } ,
+  },
   {
     header: "Name",
     key: "name",
     render: (record) => <span className="text-slate-500">{formatValue(record.name)}</span>,
-  } ,
+  },
   {
     header: "Type",
     key: "type",
     render: (record) => <Badge variant={getBadgeVariant(record.type)}>{formatValue(record.type)}</Badge>,
-  }
+  },
 ];
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
   const normalized = String(value ?? "").toLowerCase();
 
   if (["active", "completed", "approved", "true"].includes(normalized)) return "success" as const;
-  if (["draft", "pending"].includes(normalized)) return "warning" as const;
+  if (["draft", "pending", "landing", "inventory"].includes(normalized)) return "warning" as const;
   if (["cancelled", "inactive", "false"].includes(normalized)) return "neutral" as const;
 
   return "blue" as const;
@@ -50,11 +48,12 @@ function formatValue(value: string | number | boolean | undefined) {
 
 export default function CostHeadPage() {
   const router = useRouter();
-  const [data, setData] = useState<CostHeadData[]>([]);
+  const [data, setData] = useState<CostHeadRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -62,45 +61,62 @@ export default function CostHeadPage() {
   const canEdit = permissions.includes("inventory-edit");
   const canDelete = permissions.includes("inventory-delete");
 
+  const loadRecords = useCallback(async (cancelled = false) => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchCostHeads({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+      if (!cancelled) {
+        setData(result.data);
+        setTotalItems(result.total);
+      }
+    } catch (error) {
+      console.error("Failed to fetch cost heads:", error);
+
+      if (!cancelled) {
+        setData([]);
+        setTotalItems(0);
+        setErrorMessage(error instanceof Error ? error.message : "Failed to fetch cost heads.");
+      }
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+  }, [currentPage, searchTerm]);
+
   useEffect(() => {
     let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchCostHeads({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadRecords();
+    loadRecords(cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [loadRecords]);
 
-  const goToNew = () => {
-    router.push("/inventory/costhead/manage?mode=create");
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
+    if (mode === "create") {
+      router.push("/inventory/costhead/new");
+      return;
+    }
+
+    if (id === undefined || id === null) return;
+
+    router.push(`/inventory/costhead/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 
-  const goToEdit = (id: number) => {
-    router.push(`/inventory/costhead/${id}`);
-  };
+  const handleDelete = async (record: CostHeadRecord) => {
+    if (!record.id) return;
 
-  const goToView = (id: number) => {
-    router.push(`/inventory/costhead/${id}?mode=view`);
+    if (!confirm("Are you sure you want to delete this cost head?")) return;
+
+    try {
+      setErrorMessage("");
+      await deleteCostHead(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete cost head:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete cost head.");
+    }
   };
 
   return (
@@ -114,7 +130,7 @@ export default function CostHeadPage() {
         {canCreate && (
           <button
             type="button"
-            onClick={goToNew}
+            onClick={() => goToManage("create")}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -122,6 +138,12 @@ export default function CostHeadPage() {
           </button>
         )}
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
@@ -144,7 +166,7 @@ export default function CostHeadPage() {
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
           Active <X size={14} className="cursor-pointer" />
         </div>
-        {["Status", "Category"].map((filter) => (
+        {["Status", "Type"].map((filter) => (
           <button
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
@@ -172,9 +194,9 @@ export default function CostHeadPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToView(record.id)}
+          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          onView={(record) => goToManage("view", record.id)}
         />
       )}
     </div>

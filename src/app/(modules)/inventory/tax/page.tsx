@@ -1,28 +1,23 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { TaxData } from "@/types/inventory/inventory";
-import { fetchTaxes } from "@/services/inventory/inventory-service";
+import type { TaxRecord } from "@/types/inventory/tax";
+import { deleteTax, fetchTaxes } from "@/services/inventory/tax-service";
 
-const columns: Column<TaxData>[] = [
+const columns: Column<TaxRecord>[] = [
   {
     header: "Name",
     key: "name",
-    render: (record) => (
-      <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.name)}</span>
-
-      </div>
-    ),
-  } ,
+    render: (record) => <span className="font-semibold text-slate-900">{formatValue(record.name)}</span>,
+  },
   {
-    header: "Rate",
+    header: "Rate (%)",
     key: "rate",
-    render: (record) => <span className="text-slate-500">{formatValue(record.rate)}</span>,
-  }
+    render: (record) => <span>{formatValue(record.rate)}</span>,
+  },
 ];
 
 function formatValue(value: string | number | boolean | undefined) {
@@ -32,11 +27,12 @@ function formatValue(value: string | number | boolean | undefined) {
 
 export default function TaxPage() {
   const router = useRouter();
-  const [data, setData] = useState<TaxData[]>([]);
+  const [data, setData] = useState<TaxRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -44,45 +40,62 @@ export default function TaxPage() {
   const canEdit = permissions.includes("inventory-edit");
   const canDelete = permissions.includes("inventory-delete");
 
+  const loadRecords = useCallback(async (cancelled = false) => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchTaxes({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+      if (!cancelled) {
+        setData(result.data);
+        setTotalItems(result.total);
+      }
+    } catch (error) {
+      console.error("Failed to fetch taxes:", error);
+
+      if (!cancelled) {
+        setData([]);
+        setTotalItems(0);
+        setErrorMessage(error instanceof Error ? error.message : "Failed to fetch taxes.");
+      }
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+  }, [currentPage, searchTerm]);
+
   useEffect(() => {
     let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchTaxes({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadRecords();
+    loadRecords(cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [loadRecords]);
 
-  const goToNew = () => {
-    router.push("/inventory/tax/manage?mode=create");
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
+    if (mode === "create") {
+      router.push("/inventory/tax/new");
+      return;
+    }
+
+    if (id === undefined || id === null) return;
+
+    router.push(`/inventory/tax/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 
-  const goToEdit = (id: number) => {
-    router.push(`/inventory/tax/${id}`);
-  };
+  const handleDelete = async (record: TaxRecord) => {
+    if (!record.id) return;
 
-  const goToView = (id: number) => {
-    router.push(`/inventory/tax/${id}?mode=view`);
+    if (!confirm("Are you sure you want to delete this tax?")) return;
+
+    try {
+      setErrorMessage("");
+      await deleteTax(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete tax:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete tax.");
+    }
   };
 
   return (
@@ -90,13 +103,13 @@ export default function TaxPage() {
       <div className="mb-10 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Tax Management</h1>
-          <p className="text-xs font-medium text-slate-500">Maintain VAT, AIT and other inventory tax rates.</p>
+          <p className="text-xs font-medium text-slate-500">Configure inventory tax names and rates.</p>
         </div>
 
         {canCreate && (
           <button
             type="button"
-            onClick={goToNew}
+            onClick={() => goToManage("create")}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -104,6 +117,12 @@ export default function TaxPage() {
           </button>
         )}
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
@@ -126,7 +145,7 @@ export default function TaxPage() {
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
           Active <X size={14} className="cursor-pointer" />
         </div>
-        {["Status", "Category"].map((filter) => (
+        {["Status", "Rate"].map((filter) => (
           <button
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
@@ -154,9 +173,9 @@ export default function TaxPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToView(record.id)}
+          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          onView={(record) => goToManage("view", record.id)}
         />
       )}
     </div>

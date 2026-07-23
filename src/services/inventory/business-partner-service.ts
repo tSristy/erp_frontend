@@ -1,0 +1,231 @@
+import { api } from "@/utils/api.service";
+import type { InventoryListResponse } from "@/types/inventory/inventory";
+import type {
+  BusinessPartnerFormData,
+  BusinessPartnerPayload,
+  BusinessPartnerRecord,
+} from "@/types/inventory/business-partner";
+
+const BASE_PATH = "/api/business-partners";
+
+export const emptyBusinessPartnerFormData: BusinessPartnerFormData = {
+  code: "",
+  name: "",
+  partnerType: "COMPANY",
+  role: "VENDOR",
+  email: "",
+  phone: "",
+  mobile: "",
+  website: "",
+  active: true,
+  remarks: "",
+  addressType: "BILLING",
+  country: "Bangladesh",
+  city: "Dhaka",
+  zipCode: "",
+  addressLine: "",
+  isDefault: true,
+  creditLimit: "0",
+  paymentTermDays: "30",
+  currency: "BDT",
+  taxNumber: "",
+  vatNumber: "",
+  bankAccount: "",
+  grnClearingAccount: "",
+  accountsReceivableAccount: "",
+};
+
+type FetchBusinessPartnerParams = {
+  page?: number;
+  limit?: number;
+  search?: string;
+};
+
+type UnknownRecord = Record<string, unknown>;
+
+function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
+  const payload = data as {
+    content?: T[];
+    totalElements?: number;
+    data?: T[];
+    total?: number;
+    length?: number;
+  };
+
+  const records = payload?.content || payload?.data || (Array.isArray(data) ? data : []);
+
+  return {
+    data: records as T[],
+    total: payload?.totalElements || payload?.total || records.length || 0,
+  };
+}
+
+function formatApiError(result: { status?: number; message?: string; error?: unknown }, fallback: string) {
+  if (typeof result.error === "string" && result.error.trim()) {
+    return `${fallback}: ${result.error}`;
+  }
+
+  if (result.error && typeof result.error === "object") {
+    const errorRecord = result.error as UnknownRecord;
+    const details = errorRecord.message || errorRecord.error || errorRecord.detail || errorRecord.path;
+
+    if (details) {
+      return `${fallback}: ${String(details)}`;
+    }
+
+    return `${fallback}: ${JSON.stringify(result.error)}`;
+  }
+
+  return result.message || fallback;
+}
+
+function toStringValue(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function toBooleanValue(value: unknown, fallback = true) {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "boolean") return value;
+  return ["true", "active", "yes", "1"].includes(String(value).toLowerCase());
+}
+
+function toNullableString(value: string) {
+  const trimmedValue = value.trim();
+  return trimmedValue ? trimmedValue : null;
+}
+
+function toNullableNumber(value: string) {
+  const trimmedValue = value.trim();
+  if (!trimmedValue) return null;
+
+  const numericValue = Number(trimmedValue);
+  return Number.isFinite(numericValue) ? numericValue : null;
+}
+
+export function mapBusinessPartnerRecord(record: unknown, index = 0): BusinessPartnerRecord {
+  const item = (record || {}) as UnknownRecord;
+
+  return {
+    id: toStringValue(item.id ?? item.code, `business-partner-${index + 1}`),
+    code: toStringValue(item.code),
+    name: toStringValue(item.name),
+    partnerType: toStringValue(item.partnerType, "COMPANY"),
+    role: toStringValue(item.role),
+    email: toStringValue(item.email),
+    phone: toStringValue(item.phone),
+    mobile: toStringValue(item.mobile ?? item.contactNo),
+    website: toStringValue(item.website),
+    active: toBooleanValue(item.active, true),
+    remarks: toStringValue(item.remarks),
+    addressType: toStringValue(item.addressType),
+    country: toStringValue(item.country),
+    city: toStringValue(item.city),
+    zipCode: toStringValue(item.zipCode),
+    addressLine: toStringValue(item.addressLine),
+    isDefault: toBooleanValue(item.isDefault, false),
+    creditLimit: toStringValue(item.creditLimit, "0"),
+    paymentTermDays: toStringValue(item.paymentTermDays, "0"),
+    currency: toStringValue(item.currency),
+    taxNumber: toStringValue(item.taxNumber),
+    vatNumber: toStringValue(item.vatNumber),
+    bankAccount: toStringValue(item.bankAccount),
+    grnClearingAccount: toStringValue(item.grnClearingAccount),
+    accountsReceivableAccount: toStringValue(item.accountsReceivableAccount),
+  };
+}
+
+export function mapBusinessPartnerToFormData(record: unknown): BusinessPartnerFormData {
+  const item = mapBusinessPartnerRecord(record);
+
+  return {
+    code: item.code,
+    name: item.name,
+    partnerType: item.partnerType,
+    role: item.role ?? "",
+    email: item.email ?? "",
+    phone: item.phone ?? "",
+    mobile: item.mobile ?? "",
+    website: item.website ?? "",
+    active: item.active,
+    remarks: item.remarks ?? "",
+    addressType: item.addressType ?? "",
+    country: item.country ?? "",
+    city: item.city ?? "",
+    zipCode: item.zipCode ?? "",
+    addressLine: item.addressLine ?? "",
+    isDefault: Boolean(item.isDefault),
+    creditLimit: toStringValue(item.creditLimit, "0"),
+    paymentTermDays: toStringValue(item.paymentTermDays, "0"),
+    currency: item.currency ?? "",
+    taxNumber: item.taxNumber ?? "",
+    vatNumber: item.vatNumber ?? "",
+    bankAccount: item.bankAccount ?? "",
+    grnClearingAccount: item.grnClearingAccount ?? "",
+    accountsReceivableAccount: item.accountsReceivableAccount ?? "",
+  };
+}
+
+export function buildBusinessPartnerPayload(formData: BusinessPartnerFormData): BusinessPartnerPayload {
+  return {
+    code: formData.code.trim(),
+    name: formData.name.trim(),
+    partnerType: formData.partnerType,
+    role: formData.role,
+    email: toNullableString(formData.email),
+    phone: toNullableString(formData.phone),
+    mobile: toNullableString(formData.mobile),
+    website: toNullableString(formData.website),
+    active: formData.active,
+    remarks: toNullableString(formData.remarks),
+    addressType: toNullableString(formData.addressType),
+    country: toNullableString(formData.country),
+    city: toNullableString(formData.city),
+    zipCode: toNullableString(formData.zipCode),
+    addressLine: toNullableString(formData.addressLine),
+    isDefault: formData.isDefault,
+    creditLimit: toNullableNumber(formData.creditLimit),
+    paymentTermDays: toNullableNumber(formData.paymentTermDays),
+    currency: toNullableString(formData.currency),
+    taxNumber: toNullableString(formData.taxNumber),
+    vatNumber: toNullableString(formData.vatNumber),
+    bankAccount: toNullableString(formData.bankAccount),
+    grnClearingAccount: toNullableString(formData.grnClearingAccount),
+    accountsReceivableAccount: toNullableString(formData.accountsReceivableAccount),
+  };
+}
+
+export async function fetchBusinessPartners(params: FetchBusinessPartnerParams = {}): Promise<InventoryListResponse<BusinessPartnerRecord>> {
+  const result = await api.get(BASE_PATH, { params });
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to fetch business partners"));
+  }
+
+  const response = normalizeListResponse<unknown>(result.data);
+
+  return {
+    data: response.data.map(mapBusinessPartnerRecord),
+    total: response.total,
+  };
+}
+
+export async function getBusinessPartnerByCode(code: string | number): Promise<BusinessPartnerFormData> {
+  const result = await api.get(`${BASE_PATH}/code/${encodeURIComponent(String(code))}`);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to fetch business partner"));
+  }
+
+  return mapBusinessPartnerToFormData(result.data);
+}
+
+export async function createBusinessPartner(data: BusinessPartnerPayload) {
+  const result = await api.post(BASE_PATH, data);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to create business partner"));
+  }
+
+  return result.data;
+}

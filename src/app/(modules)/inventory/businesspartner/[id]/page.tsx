@@ -1,10 +1,20 @@
+"use client";
+
+import { useParams } from "next/navigation";
 import BusinessPartnerForm from "@/components/forms/inventory/BusinessPartnerForm";
 
-type EditPageProps = {
-  params: Promise<{ id: string }>;
+type InventoryRouteParams = {
+  id?: string;
 };
 
-export default async function BusinessPartnerEditPage({ params }: EditPageProps) {
-  const { id } = await params;
-  return <BusinessPartnerForm mode="edit" id={id} />;
+export default function BusinessPartnerDetailsPage() {
+  const params = useParams<InventoryRouteParams>();
+
+  return (
+    <BusinessPartnerForm
+      key={`view:${params.id ?? "new"}`}
+      mode="view"
+      id={params.id ?? null}
+    />
+  );
 }
