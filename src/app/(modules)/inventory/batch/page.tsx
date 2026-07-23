@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { BatchData } from "@/types/inventory/inventory";
-import { fetchBatches } from "@/services/inventory/inventory-service";
+import type { BatchRecord } from "@/types/inventory/batch";
+import { deleteBatch, fetchBatches } from "@/services/inventory/batch-service";
 
-const columns: Column<BatchData>[] = [
+const columns: Column<BatchRecord>[] = [
   {
     header: "Batch No",
     key: "batchNo",
@@ -36,7 +36,7 @@ const columns: Column<BatchData>[] = [
     header: "Active",
     key: "active",
     render: (record) => formatValue(record.active),
-  }
+  },
 ];
 
 function formatValue(value: string | number | boolean | undefined) {
@@ -46,11 +46,12 @@ function formatValue(value: string | number | boolean | undefined) {
 
 export default function BatchPage() {
   const router = useRouter();
-  const [data, setData] = useState<BatchData[]>([]);
+  const [data, setData] = useState<BatchRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -58,45 +59,62 @@ export default function BatchPage() {
   const canEdit = permissions.includes("inventory-edit");
   const canDelete = permissions.includes("inventory-delete");
 
+  const loadRecords = useCallback(async (cancelled = false) => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchBatches({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+      if (!cancelled) {
+        setData(result.data);
+        setTotalItems(result.total);
+      }
+    } catch (error) {
+      console.error("Failed to fetch batches:", error);
+
+      if (!cancelled) {
+        setData([]);
+        setTotalItems(0);
+        setErrorMessage(error instanceof Error ? error.message : "Failed to fetch batches.");
+      }
+    } finally {
+      if (!cancelled) setLoading(false);
+    }
+  }, [currentPage, searchTerm]);
+
   useEffect(() => {
     let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchBatches({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadRecords();
+    loadRecords(cancelled);
 
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [loadRecords]);
 
-  const goToNew = () => {
-    router.push("/inventory/batch/manage?mode=create");
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
+    if (mode === "create") {
+      router.push("/inventory/batch/new");
+      return;
+    }
+
+    if (id === undefined || id === null) return;
+
+    router.push(`/inventory/batch/${id}${mode === "view" ? "?mode=view" : ""}`);
   };
 
-  const goToEdit = (id: number) => {
-    router.push(`/inventory/batch/${id}`);
-  };
+  const handleDelete = async (record: BatchRecord) => {
+    if (!record.id) return;
 
-  const goToView = (id: number) => {
-    router.push(`/inventory/batch/${id}?mode=view`);
+    if (!confirm("Are you sure you want to delete this batch?")) return;
+
+    try {
+      setErrorMessage("");
+      await deleteBatch(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete batch:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete batch.");
+    }
   };
 
   return (
@@ -110,7 +128,7 @@ export default function BatchPage() {
         {canCreate && (
           <button
             type="button"
-            onClick={goToNew}
+            onClick={() => goToManage("create")}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -118,6 +136,12 @@ export default function BatchPage() {
           </button>
         )}
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
@@ -128,7 +152,7 @@ export default function BatchPage() {
             setSearchTerm(event.target.value);
             setCurrentPage(1);
           }}
-          placeholder="Search by batch number..."
+          placeholder="Search by batch number or product..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
         />
       </div>
@@ -140,7 +164,7 @@ export default function BatchPage() {
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
           Active <X size={14} className="cursor-pointer" />
         </div>
-        {["Status", "Category"].map((filter) => (
+        {["Status", "Product"].map((filter) => (
           <button
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
@@ -168,9 +192,9 @@ export default function BatchPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToView(record.id)}
+          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          onView={(record) => goToManage("view", record.id)}
         />
       )}
     </div>
