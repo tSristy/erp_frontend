@@ -1,14 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { PurchaseOrderData } from "@/types/inventory/inventory";
-import { fetchPurchaseOrders } from "@/services/inventory/inventory-service";
+import type { PurchaseOrderRecord } from "@/types/inventory/purchase-order";
+import { fetchPurchaseOrders } from "@/services/inventory/purchase-order-service";
 
-const columns: Column<PurchaseOrderData>[] = [
+const columns: Column<PurchaseOrderRecord>[] = [
   {
     header: "PO No",
     key: "poNo",
@@ -42,15 +42,17 @@ const columns: Column<PurchaseOrderData>[] = [
     header: "Total",
     key: "totalAmount",
     render: (record) => (
-      <span className="font-mono text-sm text-slate-600">{Number(record.totalAmount ?? 0).toLocaleString()}</span>
+      <span className="font-mono text-sm text-slate-600">
+        {Number(record.totalAmount ?? 0).toLocaleString()}
+      </span>
     ),
-  }
+  },
 ];
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
   const normalized = String(value ?? "").toLowerCase();
 
-  if (["active", "completed", "approved", "true"].includes(normalized)) return "success" as const;
+  if (["active", "completed", "posted", "approved", "true"].includes(normalized)) return "success" as const;
   if (["draft", "pending"].includes(normalized)) return "warning" as const;
   if (["cancelled", "inactive", "false"].includes(normalized)) return "neutral" as const;
 
@@ -64,54 +66,46 @@ function formatValue(value: string | number | boolean | undefined) {
 
 export default function PurchaseOrderPage() {
   const router = useRouter();
-  const [data, setData] = useState<PurchaseOrderData[]>([]);
+  const [data, setData] = useState<PurchaseOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
 
   const itemsPerPage = 10;
-  const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
+  const permissions = ["inventory-create", "inventory-view"];
   const canCreate = permissions.includes("inventory-create");
-  const canEdit = permissions.includes("inventory-edit");
-  const canDelete = permissions.includes("inventory-delete");
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchPurchaseOrders({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+  const loadRecords = useCallback(async () => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchPurchaseOrders({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+      setData(result.data);
+      setTotalItems(result.total);
+    } catch (error) {
+      console.error("Failed to fetch purchase orders:", error);
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to fetch purchase orders.");
+    } finally {
+      setLoading(false);
     }
-
-    loadRecords();
-
-    return () => {
-      cancelled = true;
-    };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  const goToManage = (mode: "create" | "view", id?: number) => {
     if (mode === "create") {
-      router.push(`/inventory/purchaseorder/new`);
+      router.push("/inventory/purchaseorder/new");
       return;
     }
+
     if (!id) return;
-    router.push(`/inventory/purchaseorder/${id}${mode === "view" ? "?mode=view" : ""}`);
+    router.push(`/inventory/purchaseorder/${id}?mode=view`);
   };
 
   return (
@@ -119,7 +113,7 @@ export default function PurchaseOrderPage() {
       <div className="mb-10 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Purchase Order</h1>
-          <p className="text-xs font-medium text-slate-500">Create purchase orders with dynamic item lines and cost details.</p>
+          <p className="text-xs font-medium text-slate-500">Create and view purchase orders from backend.</p>
         </div>
 
         {canCreate && (
@@ -133,6 +127,12 @@ export default function PurchaseOrderPage() {
           </button>
         )}
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
@@ -153,9 +153,9 @@ export default function PurchaseOrderPage() {
           <Filter size={18} />
         </button>
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
-          Active <X size={14} className="cursor-pointer" />
+          API Connected <X size={14} className="cursor-pointer" />
         </div>
-        {["Status", "Category"].map((filter) => (
+        {["Status", "Vendor"].map((filter) => (
           <button
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
@@ -183,8 +183,6 @@ export default function PurchaseOrderPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
           onView={(record) => goToManage("view", record.id)}
         />
       )}

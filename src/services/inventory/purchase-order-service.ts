@@ -1,0 +1,274 @@
+import { api } from "@/utils/api.service";
+import type { InventoryListResponse, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
+import type { PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
+import type { PurchaseOrderPayload, PurchaseOrderRecord } from "@/types/inventory/purchase-order";
+
+const BASE_PATH = "/api/inventory/purchase-orders";
+
+type FetchPurchaseOrderParams = { page?: number; limit?: number; search?: string };
+type UnknownRecord = Record<string, unknown>;
+
+function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
+  const payload = data as {
+    content?: T[];
+    records?: T[];
+    items?: T[];
+    results?: T[];
+    data?: T[];
+    totalElements?: number;
+    totalRecords?: number;
+    totalItems?: number;
+    total?: number;
+    length?: number;
+  };
+
+  const records =
+    payload?.content ||
+    payload?.records ||
+    payload?.items ||
+    payload?.results ||
+    payload?.data ||
+    (Array.isArray(data) ? data : []);
+
+  return {
+    data: records as T[],
+    total:
+      payload?.totalElements ||
+      payload?.totalRecords ||
+      payload?.totalItems ||
+      payload?.total ||
+      records.length ||
+      0,
+  };
+}
+
+function formatApiError(result: { status?: number; message?: string; error?: unknown }, fallback: string) {
+  if (typeof result.error === "string" && result.error.trim()) {
+    return `${fallback}: ${result.error}`;
+  }
+
+  if (result.error && typeof result.error === "object") {
+    const errorRecord = result.error as UnknownRecord;
+    const details = errorRecord.message || errorRecord.error || errorRecord.detail || errorRecord.path;
+
+    if (details) {
+      return `${fallback}: ${String(details)}`;
+    }
+
+    return `${fallback}: ${JSON.stringify(result.error)}`;
+  }
+
+  return result.message || fallback;
+}
+
+function toStringValue(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function toNumberValue(value: unknown, fallback = 0) {
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? numericValue : fallback;
+}
+
+function toNullableNumber(value: string | number | null | undefined) {
+  if (value === null || value === undefined || value === "") return undefined;
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? numericValue : undefined;
+}
+
+function toNullableString(value: string | number | null | undefined) {
+  if (value === null || value === undefined) return undefined;
+  const trimmedValue = String(value).trim();
+  return trimmedValue ? trimmedValue : undefined;
+}
+
+function readEntityValue(value: unknown, keys: string[] = ["id", "code", "name"]) {
+  if (value === null || value === undefined) return "";
+
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    for (const key of keys) {
+      if (record[key] !== null && record[key] !== undefined) {
+        return String(record[key]);
+      }
+    }
+    return "";
+  }
+
+  return String(value);
+}
+
+function readEntityLabel(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    return toStringValue(record.name ?? record.title ?? record.code ?? record.id, fallback);
+  }
+  return String(value);
+}
+
+function toEntityReference(value: string | number | null | undefined) {
+  if (value === null || value === undefined || value === "") return undefined;
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return undefined;
+  return { id: numericValue };
+}
+
+function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
+  ) as T;
+}
+
+function getPurchaseOrderNumber(item: UnknownRecord) {
+  return item.poNo ?? item.purchaseOrderNo ?? item.orderNo ?? item.code ?? item.documentNo;
+}
+
+function getPurchaseOrderDate(item: UnknownRecord) {
+  return item.poDate ?? item.purchaseOrderDate ?? item.orderDate ?? item.postingDate ?? item.date;
+}
+
+export function mapPurchaseOrderRecord(record: unknown, index = 0): PurchaseOrderRecord {
+  const item = (record || {}) as UnknownRecord;
+  const vendor = item.vendor ?? item.businessPartner ?? item.supplier;
+  const warehouse = item.warehouse;
+
+  return {
+    id: toNumberValue(item.id, index + 1),
+    poNo: toStringValue(getPurchaseOrderNumber(item)),
+    poDate: toStringValue(getPurchaseOrderDate(item)),
+    vendor: readEntityLabel(vendor),
+    vendorId: readEntityValue(vendor, ["id"]),
+    warehouse: readEntityLabel(warehouse),
+    warehouseId: readEntityValue(warehouse, ["id"]),
+    status: toStringValue(item.status, "DRAFT"),
+    orderType: toStringValue(item.orderType),
+    expectedDeliveryDate: toStringValue(item.expectedDeliveryDate),
+    totalAmount: toNumberValue(item.totalAmount, 0),
+    taxAmount: toNumberValue(item.taxAmount, 0),
+    discountAmount: toNumberValue(item.discountAmount, 0),
+    currency: toStringValue(item.currency),
+  };
+}
+
+function mapPurchaseOrderDetail(detail: unknown, index: number): PurchaseOrderDetailFormData {
+  const item = (detail || {}) as UnknownRecord;
+  const product = item.product;
+  const costs = Array.isArray(item.costs) ? item.costs : Array.isArray(item.costDetails) ? item.costDetails : [];
+
+  return {
+    id: toNumberValue(item.id, index + 1),
+    product: readEntityValue(product, ["id"]),
+    orderedQty: toStringValue(item.orderedQty ?? item.quantity, "0"),
+    receivedQty: toStringValue(item.receivedQty, "0"),
+    returnedQty: toStringValue(item.returnedQty, "0"),
+    unitPrice: toStringValue(item.unitPrice ?? item.price, "0"),
+    totalPrice: toStringValue(item.totalPrice ?? item.lineTotal ?? item.amount, "0"),
+    costs: costs.map((cost, costIndex) => {
+      const costRecord = (cost || {}) as UnknownRecord;
+      return {
+        id: toNumberValue(costRecord.id, costIndex + 1),
+        costHead: readEntityValue(costRecord.costHead, ["id"]),
+        amount: toStringValue(costRecord.amount, "0"),
+        includedInInventoryCost: Boolean(costRecord.includedInInventoryCost ?? true),
+      };
+    }),
+  };
+}
+
+export function mapPurchaseOrderToFormData(record: unknown): PurchaseOrderFormDataExtended {
+  const item = (record || {}) as UnknownRecord;
+  const vendor = item.vendor ?? item.businessPartner ?? item.supplier;
+  const warehouse = item.warehouse;
+  const letterOfCredit = item.letterOfCredit;
+  const details = Array.isArray(item.details) ? item.details : Array.isArray(item.items) ? item.items : [];
+
+  return {
+    poNo: toStringValue(getPurchaseOrderNumber(item)),
+    poDate: toStringValue(getPurchaseOrderDate(item)),
+    vendor: readEntityValue(vendor, ["id"]),
+    warehouse: readEntityValue(warehouse, ["id"]),
+    status: toStringValue(item.status, "DRAFT"),
+    orderType: toStringValue(item.orderType),
+    expectedDeliveryDate: toStringValue(item.expectedDeliveryDate),
+    workflowInstanceId: toStringValue(item.workflowInstanceId, "0"),
+    totalAmount: toStringValue(item.totalAmount, "0"),
+    taxAmount: toStringValue(item.taxAmount, "0"),
+    discountAmount: toStringValue(item.discountAmount, "0"),
+    remarks: toStringValue(item.remarks ?? item.note ?? item.description),
+    currency: toStringValue(item.currency, "BDT"),
+    exchangeRate: toStringValue(item.exchangeRate, "1.0"),
+    letterOfCredit: readEntityValue(letterOfCredit, ["id", "lcNo", "code", "name"]),
+    details: details.length ? details.map(mapPurchaseOrderDetail) : [mapPurchaseOrderDetail({}, 0)],
+  };
+}
+
+export function buildPurchaseOrderPayload(formData: PurchaseOrderFormDataExtended): PurchaseOrderPayload {
+  return cleanPayload({
+    poNo: toNullableString(formData.poNo),
+    poDate: toNullableString(formData.poDate),
+    vendor: toEntityReference(formData.vendor),
+    warehouse: toEntityReference(formData.warehouse),
+    status: toNullableString(formData.status),
+    orderType: toNullableString(formData.orderType),
+    expectedDeliveryDate: toNullableString(formData.expectedDeliveryDate),
+    workflowInstanceId: toNullableNumber(formData.workflowInstanceId),
+    totalAmount: toNullableNumber(formData.totalAmount),
+    taxAmount: toNullableNumber(formData.taxAmount),
+    discountAmount: toNullableNumber(formData.discountAmount),
+    remarks: toNullableString(formData.remarks),
+    currency: toNullableString(formData.currency),
+    exchangeRate: toNullableNumber(formData.exchangeRate),
+    letterOfCredit: toEntityReference(formData.letterOfCredit ?? "") ?? toNullableString(formData.letterOfCredit ?? ""),
+    details: formData.details.map((detail) => cleanPayload({
+      product: toEntityReference(detail.product),
+      orderedQty: toNullableNumber(detail.orderedQty),
+      receivedQty: toNullableNumber(detail.receivedQty),
+      returnedQty: toNullableNumber(detail.returnedQty),
+      unitPrice: toNullableNumber(detail.unitPrice),
+      totalPrice: toNullableNumber(detail.totalPrice),
+      costs: detail.costs.map((cost) => cleanPayload({
+        costHead: toEntityReference(cost.costHead),
+        amount: toNullableNumber(cost.amount),
+        includedInInventoryCost: Boolean(cost.includedInInventoryCost),
+      })),
+    })),
+  });
+}
+
+export async function fetchPurchaseOrders(params: FetchPurchaseOrderParams = {}): Promise<InventoryListResponse<PurchaseOrderRecord>> {
+  const result = await api.get(BASE_PATH, {
+    params: {
+      page: params.page ?? 1,
+      limit: params.limit ?? 10,
+      search: params.search ?? "",
+    },
+  });
+
+  if (!result.success) throw new Error(formatApiError(result, "Failed to fetch purchase orders"));
+
+  const response = normalizeListResponse<unknown>(result.data);
+  return { data: response.data.map(mapPurchaseOrderRecord), total: response.total };
+}
+
+export async function getPurchaseOrderById(id: string | number): Promise<PurchaseOrderFormDataExtended> {
+  const result = await api.get(BASE_PATH, { params: { page: 1, limit: 500, search: "" } });
+
+  if (!result.success) throw new Error(formatApiError(result, "Failed to load purchase order"));
+
+  const response = normalizeListResponse<unknown>(result.data);
+  const record = response.data.find((item) => String((item as UnknownRecord).id) === String(id));
+
+  if (!record) {
+    throw new Error("Failed to load purchase order: record not found in GET /api/inventory/purchase-orders response.");
+  }
+
+  return mapPurchaseOrderToFormData(record);
+}
+
+export async function createPurchaseOrder(data: PurchaseOrderPayload) {
+  const result = await api.post(BASE_PATH, data);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to create purchase order"));
+  return result.data;
+}

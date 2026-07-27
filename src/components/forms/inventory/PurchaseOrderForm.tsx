@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
-import type { PurchaseOrderFormData, InventoryFieldConfig, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
-import { findPurchaseOrderFormData, emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
+import type { InventoryFieldConfig, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
+import { emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
+import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -38,9 +39,10 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<PurchaseOrderFormDataExtended>(() =>
-    mode === "create" || !id ? emptyPurchaseOrderFormData : findPurchaseOrderFormData(id),
-  );
+  const [formData, setFormData] = useState<PurchaseOrderFormDataExtended>(emptyPurchaseOrderFormData);
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Purchase Order";
@@ -48,11 +50,47 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     return "Create New Purchase Order";
   }, [isEditMode, isViewMode]);
 
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPurchaseOrder() {
+      if (!id || (!isEditMode && !isViewMode)) {
+        setFormData(emptyPurchaseOrderFormData);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const record = await getPurchaseOrderById(id);
+
+        if (!cancelled) {
+          setFormData(record);
+        }
+      } catch (error) {
+        console.error("Failed to load purchase order:", error);
+
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load purchase order.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadPurchaseOrder();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
+
   const updateForm = <K extends keyof PurchaseOrderFormDataExtended>(key: K, value: PurchaseOrderFormDataExtended[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -60,9 +98,40 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
       return;
     }
 
-    console.log(isEditMode ? "Updating inventory record:" : "Creating inventory record:", { id, ...formData });
-    router.push("/inventory/purchaseorder");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      if (isEditMode) {
+        setErrorMessage("Purchase Order update API is not available in the provided API documentation. Only create is connected for now.");
+        return;
+      }
+
+      await createPurchaseOrder(buildPurchaseOrderPayload(formData));
+      router.push("/inventory/purchaseorder");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to create purchase order:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to create purchase order.");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading purchase order...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
@@ -85,14 +154,21 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -103,7 +179,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               description={section.description}
               fields={section.fields}
               formData={formData}
-              disabled={isViewMode}
+              disabled={isViewMode || saving}
               onChange={updateForm}
             />
           ))}
@@ -123,7 +199,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
                 <div>
                   <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Letter of Credit No</label>
                   <input
-                    disabled={isViewMode}
+                    disabled={isViewMode || saving}
                     value={formData.letterOfCredit ?? ""}
                     onChange={(e) => updateForm("letterOfCredit", e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
@@ -132,7 +208,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
                 <div>
                   <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Currency</label>
                   <input
-                    disabled={isViewMode}
+                    disabled={isViewMode || saving}
                     value={formData.currency ?? ""}
                     onChange={(e) => updateForm("currency", e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
@@ -143,7 +219,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
                   <input
                     type="number"
                     step="0.01"
-                    disabled={isViewMode}
+                    disabled={isViewMode || saving}
                     value={formData.exchangeRate ?? ""}
                     onChange={(e) => updateForm("exchangeRate", e.target.value)}
                     className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
@@ -155,7 +231,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
 
           <PurchaseOrderDetailsSection
             details={formData.details}
-            disabled={isViewMode}
+            disabled={isViewMode || saving}
             onChange={(details) => updateForm("details", details)}
           />
         </div>
@@ -167,12 +243,12 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
             </div>
             <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>This form uses inventory service-layer static data for now.</p>
+              <p>Purchase Order list, create and view are connected to backend API. Update/delete are not enabled because PUT/DELETE APIs are not provided yet.</p>
               <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
                 <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
                   <AlertCircle size={16} /> Backend Ready
                 </div>
-                Replace the service function with ERP API integration when backend endpoints are ready.
+                Available APIs: GET /api/inventory/purchase-orders and POST /api/inventory/purchase-orders.
               </div>
             </div>
           </div>

@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/Input";
-import { createGoodsReceipt, getGoodsReceiptById, updateGoodsReceipt, postGoodsReceipt, createGoodsReceiptReturn } from "@/services/inventory/goods-receipt-service";
+import { buildGoodsReceiptPayload, createGoodsReceipt, emptyGoodsReceiptFormData, getGoodsReceiptById, updateGoodsReceipt, postGoodsReceipt, createGoodsReceiptReturn } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrders, inventorySelectOptions, findPurchaseOrderFormData } from "@/services/inventory/inventory-service";
 
 type GoodsReceiptFormProps = {
@@ -17,16 +17,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const [isPosting, setIsPosting] = useState(false);
   const [isReturning, setIsReturning] = useState(false);
   
-  const [formData, setFormData] = useState<any>({
-    grnDate: new Date().toISOString().split("T")[0],
-    vendorId: "",
-    warehouseId: "",
-    purchaseOrderId: "",
-    details: [],
-    status: "DRAFT",
-    totalAmount: 0,
-    grnNo: "",
-  });
+  const [formData, setFormData] = useState<any>(emptyGoodsReceiptFormData);
 
   const [poList, setPoList] = useState<any[]>([]);
 
@@ -43,27 +34,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const loadData = async (receiptId: string) => {
     try {
       const data = await getGoodsReceiptById(receiptId);
-      setFormData({
-        grnDate: data.grnDate,
-        vendorId: data.vendor?.id?.toString() || "",
-        warehouseId: data.warehouse?.id?.toString() || "",
-        purchaseOrderId: data.purchaseOrder?.id?.toString() || "",
-        status: data.status,
-        grnNo: data.grnNo,
-        totalAmount: data.totalAmount,
-        details: data.details.map((d: any) => ({
-          productId: d.product?.id?.toString() || "",
-          productName: d.product?.name || "",
-          serialTracked: d.product?.serialTracked || false,
-          batchTracked: d.product?.batchTracked || false,
-          quantity: d.quantity,
-          unitCost: d.unitCost,
-          batchNo: d.batch?.batchNo || "",
-          manufactureDate: d.batch?.manufactureDate || "",
-          expiryDate: d.batch?.expiryDate || "",
-          serialNumbers: d.serialNumbers ? d.serialNumbers.join(",") : "",
-        }))
-      });
+      setFormData(data);
     } catch (error) {
       console.error("Failed to load GRN", error);
     }
@@ -140,21 +111,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     e.preventDefault();
     setLoading(true);
     try {
-      const payload = {
-        grnDate: formData.grnDate,
-        vendorId: parseInt(formData.vendorId),
-        warehouseId: parseInt(formData.warehouseId),
-        purchaseOrderId: formData.purchaseOrderId ? parseInt(formData.purchaseOrderId) : null,
-        details: formData.details.map((d: any) => ({
-          productId: parseInt(d.productId),
-          quantity: parseFloat(d.quantity),
-          unitCost: parseFloat(d.unitCost),
-          batchNo: d.batchNo || null,
-          manufactureDate: d.manufactureDate || null,
-          expiryDate: d.expiryDate || null,
-          serialNumbers: d.serialNumbers ? d.serialNumbers.split(",").map((s: string) => s.trim()).filter(Boolean) : null,
-        }))
-      };
+      const payload = buildGoodsReceiptPayload(formData);
 
       if (mode === "create") {
         await createGoodsReceipt(payload);

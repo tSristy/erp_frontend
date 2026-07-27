@@ -5,21 +5,22 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
+import type { LetterOfCreditRecord } from "@/types/inventory/letter-of-credit";
 import { fetchLetterOfCredits } from "@/services/inventory/letter-of-credit-service";
 
 export default function LetterOfCreditPage() {
   const router = useRouter();
-  const [data, setData] = useState<any[]>([]);
+  const [data, setData] = useState<LetterOfCreditRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
-  const columns: Column<any>[] = [
+  const columns: Column<LetterOfCreditRecord>[] = [
     { header: "LC Number", key: "lcNumber", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.lcNumber}</span> },
     { header: "Date", key: "lcDate", className: "text-slate-500 font-semibold" },
-    { header: "Value", key: "lcValue", className: "text-slate-500 font-semibold" },
+    { header: "Value", key: "lcValue", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.lcValue || 0).toLocaleString()}</span> },
     { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'OPENED' ? "success" : "neutral"}>{item.status}</Badge> }
   ];
 

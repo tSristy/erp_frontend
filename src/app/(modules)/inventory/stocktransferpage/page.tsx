@@ -1,49 +1,17 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { StockTransferData } from "@/types/inventory/inventory";
-import { fetchStockTransfers } from "@/services/inventory/inventory-service";
-
-const columns: Column<StockTransferData>[] = [
-  {
-    header: "Transfer No",
-    key: "transferNo",
-    render: (record) => (
-      <span className="font-semibold leading-tight text-slate-900">
-        {formatValue(record.transferNo)}
-      </span>
-    ),
-  },
-  {
-    header: "Date",
-    key: "transferDate",
-    render: (record) => <span className="text-slate-500">{formatValue(record.transferDate)}</span>,
-  } ,
-  {
-    header: "Source Warehouse",
-    key: "sourceWarehouse",
-    render: (record) => <span className="text-slate-500">{formatValue(record.sourceWarehouse)}</span>,
-  } ,
-  {
-    header: "Destination Warehouse",
-    key: "destinationWarehouse",
-    render: (record) => <span className="text-slate-500">{formatValue(record.destinationWarehouse)}</span>,
-  } ,
-  {
-    header: "Status",
-    key: "status",
-    render: (record) => <Badge variant={getBadgeVariant(record.status)}>{formatValue(record.status)}</Badge>,
-  }
-];
+import type { StockTransferRecord } from "@/types/inventory/stock-transfer";
+import { completeStockTransfer, fetchStockTransfers } from "@/services/inventory/stock-transfer-service";
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
   const normalized = String(value ?? "").toLowerCase();
 
-  if (["active", "completed", "approved", "true"].includes(normalized)) return "success" as const;
+  if (["active", "completed", "complete", "posted", "approved", "true"].includes(normalized)) return "success" as const;
   if (["draft", "pending"].includes(normalized)) return "warning" as const;
   if (["cancelled", "inactive", "false"].includes(normalized)) return "neutral" as const;
 
@@ -55,56 +23,119 @@ function formatValue(value: string | number | boolean | undefined) {
   return String(value ?? "—");
 }
 
+function isCompletedStatus(status: string | number | boolean | undefined) {
+  const normalized = String(status ?? "").toLowerCase();
+  return ["completed", "complete", "posted", "approved"].includes(normalized);
+}
+
 export default function StockTransferPage() {
   const router = useRouter();
-  const [data, setData] = useState<StockTransferData[]>([]);
+  const [data, setData] = useState<StockTransferRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [postingId, setPostingId] = useState<number | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
 
   const itemsPerPage = 10;
-  const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
+  const permissions = ["inventory-create", "inventory-view"];
   const canCreate = permissions.includes("inventory-create");
-  const canEdit = permissions.includes("inventory-edit");
-  const canDelete = permissions.includes("inventory-delete");
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchStockTransfers({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+  const loadRecords = useCallback(async () => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchStockTransfers({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+      setData(result.data);
+      setTotalItems(result.total);
+    } catch (error) {
+      console.error("Failed to fetch stock transfers:", error);
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to fetch stock transfers.");
+    } finally {
+      setLoading(false);
     }
-
-    loadRecords();
-
-    return () => {
-      cancelled = true;
-    };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  const handleComplete = async (record: StockTransferRecord) => {
+    if (isCompletedStatus(record.status)) return;
+
+    try {
+      setPostingId(record.id);
+      setErrorMessage("");
+      await completeStockTransfer(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to complete stock transfer:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to complete stock transfer.");
+    } finally {
+      setPostingId(null);
+    }
+  };
+
+  const columns = useMemo<Column<StockTransferRecord>[]>(() => [
+    {
+      header: "Transfer No",
+      key: "transferNo",
+      render: (record) => (
+        <span className="font-semibold leading-tight text-slate-900">
+          {formatValue(record.transferNo)}
+        </span>
+      ),
+    },
+    {
+      header: "Date",
+      key: "transferDate",
+      render: (record) => <span className="text-slate-500">{formatValue(record.transferDate)}</span>,
+    },
+    {
+      header: "Source Warehouse",
+      key: "sourceWarehouse",
+      render: (record) => <span className="text-slate-500">{formatValue(record.sourceWarehouse)}</span>,
+    },
+    {
+      header: "Destination Warehouse",
+      key: "destinationWarehouse",
+      render: (record) => <span className="text-slate-500">{formatValue(record.destinationWarehouse)}</span>,
+    },
+    {
+      header: "Status",
+      key: "status",
+      render: (record) => <Badge variant={getBadgeVariant(record.status)}>{formatValue(record.status)}</Badge>,
+    },
+    {
+      header: "Completion",
+      key: "completion",
+      render: (record) => {
+        const completed = isCompletedStatus(record.status);
+        return (
+          <button
+            type="button"
+            disabled={completed || postingId === record.id}
+            onClick={() => handleComplete(record)}
+            className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-700 transition-colors hover:border-accent-blue hover:text-accent-blue disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {postingId === record.id ? "Completing..." : completed ? "Completed" : "Complete"}
+          </button>
+        );
+      },
+    },
+  ], [postingId]);
+
+  const goToManage = (mode: "create" | "view", id?: number) => {
     if (mode === "create") {
-      router.push(`/inventory/stocktransferpage/new`);
+      router.push("/inventory/stocktransferpage/new");
       return;
     }
+
     if (!id) return;
-    router.push(`/inventory/stocktransferpage/${id}${mode === "view" ? "?mode=view" : ""}`);
+    router.push(`/inventory/stocktransferpage/${id}?mode=view`);
   };
 
   return (
@@ -127,6 +158,12 @@ export default function StockTransferPage() {
         )}
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
         <input
@@ -146,9 +183,9 @@ export default function StockTransferPage() {
           <Filter size={18} />
         </button>
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
-          Active <X size={14} className="cursor-pointer" />
+          API Connected <X size={14} className="cursor-pointer" />
         </div>
-        {["Status", "Category"].map((filter) => (
+        {["Status", "Warehouse"].map((filter) => (
           <button
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
@@ -176,8 +213,6 @@ export default function StockTransferPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
           onView={(record) => goToManage("view", record.id)}
         />
       )}

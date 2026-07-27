@@ -5,22 +5,23 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
+import type { PurchaseInvoiceRecord } from "@/types/inventory/purchase-invoice";
 import { fetchPurchaseInvoices } from "@/services/inventory/purchase-invoice-service";
 
 export default function PurchaseInvoicePage() {
   const router = useRouter();
-  const [data, setData] = useState<any[]>([]);
+  const [data, setData] = useState<PurchaseInvoiceRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
-  const columns: Column<any>[] = [
+  const columns: Column<PurchaseInvoiceRecord>[] = [
     { header: "Invoice No", key: "invoiceNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.invoiceNo}</span> },
     { header: "Date", key: "invoiceDate", className: "text-slate-500 font-semibold" },
-    { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor?.name}</span> },
-    { header: "Amount", key: "totalAmount", className: "text-slate-500 font-semibold" },
+    { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor || "—"}</span> },
+    { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
     { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> }
   ];
 

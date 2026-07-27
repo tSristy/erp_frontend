@@ -1,10 +1,14 @@
 import StockTransferForm from "@/components/forms/inventory/StockTransferForm";
 
-type EditPageProps = {
+type PageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ mode?: string }>;
 };
 
-export default async function StockTransferEditPage({ params }: EditPageProps) {
+export default async function StockTransferManagePage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  return <StockTransferForm mode="edit" id={id} />;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const mode = resolvedSearchParams.mode === "view" ? "view" : "edit";
+
+  return <StockTransferForm key={`${mode}:${id}`} mode={mode} id={id} />;
 }

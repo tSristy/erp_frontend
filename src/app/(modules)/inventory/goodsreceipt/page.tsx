@@ -5,22 +5,23 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { fetchGoodsReceipts } from "@/services/inventory/goods-receipt-service";
+import type { GoodsReceiptRecord } from "@/types/inventory/goods-receipt";
+import { deleteGoodsReceipt, fetchGoodsReceipts } from "@/services/inventory/goods-receipt-service";
 
 export default function GoodsReceiptListPage() {
   const router = useRouter();
-  const [data, setData] = useState<any[]>([]);
+  const [data, setData] = useState<GoodsReceiptRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
-  const columns: Column<any>[] = [
+  const columns: Column<GoodsReceiptRecord>[] = [
     { header: "GRN No", key: "grnNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.grnNo}</span> },
     { header: "Date", key: "grnDate", className: "text-slate-500 font-semibold" },
-    { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor?.name || item.vendor?.id}</span> },
-    { header: "Amount", key: "totalAmount", className: "text-slate-500 font-semibold" },
+    { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor || "—"}</span> },
+    { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
     { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> }
   ];
 
@@ -63,6 +64,20 @@ export default function GoodsReceiptListPage() {
       router.push(`/inventory/goodsreceipt/new`);
     } else if (item && item.id) {
       router.push(`/inventory/goodsreceipt/${item.id}?mode=${mode}`);
+    }
+  };
+
+
+  const handleDelete = async (record: GoodsReceiptRecord) => {
+    if (!record.id) return;
+    if (!confirm("Are you sure you want to delete this goods receipt?")) return;
+
+    try {
+      await deleteGoodsReceipt(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete goods receipt:", error);
+      alert(error instanceof Error ? error.message : "Failed to delete goods receipt.");
     }
   };
 
@@ -119,6 +134,7 @@ export default function GoodsReceiptListPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
+          onDelete={handleDelete}
           onView={(item) => goToManage("view", item)}
         />
       )}

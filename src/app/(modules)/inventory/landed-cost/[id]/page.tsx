@@ -1,20 +1,14 @@
-"use client";
-
-import { useParams } from "next/navigation";
 import LandedCostForm from "@/components/forms/inventory/LandedCostForm";
 
-type InventoryRouteParams = {
-  id?: string;
+type PageProps = {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ mode?: string }>;
 };
 
-export default function LandedCostDetailsPage() {
-  const params = useParams<InventoryRouteParams>();
+export default async function LandedCostManagePage({ params, searchParams }: PageProps) {
+  const { id } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const mode = resolvedSearchParams.mode === "view" ? "view" : "edit";
 
-  return (
-    <LandedCostForm
-      key={`view:${params.id ?? "new"}`}
-      mode="view"
-      id={params.id ?? null}
-    />
-  );
+  return <LandedCostForm key={`${mode}:${id}`} mode={mode} id={id} />;
 }

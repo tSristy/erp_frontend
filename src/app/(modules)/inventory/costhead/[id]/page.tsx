@@ -1,23 +1,14 @@
-"use client";
-
-import { useParams, useSearchParams } from "next/navigation";
 import CostHeadForm from "@/components/forms/inventory/CostHeadForm";
 
-type InventoryRouteParams = {
-  id?: string;
+type PageProps = {
+  params: Promise<{ id: string }>;
+  searchParams?: Promise<{ mode?: string }>;
 };
 
-export default function CostHeadDetailsPage() {
-  const params = useParams<InventoryRouteParams>();
-  const searchParams = useSearchParams();
+export default async function CostHeadManagePage({ params, searchParams }: PageProps) {
+  const { id } = await params;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const mode = resolvedSearchParams.mode === "view" ? "view" : "edit";
 
-  const isViewMode = searchParams.get("mode") === "view";
-
-  return (
-    <CostHeadForm
-      key={`${isViewMode ? "view" : "edit"}:${params.id ?? "new"}`}
-      mode={isViewMode ? "view" : "edit"}
-      id={params.id ?? null}
-    />
-  );
+  return <CostHeadForm key={`${mode}:${id}`} mode={mode} id={id} />;
 }

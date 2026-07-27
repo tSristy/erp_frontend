@@ -1,10 +1,14 @@
 import VendorDetailForm from "@/components/forms/inventory/VendorDetailForm";
 
-type EditPageProps = {
+type PageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ mode?: string }>;
 };
 
-export default async function VendorDetailEditPage({ params }: EditPageProps) {
+export default async function VendorDetailManagePage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  return <VendorDetailForm mode="edit" id={id} />;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const mode = resolvedSearchParams.mode === "view" ? "view" : "edit";
+
+  return <VendorDetailForm key={`${mode}:${id}`} mode={mode} id={id} />;
 }

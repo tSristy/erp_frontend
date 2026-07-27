@@ -1,10 +1,14 @@
 import LetterOfCreditForm from "@/components/forms/inventory/LetterOfCreditForm";
 
-type EditPageProps = {
+type PageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ mode?: string }>;
 };
 
-export default async function LetterOfCreditEditPage({ params }: EditPageProps) {
+export default async function LetterOfCreditManagePage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  return <LetterOfCreditForm mode="edit" id={id} />;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const mode = resolvedSearchParams.mode === "view" ? "view" : "edit";
+
+  return <LetterOfCreditForm key={`${mode}:${id}`} mode={mode} id={id} />;
 }

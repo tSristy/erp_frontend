@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus } from "lucide-react";
 import type { StockTransferFormData, InventoryFieldConfig, StockTransferDetailFormData } from "@/types/inventory/inventory";
-import { findStockTransferFormData, emptyStockTransferFormData, inventorySelectOptions, createStockTransferDetail } from "@/services/inventory/inventory-service";
+import { emptyStockTransferFormData, inventorySelectOptions, createStockTransferDetail } from "@/services/inventory/inventory-service";
+import { buildStockTransferPayload, completeStockTransfer, createStockTransfer, getStockTransferById } from "@/services/inventory/stock-transfer-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -30,9 +31,46 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<StockTransferFormData>(() =>
-    mode === "create" || !id ? emptyStockTransferFormData : findStockTransferFormData(id),
-  );
+  const [formData, setFormData] = useState<StockTransferFormData>(emptyStockTransferFormData);
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadStockTransfer() {
+      if (!id || (!isEditMode && !isViewMode)) {
+        setFormData(emptyStockTransferFormData);
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const record = await getStockTransferById(id);
+
+        if (!cancelled) {
+          setFormData(record);
+        }
+      } catch (error) {
+        console.error("Failed to load stock transfer:", error);
+
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load stock transfer.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadStockTransfer();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Stock Transfer";
@@ -44,7 +82,7 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -52,9 +90,64 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
       return;
     }
 
-    console.log(isEditMode ? "Updating inventory record:" : "Creating inventory record:", { id, ...formData });
-    router.push("/inventory/stocktransferpage");
+    if (isEditMode) {
+      setErrorMessage("Update API is not available for stock transfer. Only create and complete APIs are available.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      const payload = buildStockTransferPayload(formData);
+      await createStockTransfer(payload);
+
+      router.push("/inventory/stocktransferpage");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to create stock transfer:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to create stock transfer.");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  const handleComplete = async () => {
+    if (!id) {
+      setErrorMessage("Stock transfer ID is required to complete the transfer.");
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      await completeStockTransfer(id);
+
+      router.push("/inventory/stocktransferpage");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to complete stock transfer:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to complete stock transfer.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading stock transfer...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
@@ -74,17 +167,23 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
             {isViewMode ? "Back" : "Discard"}
           </button>
 
-          {!isViewMode && (
+          {!isViewMode && !isEditMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -95,14 +194,14 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
               description={section.description}
               fields={section.fields}
               formData={formData}
-              disabled={isViewMode}
+              disabled={isViewMode || saving}
               onChange={updateForm}
             />
           ))}
 
           <StockTransferDetailsSection
             details={formData.details}
-            disabled={isViewMode}
+            disabled={isViewMode || saving}
             onChange={(details) => updateForm("details", details)}
           />
         </div>
@@ -114,17 +213,27 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
             </div>
             <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>This form uses inventory service-layer static data for now.</p>
+              <p>Stock Transfer list, create, view, and complete actions are connected to backend API. Update/delete APIs are not available yet.</p>
               <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
                 <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
                   <AlertCircle size={16} /> Backend Ready
                 </div>
-                Replace the service function with ERP API integration when backend endpoints are ready.
+                Available APIs: GET /api/stock-transfers, POST /api/stock-transfers, and POST /api/stock-transfers/{id}/complete.
               </div>
+            </div>
+              {id && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleComplete}
+                  className="mt-4 w-full rounded-lg border border-accent-blue px-4 py-2 text-xs font-bold uppercase text-accent-blue transition-all hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-70"
+                >
+                  Complete Transfer
+                </button>
+              )}
             </div>
           </div>
         </div>
-      </div>
     </form>
   );
 }

@@ -1,10 +1,11 @@
 import PurchaseOrderForm from "@/components/forms/inventory/PurchaseOrderForm";
 
-type EditPageProps = {
+type PageProps = {
   params: Promise<{ id: string }>;
 };
 
-export default async function PurchaseOrderEditPage({ params }: EditPageProps) {
+export default async function PurchaseOrderManagePage({ params }: PageProps) {
   const { id } = await params;
-  return <PurchaseOrderForm mode="edit" id={id} />;
+
+  return <PurchaseOrderForm key={`view:${id}`} mode="view" id={id} />;
 }

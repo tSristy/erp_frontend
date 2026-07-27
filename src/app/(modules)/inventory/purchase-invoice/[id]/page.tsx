@@ -1,10 +1,14 @@
 import PurchaseInvoiceForm from "@/components/forms/inventory/PurchaseInvoiceForm";
 
-type EditPageProps = {
+type PageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ mode?: string }>;
 };
 
-export default async function PurchaseInvoiceEditPage({ params }: EditPageProps) {
+export default async function PurchaseInvoiceManagePage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  return <PurchaseInvoiceForm mode="edit" id={id} />;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const mode = resolvedSearchParams.mode === "view" ? "view" : "edit";
+
+  return <PurchaseInvoiceForm key={`${mode}:${id}`} mode={mode} id={id} />;
 }

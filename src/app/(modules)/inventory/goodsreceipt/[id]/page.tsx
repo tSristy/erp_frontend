@@ -1,10 +1,14 @@
 import GoodsReceiptForm from "@/components/forms/inventory/GoodsReceiptForm";
 
-type EditPageProps = {
+type PageProps = {
   params: Promise<{ id: string }>;
+  searchParams?: Promise<{ mode?: string }>;
 };
 
-export default async function GoodsReceiptEditPage({ params }: EditPageProps) {
+export default async function GoodsReceiptManagePage({ params, searchParams }: PageProps) {
   const { id } = await params;
-  return <GoodsReceiptForm mode="edit" id={id} />;
+  const resolvedSearchParams = searchParams ? await searchParams : {};
+  const mode = resolvedSearchParams.mode === "view" ? "view" : "edit";
+
+  return <GoodsReceiptForm key={`${mode}:${id}`} mode={mode} id={id} />;
 }
