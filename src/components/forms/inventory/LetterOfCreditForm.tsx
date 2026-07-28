@@ -105,7 +105,17 @@ function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { i
         <div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"><Undo2 size={16} />{isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"><Save size={16} />{saving ? "Saving..." : isEditMode ? "Update status" : "Save now"}</button>}</div>
       </div>
       {errorMessage && <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">{errorMessage}</div>}
-      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12"><div className="space-y-6 lg:col-span-8">{formSections.map((section) => <InventoryFormSection key={section.title} title={section.title} description={section.description} fields={section.fields} formData={formData} disabled={isViewMode || saving} onChange={updateForm} />)}</div><div className="space-y-6 lg:col-span-4"><div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50"><div className="mb-3 flex items-center gap-2"><Package size={18} className="text-accent-blue" /><h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">LC Setup</h3></div><p className="text-xs leading-relaxed text-slate-500">Backend supports create, list, view, and status update for letters of credit. Full edit/delete was not added because API doc does not provide those endpoints.</p></div></div></div>
+      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">{formSections.map((section) => <InventoryFormSection key={section.title} title={section.title} description={section.description} fields={section.fields} formData={formData} disabled={isViewMode || saving} onChange={updateForm} />)}
+        </div>
+        <div className="space-y-6 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="mb-3 flex items-center gap-2"><Package size={18} className="text-accent-blue" />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">LC Setup</h3>
+            </div>
+          </div>
+        </div>
+      </div>
     </form>
   );
 }

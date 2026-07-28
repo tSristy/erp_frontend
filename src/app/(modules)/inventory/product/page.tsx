@@ -1,70 +1,63 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { ProductData } from "@/types/inventory/inventory";
-import { fetchProducts } from "@/services/inventory/inventory-service";
+import type { ProductRecord } from "@/types/inventory/product";
+import { deleteProduct, fetchProducts } from "@/services/inventory/product-service";
 
-const columns: Column<ProductData>[] = [
+const columns: Column<ProductRecord>[] = [
   {
     header: "SKU",
     key: "sku",
     render: (record) => (
       <div className="flex flex-col">
         <span className="font-semibold leading-tight text-slate-900">{formatValue(record.sku)}</span>
-        {"name" in record && record.name && (
-          <span className="text-[11px] text-slate-500">{String(record.name)}</span>
-        )}
+        {record.name && <span className="text-[11px] text-slate-500">{record.name}</span>}
       </div>
     ),
-  } ,
-  {
-    header: "Name",
-    key: "name",
-    render: (record) => <span className="text-slate-500">{formatValue(record.name)}</span>,
-  } ,
+  },
   {
     header: "Type",
     key: "productType",
-    render: (record) => <Badge variant={getBadgeVariant(record.productType)}>{formatValue(record.productType)}</Badge>,
-  } ,
+    render: (record) => <Badge variant="blue">{formatValue(record.productType)}</Badge>,
+  },
+  {
+    header: "Category",
+    key: "category",
+    render: (record) => <span className="text-slate-500">{formatValue(record.category)}</span>,
+  },
   {
     header: "Base UOM",
     key: "baseUom",
     render: (record) => <span className="text-slate-500">{formatValue(record.baseUom)}</span>,
-  } ,
+  },
   {
     header: "Status",
-    key: "inventoryItem",
-    render: (record) => <Badge variant={getBadgeVariant(record.inventoryItem)}>{formatValue(record.inventoryItem)}</Badge>,
-  }
+    key: "active",
+    render: (record) => (
+      <Badge variant={record.active ? "success" : "neutral"}>
+        {record.active ? "Active" : "Inactive"}
+      </Badge>
+    ),
+  },
 ];
 
-function getBadgeVariant(value: string | number | boolean | undefined) {
-  const normalized = String(value ?? "").toLowerCase();
-
-  if (["active", "completed", "approved", "true"].includes(normalized)) return "success" as const;
-  if (["draft", "pending"].includes(normalized)) return "warning" as const;
-  if (["cancelled", "inactive", "false"].includes(normalized)) return "neutral" as const;
-
-  return "blue" as const;
-}
-
-function formatValue(value: string | number | boolean | undefined) {
-  if (typeof value === "boolean") return value ? "Active" : "Inactive";
+function formatValue(value: string | number | boolean | undefined | null) {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
   return String(value ?? "—");
 }
 
 export default function ProductPage() {
   const router = useRouter();
-  const [data, setData] = useState<ProductData[]>([]);
+  const [data, setData] = useState<ProductRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -72,42 +65,46 @@ export default function ProductPage() {
   const canEdit = permissions.includes("inventory-edit");
   const canDelete = permissions.includes("inventory-delete");
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchProducts({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+  const loadRecords = useCallback(async () => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchProducts({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+      setData(result.data);
+      setTotalItems(result.total);
+    } catch (error) {
+      console.error("Failed to load products:", error);
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load products.");
+    } finally {
+      setLoading(false);
     }
-
-    loadRecords();
-
-    return () => {
-      cancelled = true;
-    };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
     if (mode === "create") {
-      router.push(`/inventory/product/new`);
+      router.push("/inventory/product/new");
       return;
     }
     if (!id) return;
     router.push(`/inventory/product/${id}${mode === "view" ? "?mode=view" : ""}`);
+  };
+
+  const handleDelete = async (record: ProductRecord) => {
+    if (!window.confirm(`Delete product ${record.name || record.sku}?`)) return;
+
+    try {
+      await deleteProduct(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete product:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete product.");
+    }
   };
 
   return (
@@ -161,6 +158,12 @@ export default function ProductPage() {
         ))}
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
       {loading ? (
         <div className="py-5">
           <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
@@ -180,7 +183,7 @@ export default function ProductPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToManage("view", record.id)}
         />
       )}

@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse } from "@/types/inventory/inventory";
+import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type {
   CostHeadFormData,
   CostHeadPayload,
@@ -185,4 +185,15 @@ export async function deleteCostHead(id: string | number) {
   }
 
   return result.data;
+}
+
+
+export async function fetchCostHeadOptions(): Promise<InventorySelectOption[]> {
+  const result = await fetchCostHeads({ page: 1, limit: 500 });
+
+  return result.data.map((costHead) => ({
+    value: String(costHead.id),
+    label: costHead.name || costHead.code || String(costHead.id),
+    meta: costHead.code || costHead.type || "",
+  }));
 }

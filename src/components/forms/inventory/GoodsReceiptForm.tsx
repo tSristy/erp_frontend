@@ -1,10 +1,15 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/Input";
 import { buildGoodsReceiptPayload, createGoodsReceipt, emptyGoodsReceiptFormData, getGoodsReceiptById, updateGoodsReceipt, postGoodsReceipt, createGoodsReceiptReturn } from "@/services/inventory/goods-receipt-service";
-import { fetchPurchaseOrders, inventorySelectOptions, findPurchaseOrderFormData } from "@/services/inventory/inventory-service";
+import { inventorySelectOptions } from "@/services/inventory/inventory-service";
+import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
+import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchPurchaseOrderOptions, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
 type GoodsReceiptFormProps = {
   mode: "create" | "edit" | "view";
@@ -19,16 +24,41 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   
   const [formData, setFormData] = useState<any>(emptyGoodsReceiptFormData);
 
-  const [poList, setPoList] = useState<any[]>([]);
+  const [poOptions, setPoOptions] = useState<InventorySelectOption[]>([]);
+  const [vendorOptions, setVendorOptions] = useState<InventorySelectOption[]>(inventorySelectOptions.businessPartners);
+  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>(inventorySelectOptions.warehouses);
+  const [productOptions, setProductOptions] = useState<InventorySelectOption[]>(inventorySelectOptions.products);
 
   useEffect(() => {
-    fetchPurchaseOrders({ page: 1, limit: 100 }).then(res => {
-      setPoList(res.data);
+    let cancelled = false;
+
+    async function loadSelectOptions() {
+      const [purchaseOrders, vendors, warehouses, products] = await Promise.allSettled([
+        fetchPurchaseOrderOptions(),
+        fetchBusinessPartnerOptions(),
+        fetchWarehouseOptions(),
+        fetchProductOptions(),
+      ]);
+
+      if (cancelled) return;
+
+      if (purchaseOrders.status === "fulfilled") setPoOptions(purchaseOrders.value);
+      if (vendors.status === "fulfilled") setVendorOptions(vendors.value);
+      if (warehouses.status === "fulfilled") setWarehouseOptions(warehouses.value);
+      if (products.status === "fulfilled") setProductOptions(products.value);
+    }
+
+    loadSelectOptions().catch((error) => {
+      console.error("Failed to load GRN dropdown options:", error);
     });
 
     if (mode !== "create" && id) {
       loadData(id);
     }
+
+    return () => {
+      cancelled = true;
+    };
   }, [mode, id]);
 
   const loadData = async (receiptId: string) => {
@@ -49,26 +79,25 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     }
 
     try {
-      const poData = findPurchaseOrderFormData(poId);
-      if (poData) {
-        handleChange("vendorId", poData.vendor.replace("BP-00", ""));
-        handleChange("warehouseId", "1");
-        
-        const details = poData.details.map((d: any) => ({
-          productId: d.product.replace("PRD-00", ""),
-          productName: `Product ${d.product}`,
-          serialTracked: true,
-          batchTracked: true,
-          quantity: parseInt(d.orderedQty) - parseInt(d.receivedQty),
-          unitCost: parseFloat(d.unitPrice),
-          batchNo: "",
-          manufactureDate: "",
-          expiryDate: "",
-          serialNumbers: "",
-        }));
-        
-        handleChange("details", details);
-      }
+      const poData = await getPurchaseOrderById(poId);
+
+      handleChange("vendorId", poData.vendor || "");
+      handleChange("warehouseId", poData.warehouse || "");
+
+      const details = poData.details.map((d: any) => ({
+        productId: d.product || "",
+        productName: "",
+        serialTracked: false,
+        batchTracked: false,
+        quantity: Math.max(Number(d.orderedQty || 0) - Number(d.receivedQty || 0), 0).toString(),
+        unitCost: d.unitPrice || "0",
+        batchNo: "",
+        manufactureDate: "",
+        expiryDate: "",
+        serialNumbers: "",
+      }));
+
+      handleChange("details", details);
     } catch (error) {
       console.error("Failed to load PO details", error);
     }
@@ -219,8 +248,8 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                   disabled={isView || formData.details.length > 0}
                 >
                   <option value="">Select PO...</option>
-                  {poList.map(po => (
-                    <option key={po.id} value={po.id}>{po.poNo}</option>
+                  {poOptions.map((po) => (
+                    <option key={po.value} value={po.value}>{po.label}{po.meta ? ` · ${po.meta}` : ""}</option>
                   ))}
                 </select>
               </div>
@@ -233,21 +262,35 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                 disabled={isView}
               />
               
-              <Input 
-                label="Vendor ID"
-                type="number"
-                value={formData.vendorId}
-                onChange={(e) => handleChange("vendorId", e.target.value)}
-                disabled={isView || !!formData.purchaseOrderId}
-              />
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold text-slate-700">Vendor</label>
+                <select
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm outline-none transition-all focus:border-accent-blue focus:bg-white"
+                  value={formData.vendorId}
+                  onChange={(e) => handleChange("vendorId", e.target.value)}
+                  disabled={isView || !!formData.purchaseOrderId}
+                >
+                  <option value="">Select Vendor...</option>
+                  {vendorOptions.map((vendor) => (
+                    <option key={vendor.value} value={vendor.value}>{vendor.label}{vendor.meta ? ` · ${vendor.meta}` : ""}</option>
+                  ))}
+                </select>
+              </div>
 
-              <Input 
-                label="Warehouse ID"
-                type="number"
-                value={formData.warehouseId}
-                onChange={(e) => handleChange("warehouseId", e.target.value)}
-                disabled={isView || !!formData.purchaseOrderId}
-              />
+              <div className="space-y-2">
+                <label className="block text-sm font-semibold text-slate-700">Warehouse</label>
+                <select
+                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm outline-none transition-all focus:border-accent-blue focus:bg-white"
+                  value={formData.warehouseId}
+                  onChange={(e) => handleChange("warehouseId", e.target.value)}
+                  disabled={isView || !!formData.purchaseOrderId}
+                >
+                  <option value="">Select Warehouse...</option>
+                  {warehouseOptions.map((warehouse) => (
+                    <option key={warehouse.value} value={warehouse.value}>{warehouse.label}{warehouse.meta ? ` · ${warehouse.meta}` : ""}</option>
+                  ))}
+                </select>
+              </div>
             </div>
           </div>
 
@@ -271,7 +314,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
               <table className="w-full text-left text-sm text-slate-600">
                 <thead className="border-b border-slate-200 bg-slate-50/50 text-xs uppercase text-slate-500">
                   <tr>
-                    <th className="px-4 py-3 font-semibold">Product ID</th>
+                    <th className="px-4 py-3 font-semibold">Product</th>
                     <th className="px-4 py-3 font-semibold">Quantity</th>
                     <th className="px-4 py-3 font-semibold">Unit Cost</th>
                     <th className="px-4 py-3 font-semibold">Batch Info</th>
@@ -289,15 +332,18 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                   ) : formData.details.map((row: any, index: number) => (
                     <tr key={index} className="hover:bg-slate-50/50">
                       <td className="p-2">
-                        <input 
-                          type="number"
+                        <select
                           className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
-                          value={row.productId} 
+                          value={row.productId}
                           onChange={(e) => handleDetailChange(index, "productId", e.target.value)}
                           disabled={isView || !!formData.purchaseOrderId}
                           required
-                          placeholder="ID"
-                        />
+                        >
+                          <option value="">Select Product</option>
+                          {productOptions.map((product) => (
+                            <option key={product.value} value={product.value}>{product.label}{product.meta ? ` · ${product.meta}` : ""}</option>
+                          ))}
+                        </select>
                       </td>
                       <td className="p-2">
                         <input 

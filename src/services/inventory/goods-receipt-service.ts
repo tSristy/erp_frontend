@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse } from "@/types/inventory/inventory";
+import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type {
   GoodsReceiptFormData,
   GoodsReceiptPayload,
@@ -257,4 +257,15 @@ export async function createGoodsReceiptReturn(id: string | number) {
   const result = await api.post(`${BASE_PATH}/${id}/create-return`, {});
   if (!result.success) throw new Error(formatApiError(result, "Failed to create goods receipt return"));
   return result.data;
+}
+
+
+export async function fetchGoodsReceiptOptions(): Promise<InventorySelectOption[]> {
+  const result = await fetchGoodsReceipts({ page: 1, limit: 500 });
+
+  return result.data.map((receipt) => ({
+    value: String(receipt.id),
+    label: receipt.grnNo || String(receipt.id),
+    meta: [receipt.vendor, receipt.status].filter(Boolean).join(" · "),
+  }));
 }

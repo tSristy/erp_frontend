@@ -18,14 +18,14 @@ export interface PurchaseOrderRecord {
 }
 
 export interface PurchaseOrderPayloadDetailCost {
-  costHead?: { id: number };
+  costHeadId?: number;
   amount?: number;
   includedInInventoryCost?: boolean;
 }
 
 export interface PurchaseOrderPayloadDetail {
-  product?: { id: number };
-  orderedQty?: number;
+  productId?: number;
+  qty?: number;
   receivedQty?: number;
   returnedQty?: number;
   unitPrice?: number;
@@ -36,8 +36,8 @@ export interface PurchaseOrderPayloadDetail {
 export interface PurchaseOrderPayload {
   poNo?: string;
   poDate?: string;
-  vendor?: { id: number };
-  warehouse?: { id: number };
+  vendorId?: number;
+  warehouseId?: number;
   status?: string;
   orderType?: string;
   expectedDeliveryDate?: string;
@@ -48,7 +48,7 @@ export interface PurchaseOrderPayload {
   remarks?: string;
   currency?: string;
   exchangeRate?: number;
-  letterOfCredit?: string | { id: number };
+  letterOfCreditId?: number;
   details?: PurchaseOrderPayloadDetail[];
 }
 

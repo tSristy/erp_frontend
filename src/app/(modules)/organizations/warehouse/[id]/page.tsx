@@ -15,6 +15,7 @@ export default function WarehouseDetailsPage() {
 
   return (
     <WarehouseForm
+      key={`${isViewMode ? "view" : "edit"}:${params.id ?? ""}`}
       mode={isViewMode ? "view" : "edit"}
       id={params.id ?? null}
     />

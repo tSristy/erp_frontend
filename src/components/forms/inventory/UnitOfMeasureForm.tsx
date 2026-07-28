@@ -208,16 +208,6 @@ function UnitOfMeasureManageForm({
 
         <div className="space-y-6 lg:col-span-4">
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <div className="mb-3 flex items-center gap-2">
-              <Package size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Unit Setup</h3>
-            </div>
-            <p className="text-xs leading-relaxed text-slate-500">
-              Units of measure are used by products, purchase documents, inventory movement, and stock reports.
-            </p>
-          </div>
-
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
             <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">Unit Status</h3>
             <label className="group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white">
               <div>

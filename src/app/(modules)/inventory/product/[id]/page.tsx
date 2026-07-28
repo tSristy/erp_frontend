@@ -1,10 +1,22 @@
+"use client";
+
+import { useParams, useSearchParams } from "next/navigation";
 import ProductForm from "@/components/forms/inventory/ProductForm";
 
-type EditPageProps = {
-  params: Promise<{ id: string }>;
+type ProductRouteParams = {
+  id?: string;
 };
 
-export default async function ProductEditPage({ params }: EditPageProps) {
-  const { id } = await params;
-  return <ProductForm mode="edit" id={id} />;
+export default function ProductDetailsPage() {
+  const params = useParams<ProductRouteParams>();
+  const searchParams = useSearchParams();
+  const isViewMode = searchParams.get("mode") === "view";
+
+  return (
+    <ProductForm
+      key={`${isViewMode ? "view" : "edit"}:${params.id ?? ""}`}
+      mode={isViewMode ? "view" : "edit"}
+      id={params.id ?? null}
+    />
+  );
 }

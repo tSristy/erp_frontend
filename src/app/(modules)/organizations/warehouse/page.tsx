@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { fetchWarehouses } from "@/services/organizations/organization-service";
-import type { WarehouseRecord } from "@/types/organizations/organization";
+import { deleteWarehouse, fetchWarehouses } from "@/services/organizations/warehouse-service";
+import type { WarehouseRecord } from "@/types/organizations/warehouse";
 
 export default function OrganizationWarehousePage() {
   const router = useRouter();
@@ -15,6 +15,7 @@ export default function OrganizationWarehousePage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
   const itemsPerPage = 10;
 
   const columns: Column<WarehouseRecord>[] = [
@@ -23,7 +24,7 @@ export default function OrganizationWarehousePage() {
       key: "code",
       render: (item) => (
         <span className="font-mono text-[13px] font-semibold text-slate-700">
-          {item.code}
+          {item.code || "—"}
         </span>
       ),
     },
@@ -33,9 +34,9 @@ export default function OrganizationWarehousePage() {
       render: (item) => (
         <div className="flex flex-col">
           <span className="font-semibold leading-tight text-slate-900">
-            {item.name}
+            {item.name || "—"}
           </span>
-          <span className="text-[11px] text-slate-500">{item.branch}</span>
+          <span className="text-[11px] text-slate-500">{item.branch || item.city || "—"}</span>
         </div>
       ),
     },
@@ -45,7 +46,7 @@ export default function OrganizationWarehousePage() {
       key: "type",
       render: (item) => (
         <span className="text-slate-500">
-          {item.type} | {item.warehouseCategory}
+          {item.type || "—"} {item.warehouseCategory ? `| ${item.warehouseCategory}` : ""}
         </span>
       ),
     },
@@ -60,41 +61,31 @@ export default function OrganizationWarehousePage() {
     },
   ];
 
-  useEffect(() => {
-    let cancelled = false;
+  const loadRecords = useCallback(async () => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchWarehouses({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: searchTerm,
+      });
 
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchWarehouses({
-          page: currentPage,
-          limit: itemsPerPage,
-          search: searchTerm,
-        });
-
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
+      setData(result.data);
+      setTotalItems(result.total);
+    } catch (error) {
+      console.error("Failed to load warehouses:", error);
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load warehouses.");
+    } finally {
+      setLoading(false);
     }
-
-    loadRecords();
-
-    return () => {
-      cancelled = true;
-    };
   }, [currentPage, searchTerm]);
+
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
 
   const goToNew = () => {
     router.push("/organizations/warehouse/new");
@@ -106,6 +97,18 @@ export default function OrganizationWarehousePage() {
 
   const goToView = (item: WarehouseRecord) => {
     router.push(`/organizations/warehouse/${item.id}?mode=view`);
+  };
+
+  const handleDelete = async (item: WarehouseRecord) => {
+    if (!window.confirm(`Delete warehouse ${item.name || item.code}?`)) return;
+
+    try {
+      await deleteWarehouse(item.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete warehouse:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete warehouse.");
+    }
   };
 
   return (
@@ -162,12 +165,18 @@ export default function OrganizationWarehousePage() {
         ))}
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
       {loading ? (
         <div className="py-5">
           <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
             <div className="h-full animate-linear-loading bg-blue-100" />
           </div>
-          <div className="py-20 text-center text-sm text-slate-400 animate-pulse">
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
             Synchronizing with server...
           </div>
         </div>
@@ -181,7 +190,7 @@ export default function OrganizationWarehousePage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={goToEdit}
-          onDelete={(item) => console.log("Delete", item)}
+          onDelete={handleDelete}
           onView={goToView}
         />
       )}

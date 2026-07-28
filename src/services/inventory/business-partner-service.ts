@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse } from "@/types/inventory/inventory";
+import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type {
   BusinessPartnerFormData,
   BusinessPartnerPayload,
@@ -228,4 +228,15 @@ export async function createBusinessPartner(data: BusinessPartnerPayload) {
   }
 
   return result.data;
+}
+
+
+export async function fetchBusinessPartnerOptions(): Promise<InventorySelectOption[]> {
+  const result = await fetchBusinessPartners({ page: 1, limit: 500 });
+
+  return result.data.map((partner) => ({
+    value: String(partner.id),
+    label: partner.name || partner.code || String(partner.id),
+    meta: partner.code || partner.role || "",
+  }));
 }

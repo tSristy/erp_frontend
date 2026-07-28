@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
+import type { InventoryListResponse, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import type { PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 import type { PurchaseOrderPayload, PurchaseOrderRecord } from "@/types/inventory/purchase-order";
 
@@ -208,8 +208,8 @@ export function buildPurchaseOrderPayload(formData: PurchaseOrderFormDataExtende
   return cleanPayload({
     poNo: toNullableString(formData.poNo),
     poDate: toNullableString(formData.poDate),
-    vendor: toEntityReference(formData.vendor),
-    warehouse: toEntityReference(formData.warehouse),
+    vendorId: toNullableNumber(formData.vendor),
+    warehouseId: toNullableNumber(formData.warehouse),
     status: toNullableString(formData.status),
     orderType: toNullableString(formData.orderType),
     expectedDeliveryDate: toNullableString(formData.expectedDeliveryDate),
@@ -220,16 +220,16 @@ export function buildPurchaseOrderPayload(formData: PurchaseOrderFormDataExtende
     remarks: toNullableString(formData.remarks),
     currency: toNullableString(formData.currency),
     exchangeRate: toNullableNumber(formData.exchangeRate),
-    letterOfCredit: toEntityReference(formData.letterOfCredit ?? "") ?? toNullableString(formData.letterOfCredit ?? ""),
+    letterOfCreditId: toNullableNumber(formData.letterOfCredit ?? ""),
     details: formData.details.map((detail) => cleanPayload({
-      product: toEntityReference(detail.product),
-      orderedQty: toNullableNumber(detail.orderedQty),
-      receivedQty: toNullableNumber(detail.receivedQty),
-      returnedQty: toNullableNumber(detail.returnedQty),
+      productId: toNullableNumber(detail.product),
+      qty: toNullableNumber(detail.orderedQty),
       unitPrice: toNullableNumber(detail.unitPrice),
       totalPrice: toNullableNumber(detail.totalPrice),
+      receivedQty: toNullableNumber(detail.receivedQty),
+      returnedQty: toNullableNumber(detail.returnedQty),
       costs: detail.costs.map((cost) => cleanPayload({
-        costHead: toEntityReference(cost.costHead),
+        costHeadId: toNullableNumber(cost.costHead),
         amount: toNullableNumber(cost.amount),
         includedInInventoryCost: Boolean(cost.includedInInventoryCost),
       })),
@@ -271,4 +271,15 @@ export async function createPurchaseOrder(data: PurchaseOrderPayload) {
   const result = await api.post(BASE_PATH, data);
   if (!result.success) throw new Error(formatApiError(result, "Failed to create purchase order"));
   return result.data;
+}
+
+
+export async function fetchPurchaseOrderOptions(): Promise<InventorySelectOption[]> {
+  const result = await fetchPurchaseOrders({ page: 1, limit: 500 });
+
+  return result.data.map((order) => ({
+    value: String(order.id),
+    label: String(order.poNo || order.id),
+    meta: [order.vendor, order.status].filter(Boolean).join(" · "),
+  }));
 }

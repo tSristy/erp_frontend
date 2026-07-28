@@ -3,9 +3,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus } from "lucide-react";
-import type { StockTransferFormData, InventoryFieldConfig, StockTransferDetailFormData } from "@/types/inventory/inventory";
+import type { StockTransferFormData, InventoryFieldConfig, InventorySelectOption, StockTransferDetailFormData } from "@/types/inventory/inventory";
 import { emptyStockTransferFormData, inventorySelectOptions, createStockTransferDetail } from "@/services/inventory/inventory-service";
 import { buildStockTransferPayload, completeStockTransfer, createStockTransfer, getStockTransferById } from "@/services/inventory/stock-transfer-service";
+import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -14,17 +16,6 @@ type StockTransferFormProps = {
   id?: string | null;
 };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  {
-    title: "Transfer Header", description: "Create stock transfer header information.", fields: [
-      { key: "transferNo", label: "Transfer No", type: "text", required: true },
-      { key: "transferDate", label: "Transfer Date", type: "date" },
-      { key: "sourceWarehouse", label: "Source Warehouse", type: "select", options: inventorySelectOptions.warehouses },
-      { key: "destinationWarehouse", label: "Destination Warehouse", type: "select", options: inventorySelectOptions.warehouses },
-      { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus }
-    ]
-  }
-];
 
 export default function StockTransferForm({ mode = "create", id = null }: StockTransferFormProps) {
   const router = useRouter();
@@ -35,6 +26,37 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [selectOptions, setSelectOptions] = useState({
+    warehouses: inventorySelectOptions.warehouses,
+    products: inventorySelectOptions.products,
+  });
+
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSelectOptions() {
+      const [warehouses, products] = await Promise.allSettled([
+        fetchWarehouseOptions(),
+        fetchProductOptions(),
+      ]);
+
+      if (cancelled) return;
+
+      setSelectOptions((previous) => ({
+        warehouses: warehouses.status === "fulfilled" ? warehouses.value : previous.warehouses,
+        products: products.status === "fulfilled" ? products.value : previous.products,
+      }));
+    }
+
+    loadSelectOptions().catch((error) => {
+      console.error("Failed to load stock transfer dropdown options:", error);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -77,6 +99,20 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
     if (isEditMode) return "Edit Stock Transfer";
     return "Create New Stock Transfer";
   }, [isEditMode, isViewMode]);
+
+  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }>>(() => [
+    {
+      title: "Transfer Header",
+      description: "Create stock transfer header information.",
+      fields: [
+        { key: "transferNo", label: "Transfer No", type: "text", required: true },
+        { key: "transferDate", label: "Transfer Date", type: "date" },
+        { key: "sourceWarehouse", label: "Source Warehouse", type: "select", options: selectOptions.warehouses },
+        { key: "destinationWarehouse", label: "Destination Warehouse", type: "select", options: selectOptions.warehouses },
+        { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus },
+      ],
+    },
+  ], [selectOptions.warehouses]);
 
   const updateForm = <K extends keyof StockTransferFormData>(key: K, value: StockTransferFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
@@ -202,6 +238,7 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
           <StockTransferDetailsSection
             details={formData.details}
             disabled={isViewMode || saving}
+            productOptions={selectOptions.products}
             onChange={(details) => updateForm("details", details)}
           />
         </div>
@@ -211,15 +248,6 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
             <div className="mb-6 flex items-center gap-2">
               <Package size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
-            </div>
-            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>Stock Transfer list, create, view, and complete actions are connected to backend API. Update/delete APIs are not available yet.</p>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
-                <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
-                  <AlertCircle size={16} /> Backend Ready
-                </div>
-                Available APIs: GET /api/stock-transfers, POST /api/stock-transfers, and POST /api/stock-transfers/{id}/complete.
-              </div>
             </div>
               {id && (
                 <button
@@ -362,10 +390,12 @@ function InventoryField({
 function StockTransferDetailsSection({
   details,
   disabled,
+  productOptions,
   onChange,
 }: {
   details: StockTransferDetailFormData[];
   disabled: boolean;
+  productOptions: InventorySelectOption[];
   onChange: (details: StockTransferDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createStockTransferDetail(Date.now())]);
@@ -380,7 +410,7 @@ function StockTransferDetailsSection({
           <SmallSelect
             label="Product"
             value={detail.product}
-            options={inventorySelectOptions.products}
+            options={productOptions}
             disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
           />
           <SmallSelect
@@ -464,7 +494,7 @@ function SmallSelect({
 }: {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: InventorySelectOption[];
   disabled: boolean;
   onChange: (value: string) => void;
 }) {

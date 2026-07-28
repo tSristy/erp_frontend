@@ -3,9 +3,13 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
-import type { InventoryFieldConfig, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
+import type { InventoryFieldConfig, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import { emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
+import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
+import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
+import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -14,25 +18,6 @@ type PurchaseOrderFormProps = {
   id?: string | null;
 };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  {
-    title: "Purchase Order", description: "Create purchase order information.",
-    fields: [
-      { key: "poNo", label: "PO No", type: "text", required: true },
-      { key: "poDate", label: "PO Date", type: "date" },
-      { key: "vendor", label: "Vendor", type: "select", options: inventorySelectOptions.businessPartners },
-      { key: "warehouse", label: "Warehouse", type: "select", options: inventorySelectOptions.warehouses },
-      { key: "status", label: "Status", type: "select", options: inventorySelectOptions.poStatus },
-      { key: "orderType", label: "Order Type", type: "select", options: inventorySelectOptions.orderTypes },
-      { key: "expectedDeliveryDate", label: "Expected Delivery", type: "date" },
-      { key: "workflowInstanceId", label: "Workflow Instance ID", type: "number" },
-      { key: "totalAmount", label: "Total Amount", type: "number" },
-      { key: "taxAmount", label: "Tax Amount", type: "number" },
-      { key: "discountAmount", label: "Discount Amount", type: "number" },
-      { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" }
-    ]
-  }
-];
 
 export default function PurchaseOrderForm({ mode = "create", id = null }: PurchaseOrderFormProps) {
   const router = useRouter();
@@ -43,12 +28,70 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [selectOptions, setSelectOptions] = useState({
+    vendors: inventorySelectOptions.businessPartners,
+    warehouses: inventorySelectOptions.warehouses,
+    products: inventorySelectOptions.products,
+    costHeads: inventorySelectOptions.costHeads,
+  });
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Purchase Order";
     if (isEditMode) return "Edit Purchase Order";
     return "Create New Purchase Order";
   }, [isEditMode, isViewMode]);
+
+  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }>>(() => [
+    {
+      title: "Purchase Order",
+      description: "Create purchase order information.",
+      fields: [
+        { key: "poNo", label: "PO No", type: "text", required: true },
+        { key: "poDate", label: "PO Date", type: "date" },
+        { key: "vendor", label: "Vendor", type: "select", options: selectOptions.vendors },
+        { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
+        { key: "status", label: "Status", type: "select", options: inventorySelectOptions.poStatus },
+        { key: "orderType", label: "Order Type", type: "select", options: inventorySelectOptions.orderTypes },
+        { key: "expectedDeliveryDate", label: "Expected Delivery", type: "date" },
+        { key: "workflowInstanceId", label: "Workflow Instance ID", type: "number" },
+        { key: "totalAmount", label: "Total Amount", type: "number" },
+        { key: "taxAmount", label: "Tax Amount", type: "number" },
+        { key: "discountAmount", label: "Discount Amount", type: "number" },
+        { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
+      ],
+    },
+  ], [selectOptions.vendors, selectOptions.warehouses]);
+
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSelectOptions() {
+      const [vendors, warehouses, products, costHeads] = await Promise.allSettled([
+        fetchBusinessPartnerOptions(),
+        fetchWarehouseOptions(),
+        fetchProductOptions(),
+        fetchCostHeadOptions(),
+      ]);
+
+      if (cancelled) return;
+
+      setSelectOptions((previous) => ({
+        vendors: vendors.status === "fulfilled" ? vendors.value : previous.vendors,
+        warehouses: warehouses.status === "fulfilled" ? warehouses.value : previous.warehouses,
+        products: products.status === "fulfilled" ? products.value : previous.products,
+        costHeads: costHeads.status === "fulfilled" ? costHeads.value : previous.costHeads,
+      }));
+    }
+
+    loadSelectOptions().catch((error) => {
+      console.error("Failed to load purchase order dropdown options:", error);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -232,6 +275,8 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
           <PurchaseOrderDetailsSection
             details={formData.details}
             disabled={isViewMode || saving}
+            productOptions={selectOptions.products}
+            costHeadOptions={selectOptions.costHeads}
             onChange={(details) => updateForm("details", details)}
           />
         </div>
@@ -242,15 +287,9 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               <Package size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
             </div>
-            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
+            {/* <div className="space-y-3 text-xs leading-relaxed text-slate-500">
               <p>Purchase Order list, create and view are connected to backend API. Update/delete are not enabled because PUT/DELETE APIs are not provided yet.</p>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
-                <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
-                  <AlertCircle size={16} /> Backend Ready
-                </div>
-                Available APIs: GET /api/inventory/purchase-orders and POST /api/inventory/purchase-orders.
-              </div>
-            </div>
+            </div> */}
           </div>
         </div>
       </div>
@@ -382,10 +421,14 @@ function InventoryField({
 function PurchaseOrderDetailsSection({
   details,
   disabled,
+  productOptions,
+  costHeadOptions,
   onChange,
 }: {
   details: PurchaseOrderDetailFormData[];
   disabled: boolean;
+  productOptions: InventorySelectOption[];
+  costHeadOptions: InventorySelectOption[];
   onChange: (details: PurchaseOrderDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createPurchaseOrderDetail(Date.now())]);
@@ -409,7 +452,7 @@ function PurchaseOrderDetailsSection({
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <SmallSelect
               label="Product" value={detail.product}
-              options={inventorySelectOptions.products}
+              options={productOptions}
               disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
             />
             <SmallInput
@@ -433,7 +476,7 @@ function PurchaseOrderDetailsSection({
               disabled={disabled} onChange={(value) => updateDetail(index, { totalPrice: value })}
             />
           </div>
-          <PurchaseOrderCosts costs={detail.costs} disabled={disabled} onChange={(costs) => updateDetail(index, { costs })} />
+          <PurchaseOrderCosts costs={detail.costs} disabled={disabled} costHeadOptions={costHeadOptions} onChange={(costs) => updateDetail(index, { costs })} />
         </div>
       ))}
     </DynamicCard>
@@ -443,10 +486,12 @@ function PurchaseOrderDetailsSection({
 function PurchaseOrderCosts({
   costs,
   disabled,
+  costHeadOptions,
   onChange,
 }: {
   costs: PurchaseOrderDetailFormData["costs"];
   disabled: boolean;
+  costHeadOptions: InventorySelectOption[];
   onChange: (costs: PurchaseOrderDetailFormData["costs"]) => void;
 }) {
   const addCost = () => onChange([...costs, createPurchaseOrderDetailCost(Date.now())]);
@@ -467,7 +512,7 @@ function PurchaseOrderCosts({
       <div className="space-y-3">
         {costs.map((cost, index) => (
           <div key={cost.id} className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <SmallSelect label="Cost Head" value={cost.costHead} options={inventorySelectOptions.costHeads} disabled={disabled} onChange={(value) => updateCost(index, { costHead: value })} />
+            <SmallSelect label="Cost Head" value={cost.costHead} options={costHeadOptions} disabled={disabled} onChange={(value) => updateCost(index, { costHead: value })} />
             <SmallInput label="Amount" value={cost.amount} disabled={disabled} onChange={(value) => updateCost(index, { amount: value })} />
             <label className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
               <span className="text-xs font-bold text-slate-600">Inventory Cost</span>
@@ -527,7 +572,7 @@ function SmallSelect({
 }: {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: InventorySelectOption[];
   disabled: boolean;
   onChange: (value: string) => void;
 }) {

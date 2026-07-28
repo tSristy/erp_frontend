@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { BatchFormData } from "@/types/inventory/batch";
-import { inventorySelectOptions } from "@/services/inventory/inventory-service";
+import { fetchProductOptions } from "@/services/inventory/product-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import {
   buildBatchPayload,
   createBatch,
@@ -21,18 +22,20 @@ type BatchFormProps = {
   id?: string | null;
 };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  {
-    title: "Batch Information",
-    description: "Create and maintain product batch master data.",
-    fields: [
-      { key: "batchNo", label: "Batch Number", type: "text", required: true, colSpan: "half" },
-      { key: "product", label: "Product", type: "select", options: inventorySelectOptions.products, required: true, colSpan: "half" },
-      { key: "manufactureDate", label: "Manufacture Date", type: "date", colSpan: "half" },
-      { key: "expiryDate", label: "Expiry Date", type: "date", colSpan: "half" },
-    ],
-  },
-];
+function buildFormSections(productOptions: InventorySelectOption[]): Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> {
+  return [
+    {
+      title: "Batch Information",
+      description: "Create and maintain product batch master data.",
+      fields: [
+        { key: "batchNo", label: "Batch Number", type: "text", required: true, colSpan: "half" },
+        { key: "product", label: "Product", type: "select", options: productOptions, required: true, colSpan: "half" },
+        { key: "manufactureDate", label: "Manufacture Date", type: "date", colSpan: "half" },
+        { key: "expiryDate", label: "Expiry Date", type: "date", colSpan: "half" },
+      ],
+    },
+  ];
+}
 
 export default function BatchForm({ mode = "create", id = null }: BatchFormProps) {
   const isViewMode = mode === "view";
@@ -71,6 +74,27 @@ function BatchManageForm({
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [productOptions, setProductOptions] = useState<InventorySelectOption[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadProducts() {
+      try {
+        const options = await fetchProductOptions();
+        if (!cancelled) setProductOptions(options);
+      } catch (error) {
+        console.error("Failed to load product options:", error);
+        if (!cancelled) setProductOptions([]);
+      }
+    }
+
+    loadProducts();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -111,6 +135,8 @@ function BatchManageForm({
   const updateForm = <K extends keyof BatchFormData>(key: K, value: BatchFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
+
+  const formSections = useMemo(() => buildFormSections(productOptions), [productOptions]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();

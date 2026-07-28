@@ -13,28 +13,14 @@ import {
   purchaseInvoiceStatusOptions,
   updatePurchaseInvoiceStatus,
 } from "@/services/inventory/purchase-invoice-service";
+import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
+import { fetchGoodsReceiptOptions } from "@/services/inventory/goods-receipt-service";
+import { inventorySelectOptions } from "@/services/inventory/inventory-service";
+import { fetchPurchaseOrderOptions } from "@/services/inventory/purchase-order-service";
 
 type ManageMode = "create" | "edit" | "view";
 type PurchaseInvoiceFormProps = { mode?: ManageMode; id?: string | null };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  {
-    title: "Purchase Invoice Information",
-    description: "Create purchase invoice header and amount information.",
-    fields: [
-      { key: "invoiceNo", label: "Invoice No", type: "text", required: true, colSpan: "half" },
-      { key: "invoiceDate", label: "Invoice Date", type: "date", colSpan: "half" },
-      { key: "vendorId", label: "Vendor ID", type: "text", colSpan: "half" },
-      { key: "purchaseOrderId", label: "Purchase Order ID", type: "text", colSpan: "half" },
-      { key: "goodsReceiptId", label: "Goods Receipt ID", type: "text", colSpan: "half" },
-      { key: "totalAmount", label: "Total Amount", type: "number", colSpan: "half" },
-      { key: "taxAmount", label: "Tax Amount", type: "number", colSpan: "half" },
-      { key: "discountAmount", label: "Discount Amount", type: "number", colSpan: "half" },
-      { key: "status", label: "Status", type: "select", options: purchaseInvoiceStatusOptions, colSpan: "half" },
-      { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
-    ],
-  },
-];
 
 export default function PurchaseInvoiceForm({ mode = "create", id = null }: PurchaseInvoiceFormProps) {
   const isViewMode = mode === "view";
@@ -49,6 +35,40 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [selectOptions, setSelectOptions] = useState({
+    vendors: inventorySelectOptions.businessPartners,
+    purchaseOrders: [] as { value: string; label: string; meta?: string }[],
+    goodsReceipts: [] as { value: string; label: string; meta?: string }[],
+  });
+
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSelectOptions() {
+      const [vendors, purchaseOrders, goodsReceipts] = await Promise.allSettled([
+        fetchBusinessPartnerOptions(),
+        fetchPurchaseOrderOptions(),
+        fetchGoodsReceiptOptions(),
+      ]);
+
+      if (cancelled) return;
+
+      setSelectOptions((previous) => ({
+        vendors: vendors.status === "fulfilled" ? vendors.value : previous.vendors,
+        purchaseOrders: purchaseOrders.status === "fulfilled" ? purchaseOrders.value : previous.purchaseOrders,
+        goodsReceipts: goodsReceipts.status === "fulfilled" ? goodsReceipts.value : previous.goodsReceipts,
+      }));
+    }
+
+    loadSelectOptions().catch((error) => {
+      console.error("Failed to load purchase invoice dropdown options:", error);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -73,6 +93,26 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
   }, [id, isEditMode, isViewMode]);
 
   const updateForm = <K extends keyof PurchaseInvoiceFormData>(key: K, value: PurchaseInvoiceFormData[K]) => setFormData((previous) => ({ ...previous, [key]: value }));
+
+  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }>>(() => [
+    {
+      title: "Purchase Invoice Information",
+      description: "Create purchase invoice header and amount information.",
+      fields: [
+        { key: "invoiceNo", label: "Invoice No", type: "text", required: true, colSpan: "half" },
+        { key: "invoiceDate", label: "Invoice Date", type: "date", colSpan: "half" },
+        { key: "vendorId", label: "Vendor", type: "select", options: selectOptions.vendors, colSpan: "half" },
+        { key: "purchaseOrderId", label: "Purchase Order", type: "select", options: selectOptions.purchaseOrders, colSpan: "half" },
+        { key: "goodsReceiptId", label: "Goods Receipt", type: "select", options: selectOptions.goodsReceipts, colSpan: "half" },
+        { key: "totalAmount", label: "Total Amount", type: "number", colSpan: "half" },
+        { key: "taxAmount", label: "Tax Amount", type: "number", colSpan: "half" },
+        { key: "discountAmount", label: "Discount Amount", type: "number", colSpan: "half" },
+        { key: "status", label: "Status", type: "select", options: purchaseInvoiceStatusOptions, colSpan: "half" },
+        { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
+      ],
+    },
+  ], [selectOptions]);
+
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -99,7 +139,17 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10"><div><h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1><p className="text-xs font-medium text-slate-500">Inventory Management · Purchase Invoice</p></div><div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"><Undo2 size={16} />{isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"><Save size={16} />{saving ? "Saving..." : isEditMode ? "Update status" : "Save now"}</button>}</div></div>
       {errorMessage && <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">{errorMessage}</div>}
-      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12"><div className="space-y-6 lg:col-span-8">{formSections.map((section) => <InventoryFormSection key={section.title} title={section.title} description={section.description} fields={section.fields} formData={formData} disabled={isViewMode || saving} onChange={updateForm} />)}</div><div className="space-y-6 lg:col-span-4"><div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50"><div className="mb-3 flex items-center gap-2"><Package size={18} className="text-accent-blue" /><h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Invoice Setup</h3></div><p className="text-xs leading-relaxed text-slate-500">Backend supports create, list, view, unpaid list, and status update. Full edit/delete was not added because API doc does not provide those endpoints.</p></div></div></div>
+      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">{formSections.map((section) => <InventoryFormSection key={section.title} title={section.title} description={section.description} fields={section.fields} formData={formData} disabled={isViewMode || saving} onChange={updateForm} />)}
+        </div>
+        <div className="space-y-6 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="mb-3 flex items-center gap-2"><Package size={18} className="text-accent-blue" />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Invoice Setup</h3>
+            </div>
+          </div>
+        </div>
+      </div>
     </form>
   );
 }

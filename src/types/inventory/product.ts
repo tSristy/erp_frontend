@@ -1,0 +1,112 @@
+import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+
+export interface ProductRecord {
+  id: string | number;
+  sku: string;
+  code?: string;
+  name: string;
+  productType: string;
+  category?: string;
+  categoryId?: string | number | null;
+  brand?: string;
+  brandId?: string | number | null;
+  baseUom: string;
+  baseUomId?: string | number | null;
+  costingMethod: string;
+  inventoryItem: boolean;
+  purchasable: boolean;
+  saleable: boolean;
+  active: boolean;
+  price?: string | number;
+  costPrice?: string | number;
+  warehouse?: string;
+  warehouseId?: string | number | null;
+}
+
+export interface ProductFormData {
+  sku: string;
+  name: string;
+  productType: string;
+  category: string;
+  brand: string;
+  baseUom: string;
+  costingMethod: string;
+  serialTracked: boolean;
+  batchTracked: boolean;
+  isBatchManaged: boolean;
+  isSerialManaged: boolean;
+  inventoryItem: boolean;
+  purchasable: boolean;
+  saleable: boolean;
+  active: boolean;
+  inventoryAccount: string;
+  cogsAccount: string;
+  salesAccount: string;
+  priceType: string;
+  currency: string;
+  price: string;
+  validFrom: string;
+  validTo: string;
+  supplier: string;
+  supplierSku: string;
+  costPrice: string;
+  leadTimeDays: string;
+  warehouse: string;
+  quantity: string;
+  reservedQty: string;
+  reorderLevel: string;
+  attribute: string;
+  attributeValue: string;
+  batchNo: string;
+  expiryDate: string;
+  serialNo: string;
+  imageUrl: string;
+  isPrimary: boolean;
+  tax: string;
+}
+
+export interface ProductPayload {
+  sku: string;
+  code: string;
+  name: string;
+  productType?: string;
+  category?: { id: number };
+  brand?: { id: number };
+  baseUom?: { id: number };
+  costingMethod?: string;
+  serialTracked: boolean;
+  batchTracked: boolean;
+  isBatchManaged: boolean;
+  isSerialManaged: boolean;
+  inventoryItem: boolean;
+  purchasable: boolean;
+  saleable: boolean;
+  active: boolean;
+  inventoryAccount?: string;
+  cogsAccount?: string;
+  salesAccount?: string;
+  priceType?: string;
+  currency?: string;
+  price?: number;
+  validFrom?: string | null;
+  validTo?: string | null;
+  supplier?: { id: number };
+  supplierSku?: string;
+  costPrice?: number;
+  leadTimeDays?: number;
+  warehouse?: { id: number };
+  quantity?: number;
+  reservedQty?: number;
+  reorderLevel?: number;
+  attribute?: { id: number } | string;
+  attributeValue?: string;
+  batchNo?: string;
+  expiryDate?: string | null;
+  serialNo?: string;
+  imageUrl?: string;
+  isPrimary: boolean;
+  tax?: { id: number };
+}
+
+export type ProductListResponse = InventoryListResponse<ProductRecord>;
+export type ProductOption = InventorySelectOption;

@@ -3,9 +3,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus } from "lucide-react";
-import type { StockReclassificationFormData, InventoryFieldConfig, StockReclassificationDetailFormData } from "@/types/inventory/inventory";
+import type { StockReclassificationFormData, InventoryFieldConfig, InventorySelectOption, StockReclassificationDetailFormData } from "@/types/inventory/inventory";
 import { emptyStockReclassificationFormData, inventorySelectOptions, createStockReclassificationDetail } from "@/services/inventory/inventory-service";
 import { buildStockReclassificationPayload, completeStockReclassification, createStockReclassification, getStockReclassificationById } from "@/services/inventory/stock-reclassification-service";
+import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -14,15 +16,6 @@ type StockReclassificationFormProps = {
   id?: string | null;
 };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  {
-    title: "Reclassification Header", description: "Create stock reclassification header information.", fields: [
-      { key: "reclassNo", label: "Reclass No", type: "text", required: true },
-      { key: "reclassDate", label: "Reclass Date", type: "date" },
-      { key: "warehouse", label: "Warehouse", type: "select", options: inventorySelectOptions.warehouses },
-      { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus }]
-  }
-];
 
 export default function StockReclassificationForm({ mode = "create", id = null }: StockReclassificationFormProps) {
   const router = useRouter();
@@ -33,6 +26,37 @@ export default function StockReclassificationForm({ mode = "create", id = null }
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [selectOptions, setSelectOptions] = useState({
+    warehouses: inventorySelectOptions.warehouses,
+    products: inventorySelectOptions.products,
+  });
+
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSelectOptions() {
+      const [warehouses, products] = await Promise.allSettled([
+        fetchWarehouseOptions(),
+        fetchProductOptions(),
+      ]);
+
+      if (cancelled) return;
+
+      setSelectOptions((previous) => ({
+        warehouses: warehouses.status === "fulfilled" ? warehouses.value : previous.warehouses,
+        products: products.status === "fulfilled" ? products.value : previous.products,
+      }));
+    }
+
+    loadSelectOptions().catch((error) => {
+      console.error("Failed to load stock reclassification dropdown options:", error);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -75,6 +99,19 @@ export default function StockReclassificationForm({ mode = "create", id = null }
     if (isEditMode) return "Edit Stock Reclassification";
     return "Create New Stock Reclassification";
   }, [isEditMode, isViewMode]);
+
+  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }>>(() => [
+    {
+      title: "Reclassification Header",
+      description: "Create stock reclassification header information.",
+      fields: [
+        { key: "reclassNo", label: "Reclass No", type: "text", required: true },
+        { key: "reclassDate", label: "Reclass Date", type: "date" },
+        { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
+        { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus },
+      ],
+    },
+  ], [selectOptions.warehouses]);
 
   const updateForm = <K extends keyof StockReclassificationFormData>(key: K, value: StockReclassificationFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
@@ -200,6 +237,7 @@ export default function StockReclassificationForm({ mode = "create", id = null }
           <StockReclassificationDetailsSection
             details={formData.details}
             disabled={isViewMode || saving}
+            productOptions={selectOptions.products}
             onChange={(details) => updateForm("details", details)}
           />
         </div>
@@ -209,15 +247,6 @@ export default function StockReclassificationForm({ mode = "create", id = null }
             <div className="mb-6 flex items-center gap-2">
               <Package size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
-            </div>
-            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>Stock Reclassification list, create, view, and complete actions are connected to backend API. Update/delete APIs are not available yet.</p>
-              <div className="rounded-xl border border-blue-100 bg-blue-50 p-4 text-blue-700/80">
-                <div className="mb-2 flex items-center gap-2 font-black uppercase tracking-widest">
-                  <AlertCircle size={16} /> Backend Ready
-                </div>
-                Available APIs: GET /api/stock-reclassifications, POST /api/stock-reclassifications, and POST /api/stock-reclassifications/{id}/complete.
-              </div>
             </div>
               {id && (
                 <button
@@ -360,10 +389,12 @@ function InventoryField({
 function StockReclassificationDetailsSection({
   details,
   disabled,
+  productOptions,
   onChange,
 }: {
   details: StockReclassificationDetailFormData[];
   disabled: boolean;
+  productOptions: InventorySelectOption[];
   onChange: (details: StockReclassificationDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createStockReclassificationDetail(Date.now())]);
@@ -377,14 +408,14 @@ function StockReclassificationDetailsSection({
         <div key={detail.id} className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/40 p-5 md:grid-cols-3">
           <SmallSelect
             label="Source Product" value={detail.sourceProduct}
-            options={inventorySelectOptions.products}
+            options={productOptions}
             disabled={disabled}
             onChange={(value) => updateDetail(index, { sourceProduct: value })}
           />
           <SmallSelect
             label="Destination Product"
             value={detail.destinationProduct}
-            options={inventorySelectOptions.products}
+            options={productOptions}
             disabled={disabled}
             onChange={(value) => updateDetail(index, { destinationProduct: value })}
           />
@@ -465,7 +496,7 @@ function SmallSelect({
 }: {
   label: string;
   value: string;
-  options: { value: string; label: string }[];
+  options: InventorySelectOption[];
   disabled: boolean;
   onChange: (value: string) => void;
 }) {

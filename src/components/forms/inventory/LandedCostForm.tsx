@@ -249,13 +249,6 @@ function LandedCostManageForm({
               )}
             </div>
           </div>
-
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <h3 className="mb-3 text-sm font-bold uppercase tracking-tight text-slate-800">Landed Cost Setup</h3>
-            <p className="text-xs leading-relaxed text-slate-500">
-              This voucher records secondary costs and can be posted using the backend posting endpoint after review.
-            </p>
-          </div>
         </div>
       </div>
     </form>
