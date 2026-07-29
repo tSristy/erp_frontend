@@ -8,6 +8,10 @@ const SEARCH_PATH = "/api/inventory/warehouses/search";
 type FetchWarehouseParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;
 
+function toApiPage(page: number | undefined) {
+  return Math.max(0, (page ?? 1) - 1);
+}
+
 function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
   const payload = data as {
     content?: T[];
@@ -91,12 +95,12 @@ export function mapWarehouseRecord(record: unknown, index = 0): WarehouseRecord 
 }
 
 export async function fetchWarehouses(params: FetchWarehouseParams = {}): Promise<InventoryListResponse<WarehouseRecord>> {
-  const page = params.page ?? 1;
+  const page = toApiPage(params.page);
   const limit = params.limit ?? 500;
   const search = params.search ?? "";
   const endpoint = search ? SEARCH_PATH : BASE_PATH;
 
-  const result = await api.get(endpoint, { params: { page, limit, search } });
+  const result = await api.get(endpoint, { params: { page, size: limit, limit, search } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch warehouses"));
 
   const response = normalizeListResponse<unknown>(result.data);

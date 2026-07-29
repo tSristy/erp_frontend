@@ -15,7 +15,6 @@ import {
 } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchGoodsReceiptOptions } from "@/services/inventory/goods-receipt-service";
-import { inventorySelectOptions } from "@/services/inventory/inventory-service";
 import { fetchPurchaseOrderOptions } from "@/services/inventory/purchase-order-service";
 
 type ManageMode = "create" | "edit" | "view";
@@ -36,7 +35,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] = useState({
-    vendors: inventorySelectOptions.businessPartners,
+    vendors: [] as { value: string; label: string; meta?: string }[],
     purchaseOrders: [] as { value: string; label: string; meta?: string }[],
     goodsReceipts: [] as { value: string; label: string; meta?: string }[],
   });

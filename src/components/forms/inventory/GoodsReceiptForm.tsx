@@ -5,7 +5,6 @@ import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { useRouter } from "next/navigation";
 import { Input } from "@/components/ui/Input";
 import { buildGoodsReceiptPayload, createGoodsReceipt, emptyGoodsReceiptFormData, getGoodsReceiptById, updateGoodsReceipt, postGoodsReceipt, createGoodsReceiptReturn } from "@/services/inventory/goods-receipt-service";
-import { inventorySelectOptions } from "@/services/inventory/inventory-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchPurchaseOrderOptions, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
@@ -25,9 +24,9 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const [formData, setFormData] = useState<any>(emptyGoodsReceiptFormData);
 
   const [poOptions, setPoOptions] = useState<InventorySelectOption[]>([]);
-  const [vendorOptions, setVendorOptions] = useState<InventorySelectOption[]>(inventorySelectOptions.businessPartners);
-  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>(inventorySelectOptions.warehouses);
-  const [productOptions, setProductOptions] = useState<InventorySelectOption[]>(inventorySelectOptions.products);
+  const [vendorOptions, setVendorOptions] = useState<InventorySelectOption[]>([]);
+  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [productOptions, setProductOptions] = useState<InventorySelectOption[]>([]);
 
   useEffect(() => {
     let cancelled = false;

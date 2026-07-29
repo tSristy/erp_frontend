@@ -159,8 +159,8 @@ export function mapStockTransferToFormData(record: unknown): StockTransferFormDa
       return {
         id: detailIndex + 1,
         product: readEntityValue(product, ["id"]),
-        sourceLocation: toStringValue(d.sourceLocation ?? d.fromLocation),
-        destinationLocation: toStringValue(d.destinationLocation ?? d.toLocation),
+        sourceLocation: readEntityValue(d.sourceLocation ?? d.fromLocation, ["id"]),
+        destinationLocation: readEntityValue(d.destinationLocation ?? d.toLocation, ["id"]),
         quantity: toStringValue(d.quantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
         lineTotal: toStringValue(d.lineTotal ?? d.total, "0"),
@@ -178,8 +178,8 @@ export function buildStockTransferPayload(formData: StockTransferFormData): Stoc
     status: toNullableString(formData.status),
     details: formData.details.map((detail) => cleanPayload({
       product: toEntityReference(detail.product),
-      sourceLocation: toNullableString(detail.sourceLocation),
-      destinationLocation: toNullableString(detail.destinationLocation),
+      sourceLocation: toEntityReference(detail.sourceLocation),
+      destinationLocation: toEntityReference(detail.destinationLocation),
       quantity: toNullableNumber(detail.quantity),
       unitCost: toNullableNumber(detail.unitCost),
       lineTotal: toNullableNumber(detail.lineTotal),

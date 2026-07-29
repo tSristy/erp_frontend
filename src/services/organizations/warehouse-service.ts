@@ -181,6 +181,10 @@ function toEntityReference(value: string | number | null | undefined) {
   return { id: numericValue };
 }
 
+function toApiPage(page: number | undefined) {
+  return Math.max(0, (page ?? 1) - 1);
+}
+
 function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
   return Object.fromEntries(
     Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
@@ -303,12 +307,12 @@ export function buildWarehousePayload(formData: WarehouseFormData): WarehousePay
 }
 
 export async function fetchWarehouses(params: FetchWarehouseParams = {}): Promise<InventoryListResponse<WarehouseRecord>> {
-  const page = params.page ?? 1;
+  const page = toApiPage(params.page);
   const limit = params.limit ?? 10;
   const search = params.search ?? "";
 
   const endpoint = search ? SEARCH_PATH : BASE_PATH;
-  const result = await api.get(endpoint, { params: { page, limit, search } });
+  const result = await api.get(endpoint, { params: { page, size: limit, limit, search } });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch warehouses"));

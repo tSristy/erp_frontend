@@ -27,8 +27,8 @@ export default function StockReclassificationForm({ mode = "create", id = null }
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] = useState({
-    warehouses: inventorySelectOptions.warehouses,
-    products: inventorySelectOptions.products,
+    warehouses: [] as InventorySelectOption[],
+    products: [] as InventorySelectOption[],
   });
 
 

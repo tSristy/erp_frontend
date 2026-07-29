@@ -3,7 +3,8 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, Settings2, Undo2, Warehouse } from "lucide-react";
-import { branchRecords } from "@/services/organizations/organization-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
+import { fetchBranchOptions } from "@/services/organizations/branch-service";
 import {
   accountOptions,
   buildWarehousePayload,
@@ -29,9 +30,29 @@ export default function WarehouseForm({ mode = "create", id = null }: WarehouseF
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<WarehouseFormData>(emptyWarehouseFormData);
+  const [branchOptions, setBranchOptions] = useState<InventorySelectOption[]>([]);
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadBranchOptions() {
+      try {
+        const branches = await fetchBranchOptions();
+        if (!cancelled) setBranchOptions(branches);
+      } catch (error) {
+        console.error("Failed to fetch branch options:", error);
+      }
+    }
+
+    loadBranchOptions();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,7 +199,7 @@ export default function WarehouseForm({ mode = "create", id = null }: WarehouseF
                 <label className={labelClasses}>Branch</label>
                 <select disabled={isViewMode || saving} className={simpleInputClasses} value={formData.branch} onChange={(e) => set({ branch: e.target.value })}>
                   <option value="">Select branch</option>
-                  {branchRecords.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+                  {branchOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}
                 </select>
               </div>
               <div><label className={labelClasses}>Warehouse Name</label><input disabled={isViewMode || saving} className={simpleInputClasses} placeholder="Central Warehouse" value={formData.name} onChange={(e) => set({ name: e.target.value })} /></div>

@@ -11,8 +11,8 @@ export interface StockTransferRecord {
 
 export interface StockTransferPayloadDetail {
   product?: { id: number };
-  sourceLocation?: string;
-  destinationLocation?: string;
+  sourceLocation?: { id: number };
+  destinationLocation?: { id: number };
   quantity?: number;
   unitCost?: number;
   lineTotal?: number;

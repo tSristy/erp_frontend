@@ -15,6 +15,7 @@ export default function BranchDetailsPage() {
 
   return (
     <BranchForm
+      key={`${isViewMode ? "view" : "edit"}:${params.id ?? "unknown"}`}
       mode={isViewMode ? "view" : "edit"}
       id={params.id ?? null}
     />

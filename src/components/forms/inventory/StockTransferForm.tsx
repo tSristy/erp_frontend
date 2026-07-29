@@ -8,6 +8,7 @@ import { emptyStockTransferFormData, inventorySelectOptions, createStockTransfer
 import { buildStockTransferPayload, completeStockTransfer, createStockTransfer, getStockTransferById } from "@/services/inventory/stock-transfer-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -27,8 +28,9 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] = useState({
-    warehouses: inventorySelectOptions.warehouses,
-    products: inventorySelectOptions.products,
+    warehouses: [] as InventorySelectOption[],
+    products: [] as InventorySelectOption[],
+    locations: [] as InventorySelectOption[],
   });
 
 
@@ -36,9 +38,10 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
     let cancelled = false;
 
     async function loadSelectOptions() {
-      const [warehouses, products] = await Promise.allSettled([
+      const [warehouses, products, locations] = await Promise.allSettled([
         fetchWarehouseOptions(),
         fetchProductOptions(),
+        fetchLocationOptions(),
       ]);
 
       if (cancelled) return;
@@ -46,6 +49,7 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
       setSelectOptions((previous) => ({
         warehouses: warehouses.status === "fulfilled" ? warehouses.value : previous.warehouses,
         products: products.status === "fulfilled" ? products.value : previous.products,
+        locations: locations.status === "fulfilled" ? locations.value : previous.locations,
       }));
     }
 
@@ -239,6 +243,7 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
             details={formData.details}
             disabled={isViewMode || saving}
             productOptions={selectOptions.products}
+            locationOptions={selectOptions.locations}
             onChange={(details) => updateForm("details", details)}
           />
         </div>
@@ -391,11 +396,13 @@ function StockTransferDetailsSection({
   details,
   disabled,
   productOptions,
+  locationOptions,
   onChange,
 }: {
   details: StockTransferDetailFormData[];
   disabled: boolean;
   productOptions: InventorySelectOption[];
+  locationOptions: InventorySelectOption[];
   onChange: (details: StockTransferDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createStockTransferDetail(Date.now())]);
@@ -416,13 +423,13 @@ function StockTransferDetailsSection({
           <SmallSelect
             label="Source Location"
             value={detail.sourceLocation}
-            options={inventorySelectOptions.locations}
+            options={locationOptions}
             disabled={disabled} onChange={(value) => updateDetail(index, { sourceLocation: value })}
           />
           <SmallSelect
             label="Destination Location"
             value={detail.destinationLocation}
-            options={inventorySelectOptions.locations}
+            options={locationOptions}
             disabled={disabled} onChange={(value) => updateDetail(index, { destinationLocation: value })}
           />
           <SmallInput

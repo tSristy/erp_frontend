@@ -29,10 +29,10 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] = useState({
-    vendors: inventorySelectOptions.businessPartners,
-    warehouses: inventorySelectOptions.warehouses,
-    products: inventorySelectOptions.products,
-    costHeads: inventorySelectOptions.costHeads,
+    vendors: [] as InventorySelectOption[],
+    warehouses: [] as InventorySelectOption[],
+    products: [] as InventorySelectOption[],
+    costHeads: [] as InventorySelectOption[],
   });
 
   const pageTitle = useMemo(() => {
