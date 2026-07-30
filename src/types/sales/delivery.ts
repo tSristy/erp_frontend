@@ -1,0 +1,107 @@
+export type DeliveryStatus = "DRAFT" | "SHIPPED" | "DELIVERED" | "CANCELLED" | string;
+export type DeliveryType = "OUTBOUND" | "INBOUND_RETURN" | string;
+
+export interface DeliveryListResponse<T> {
+  data: T[];
+  total: number;
+}
+
+export interface DeliverySelectOption {
+  value: string;
+  label: string;
+  meta?: string;
+  serialTracked?: boolean;
+  batchTracked?: boolean;
+}
+
+export interface DeliveryFieldConfig {
+  key: string;
+  label: string;
+  type: "text" | "number" | "date" | "select" | "textarea";
+  required?: boolean;
+  placeholder?: string;
+  options?: DeliverySelectOption[];
+  colSpan?: "full";
+}
+
+export interface DeliveryRecord {
+  id: number;
+  deliveryNo: string;
+  deliveryDate: string;
+  salesOrder: string;
+  salesOrderId: string;
+  customer: string;
+  customerId: string;
+  warehouse: string;
+  warehouseId: string;
+  status: DeliveryStatus;
+  deliveryType: DeliveryType;
+}
+
+export interface DeliveryDetailFormData {
+  id: number;
+  apiId?: number | string;
+  salesOrderDetail: string;
+  product: string;
+  productName?: string;
+  productSerialTracked: boolean;
+  quantity: number;
+  invoicedQuantity: number;
+  unitCost: number;
+  batch: string;
+  serialNumbers: string[];
+}
+
+export interface DeliveryFormData {
+  deliveryNo: string;
+  deliveryDate: string;
+  status: DeliveryStatus;
+  salesOrder: string;
+  customer: string;
+  warehouse: string;
+  deliveryType: DeliveryType;
+  remarks: string;
+  details: DeliveryDetailFormData[];
+}
+
+export interface DeliveryEntityReference {
+  id: number;
+}
+
+export interface DeliveryDetailPayload {
+  id?: number | string;
+  salesOrderDetail?: DeliveryEntityReference;
+  salesOrderDetailId?: number;
+  orderDetail?: DeliveryEntityReference;
+  orderDetailId?: number;
+  product?: DeliveryEntityReference;
+  productId?: number;
+  batch?: DeliveryEntityReference;
+  batchId?: number;
+  quantity?: number;
+  qty?: number;
+  deliveredQty?: number;
+  invoicedQuantity?: number;
+  invoicedQty?: number;
+  unitCost?: number;
+  unitPrice?: number;
+  lineTotal?: number;
+  serialNumbers?: string[];
+}
+
+export interface DeliveryPayload {
+  deliveryNo?: string;
+  deliveryDate?: string;
+  status?: string;
+  salesOrder?: DeliveryEntityReference;
+  salesOrderId?: number;
+  order?: DeliveryEntityReference;
+  orderId?: number;
+  customer?: DeliveryEntityReference;
+  customerId?: number;
+  warehouse?: DeliveryEntityReference;
+  warehouseId?: number;
+  deliveryType?: string;
+  remarks?: string;
+  details?: DeliveryDetailPayload[];
+}

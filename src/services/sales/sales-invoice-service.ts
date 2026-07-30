@@ -1,46 +1,429 @@
-import { api } from '@/utils/api.service';
+import { api } from "@/utils/api.service";
+import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
+import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import type {
+  SalesInvoiceDetailFormData,
+  SalesInvoiceFormData,
+  SalesInvoiceListResponse,
+  SalesInvoicePayload,
+  SalesInvoiceRecord,
+  SalesInvoiceSelectOption,
+} from "@/types/sales/sales-invoice";
 
-const BASE_PATH = '/api/sales-invoices';
+const BASE_PATH = "/api/sales-invoices";
+const DELIVERIES_PATH = "/api/deliveries";
 
-export async function fetchSalesInvoices(params: any = {}) {
-  const result = await api.get(BASE_PATH, { params });
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to fetch sales invoices');
-  }
+type FetchSalesInvoiceParams = {
+  page?: number;
+  limit?: number;
+  search?: string;
+};
+
+type UnknownRecord = Record<string, unknown>;
+
+export const emptySalesInvoiceFormData: SalesInvoiceFormData = {
+  invoiceNo: "",
+  invoiceDate: "",
+  dueDate: "",
+  status: "DRAFT",
+  deliveryNote: "",
+  customer: "",
+  warehouse: "",
+  totalAmount: 0,
+  invoiceType: "INVOICE",
+  remarks: "",
+  details: [createSalesInvoiceDetail(1)],
+};
+
+function toApiPage(page: number | undefined) {
+  return Math.max(0, (page ?? 1) - 1);
+}
+
+function normalizeListResponse<T>(data: unknown): SalesInvoiceListResponse<T> {
+  const payload = data as {
+    content?: T[];
+    records?: T[];
+    items?: T[];
+    results?: T[];
+    data?: T[];
+    totalElements?: number;
+    totalRecords?: number;
+    totalItems?: number;
+    total?: number;
+    length?: number;
+  };
+
+  const records =
+    payload?.content ||
+    payload?.records ||
+    payload?.items ||
+    payload?.results ||
+    payload?.data ||
+    (Array.isArray(data) ? data : []);
+
   return {
-    data: result.data?.content || result.data || [],
-    total: result.data?.totalElements || result.data?.length || 0,
+    data: records as T[],
+    total:
+      payload?.totalElements ||
+      payload?.totalRecords ||
+      payload?.totalItems ||
+      payload?.total ||
+      records.length ||
+      0,
   };
 }
 
-export async function getSalesInvoiceById(id: string | number) {
-  const result = await api.get(`${BASE_PATH}/${id}`);
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to fetch sales invoice');
+function formatApiError(result: { status?: number; message?: string; error?: unknown }, fallback: string) {
+  if (typeof result.error === "string" && result.error.trim()) {
+    return `${fallback}: ${result.error}`;
   }
+
+  if (result.error && typeof result.error === "object") {
+    const errorRecord = result.error as UnknownRecord;
+    const details = errorRecord.message || errorRecord.error || errorRecord.detail || errorRecord.path;
+
+    if (details) return `${fallback}: ${String(details)}`;
+
+    return `${fallback}: ${JSON.stringify(result.error)}`;
+  }
+
+  return result.message || fallback;
+}
+
+function toStringValue(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function toNumberValue(value: unknown, fallback = 0) {
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? numericValue : fallback;
+}
+
+function toNullableString(value: string | number | null | undefined) {
+  if (value === null || value === undefined) return undefined;
+  const trimmedValue = String(value).trim();
+  return trimmedValue ? trimmedValue : undefined;
+}
+
+function toNullableNumber(value: string | number | null | undefined) {
+  if (value === null || value === undefined || value === "") return undefined;
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? numericValue : undefined;
+}
+
+function toEntityReference(value: string | number | null | undefined) {
+  const id = toNullableNumber(value);
+  return id ? { id } : undefined;
+}
+
+function isTemporaryUiReference(value: string | number | null | undefined) {
+  if (value === null || value === undefined || value === "") return false;
+  const normalizedValue = String(value).trim();
+  return /^\d{13,}$/.test(normalizedValue) || normalizedValue.includes(":");
+}
+
+function toBackendEntityReference(value: string | number | null | undefined) {
+  if (isTemporaryUiReference(value)) return undefined;
+  return toEntityReference(value);
+}
+
+function readEntityValue(value: unknown, keys: string[] = ["id", "code", "name"]) {
+  if (value === null || value === undefined) return "";
+
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    for (const key of keys) {
+      if (record[key] !== null && record[key] !== undefined) return String(record[key]);
+    }
+    return "";
+  }
+
+  return String(value);
+}
+
+function readEntityLabel(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    return toStringValue(
+      record.name ?? record.title ?? record.invoiceNo ?? record.deliveryNo ?? record.code ?? record.sku ?? record.id,
+      fallback,
+    );
+  }
+  return String(value);
+}
+
+function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
+  ) as T;
+}
+
+function readDetailsCollection(item: UnknownRecord, keys: string[]) {
+  for (const key of keys) {
+    const value = item[key];
+    if (Array.isArray(value) && value.length) return value;
+  }
+
+  for (const key of keys) {
+    const value = item[key];
+    if (Array.isArray(value)) return value;
+  }
+
+  return [];
+}
+
+function getInvoiceNumber(item: UnknownRecord) {
+  return item.invoiceNo ?? item.salesInvoiceNo ?? item.siNo ?? item.documentNo ?? item.code;
+}
+
+function getInvoiceDate(item: UnknownRecord) {
+  return item.invoiceDate ?? item.salesInvoiceDate ?? item.documentDate ?? item.date;
+}
+
+function getDeliveryNumber(item: UnknownRecord) {
+  return item.deliveryNo ?? item.deliveryNumber ?? item.deliveryNoteNo ?? item.dnNo ?? item.documentNo ?? item.code;
+}
+
+export function createSalesInvoiceDetail(id: number): SalesInvoiceDetailFormData {
+  return {
+    id,
+    deliveryNoteDetail: "",
+    product: "",
+    quantity: 0,
+    unitPrice: 0,
+    lineTotal: 0,
+  };
+}
+
+export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceRecord {
+  const item = (record || {}) as UnknownRecord;
+  const deliveryNote = item.deliveryNote ?? item.delivery;
+  const customer = item.customer ?? item.businessPartner ?? (deliveryNote as UnknownRecord | undefined)?.customer;
+  const warehouse = item.warehouse ?? (deliveryNote as UnknownRecord | undefined)?.warehouse;
+
+  return {
+    id: toNumberValue(item.id, index + 1),
+    invoiceNo: toStringValue(getInvoiceNumber(item)),
+    invoiceDate: toStringValue(getInvoiceDate(item)),
+    dueDate: toStringValue(item.dueDate),
+    deliveryNote: readEntityLabel(deliveryNote),
+    deliveryNoteId: readEntityValue(deliveryNote, ["id"]),
+    customer: readEntityLabel(customer),
+    customerId: readEntityValue(customer, ["id"]),
+    warehouse: readEntityLabel(warehouse),
+    warehouseId: readEntityValue(warehouse, ["id"]),
+    status: toStringValue(item.status, "DRAFT"),
+    invoiceType: toStringValue(item.invoiceType ?? item.type, "INVOICE"),
+    totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
+  };
+}
+
+export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData {
+  const item = (record || {}) as UnknownRecord;
+  const deliveryNote = item.deliveryNote ?? item.delivery;
+  const customer = item.customer ?? item.businessPartner ?? (deliveryNote as UnknownRecord | undefined)?.customer;
+  const warehouse = item.warehouse ?? (deliveryNote as UnknownRecord | undefined)?.warehouse;
+  const details = readDetailsCollection(item, ["details", "invoiceDetails", "salesInvoiceDetails", "salesInvoiceLines", "invoiceLines", "lines", "items"]);
+
+  return {
+    invoiceNo: toStringValue(getInvoiceNumber(item)),
+    invoiceDate: toStringValue(getInvoiceDate(item)),
+    dueDate: toStringValue(item.dueDate),
+    status: toStringValue(item.status, "DRAFT"),
+    deliveryNote: readEntityValue(deliveryNote, ["id"]),
+    customer: readEntityValue(customer, ["id"]),
+    warehouse: readEntityValue(warehouse, ["id"]),
+    totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
+    invoiceType: toStringValue(item.invoiceType ?? item.type, "INVOICE"),
+    remarks: toStringValue(item.remarks ?? item.notes),
+    details: details.length ? details.map((detail, index) => mapSalesInvoiceDetailToFormData(detail, index)) : [createSalesInvoiceDetail(1)],
+  };
+}
+
+function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoiceDetailFormData {
+  const item = (record || {}) as UnknownRecord;
+  const deliveryNoteDetail = item.deliveryNoteDetail ?? item.deliveryDetail;
+  const product = item.product ?? item.item;
+  const quantity = toNumberValue(item.quantity ?? item.qty ?? item.invoiceQty);
+  const unitPrice = toNumberValue(item.unitPrice ?? item.price);
+  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, quantity * unitPrice);
+
+  return {
+    id: toNumberValue(item.id, index + 1),
+    apiId: toStringValue(item.id),
+    deliveryNoteDetail: readEntityValue(deliveryNoteDetail, ["id"]),
+    product: readEntityValue(product, ["id"]),
+    productName: readEntityLabel(product),
+    quantity,
+    unitPrice,
+    lineTotal,
+  };
+}
+
+export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesInvoicePayload {
+  const deliveryNoteReference = toEntityReference(formData.deliveryNote);
+  const customerReference = toEntityReference(formData.customer);
+  const warehouseReference = toEntityReference(formData.warehouse);
+
+  const details = formData.details
+    .map((detail) => {
+      const deliveryNoteDetailReference = toBackendEntityReference(detail.deliveryNoteDetail);
+      const productReference = toEntityReference(detail.product);
+
+      return cleanPayload({
+        id: detail.apiId,
+        deliveryNoteDetail: deliveryNoteDetailReference,
+        deliveryNoteDetailId: deliveryNoteDetailReference?.id,
+        deliveryDetail: deliveryNoteDetailReference,
+        deliveryDetailId: deliveryNoteDetailReference?.id,
+        product: productReference,
+        productId: productReference?.id,
+        quantity: toNullableNumber(detail.quantity),
+        qty: toNullableNumber(detail.quantity),
+        invoiceQty: toNullableNumber(detail.quantity),
+        unitPrice: toNullableNumber(detail.unitPrice),
+        price: toNullableNumber(detail.unitPrice),
+        lineTotal: toNullableNumber(detail.lineTotal),
+        totalPrice: toNullableNumber(detail.lineTotal),
+        amount: toNullableNumber(detail.lineTotal),
+      });
+    })
+    .filter((detail) => detail.product || detail.productId || detail.quantity || detail.qty || detail.unitPrice);
+
+  return cleanPayload({
+    invoiceNo: toNullableString(formData.invoiceNo),
+    invoiceDate: toNullableString(formData.invoiceDate),
+    dueDate: toNullableString(formData.dueDate),
+    status: toNullableString(formData.status),
+    deliveryNote: deliveryNoteReference,
+    deliveryNoteId: deliveryNoteReference?.id,
+    delivery: deliveryNoteReference,
+    deliveryId: deliveryNoteReference?.id,
+    customer: customerReference,
+    customerId: customerReference?.id,
+    warehouse: warehouseReference,
+    warehouseId: warehouseReference?.id,
+    totalAmount: toNullableNumber(formData.totalAmount),
+    invoiceType: toNullableString(formData.invoiceType),
+    remarks: toNullableString(formData.remarks),
+    details,
+  });
+}
+
+export async function fetchSalesInvoices(params: FetchSalesInvoiceParams = {}): Promise<SalesInvoiceListResponse<SalesInvoiceRecord>> {
+  const page = toApiPage(params.page);
+  const limit = params.limit ?? 10;
+  const search = params.search ?? "";
+
+  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search } });
+  if (!result.success) throw new Error(formatApiError(result, "Failed to fetch sales invoices"));
+
+  const response = normalizeListResponse<unknown>(result.data);
+  return {
+    data: response.data.map(mapSalesInvoiceRecord),
+    total: response.total,
+  };
+}
+
+export async function getSalesInvoice(id: string | number): Promise<SalesInvoiceFormData> {
+  const result = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to fetch sales invoice"));
+  return mapSalesInvoiceToFormData(result.data);
+}
+
+export async function createSalesInvoice(data: SalesInvoicePayload) {
+  const result = await api.post(BASE_PATH, data);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to create sales invoice"));
   return result.data;
 }
 
-export async function createSalesInvoice(data: any) {
-  const result = await api.post(BASE_PATH, data);
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to create sales invoice');
-  }
+export async function updateSalesInvoice(id: string | number, data: SalesInvoicePayload) {
+  const result = await api.put(`${BASE_PATH}/${encodeURIComponent(String(id))}`, data);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to update sales invoice"));
+  return result.data;
+}
+
+export async function deleteSalesInvoice(id: string | number) {
+  const result = await api.delete(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to delete sales invoice"));
   return result.data;
 }
 
 export async function updateSalesInvoiceStatus(id: string | number, status: string) {
-  const result = await api.put(`${BASE_PATH}/${id}/status?status=${status}`);
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to update sales invoice status');
-  }
+  const result = await api.put(`${BASE_PATH}/${encodeURIComponent(String(id))}/status?status=${encodeURIComponent(status)}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to update sales invoice status"));
   return result.data;
 }
 
 export async function getUnpaidSalesInvoices(customerId: string | number) {
-  const result = await api.get(`${BASE_PATH}/unpaid?customerId=${customerId}`);
-  if (!result.success) {
-    throw new Error(result.message || 'Failed to fetch unpaid sales invoices');
-  }
+  const result = await api.get(`${BASE_PATH}/unpaid`, { params: { customerId } });
+  if (!result.success) throw new Error(formatApiError(result, "Failed to fetch unpaid sales invoices"));
   return result.data;
+}
+
+async function fetchDeliveryDependencyOptions(): Promise<{
+  deliveryNotes: SalesInvoiceSelectOption[];
+  deliveryNoteDetails: SalesInvoiceSelectOption[];
+}> {
+  const result = await api.get(DELIVERIES_PATH, { params: { page: 0, size: 500, limit: 500, search: "" } });
+  if (!result.success) throw new Error(formatApiError(result, "Failed to fetch deliveries"));
+
+  const response = normalizeListResponse<unknown>(result.data);
+  const deliveryNotes: SalesInvoiceSelectOption[] = [];
+  const deliveryNoteDetails: SalesInvoiceSelectOption[] = [];
+
+  response.data.forEach((delivery, deliveryIndex) => {
+    const item = (delivery || {}) as UnknownRecord;
+    const customer = item.customer ?? item.businessPartner;
+    const deliveryNo = toStringValue(getDeliveryNumber(item), `Delivery #${deliveryIndex + 1}`);
+    const deliveryId = item.id ?? deliveryIndex + 1;
+
+    deliveryNotes.push({
+      value: String(deliveryId),
+      label: deliveryNo,
+      meta: readEntityLabel(customer) || toStringValue(item.status),
+    });
+
+    const details = readDetailsCollection(item, ["details", "invoiceDetails", "salesInvoiceDetails", "salesInvoiceLines", "invoiceLines", "lines", "items"]);
+    details.forEach((detail, detailIndex) => {
+      const detailItem = (detail || {}) as UnknownRecord;
+      const product = detailItem.product ?? detailItem.item;
+      const detailId = detailItem.id ?? `${deliveryId}:${detailIndex}`;
+      const quantity = toNumberValue(detailItem.quantity ?? detailItem.qty ?? detailItem.deliveredQty);
+
+      deliveryNoteDetails.push({
+        value: String(detailId),
+        label: `${deliveryNo} / ${readEntityLabel(product, `Line ${detailIndex + 1}`)}`,
+        meta: quantity ? `Qty: ${quantity}` : undefined,
+      });
+    });
+  });
+
+  return { deliveryNotes, deliveryNoteDetails };
+}
+
+export async function fetchSalesInvoiceDependencyOptions(): Promise<{
+  customers: SalesInvoiceSelectOption[];
+  warehouses: SalesInvoiceSelectOption[];
+  products: SalesInvoiceSelectOption[];
+  deliveryNotes: SalesInvoiceSelectOption[];
+  deliveryNoteDetails: SalesInvoiceSelectOption[];
+}> {
+  const [customers, warehouses, products, deliveryDependencies] = await Promise.all([
+    fetchBusinessPartnerOptions(),
+    fetchWarehouseOptions(),
+    fetchProductOptions(),
+    fetchDeliveryDependencyOptions(),
+  ]);
+
+  return {
+    customers,
+    warehouses,
+    products,
+    deliveryNotes: deliveryDependencies.deliveryNotes,
+    deliveryNoteDetails: deliveryDependencies.deliveryNoteDetails,
+  };
 }

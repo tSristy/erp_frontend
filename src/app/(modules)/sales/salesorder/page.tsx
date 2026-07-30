@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { SalesOrderData } from "@/types/sales/sales";
-import { fetchSalesOrders } from "@/services/sales/sales-service";
+import type { SalesOrderRecord } from "@/types/sales/sales-order";
+import { deleteSalesOrder, fetchSalesOrders } from "@/services/sales/sales-order-service";
 
-const columns: Column<SalesOrderData>[] = [
+const columns: Column<SalesOrderRecord>[] = [
   {
     header: "Order No",
     key: "orderNo",
@@ -64,11 +64,13 @@ function getStatusVariant(status: string) {
 
 export default function OrderPage() {
   const router = useRouter();
-  const [data, setData] = useState<SalesOrderData[]>([]);
+  const [data, setData] = useState<SalesOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const itemsPerPage = 10;
   const permissions = ["sales-create", "sales-edit", "sales-view", "sales-delete"];
@@ -82,6 +84,7 @@ export default function OrderPage() {
     async function loadRecords() {
       try {
         setLoading(true);
+        setErrorMessage("");
         const result = await fetchSalesOrders({ page: currentPage, limit: itemsPerPage, search: searchTerm });
         if (!cancelled) {
           setData(result.data);
@@ -92,6 +95,7 @@ export default function OrderPage() {
         if (!cancelled) {
           setData([]);
           setTotalItems(0);
+          setErrorMessage(error instanceof Error ? error.message : "Failed to fetch sales orders.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -103,18 +107,32 @@ export default function OrderPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [currentPage, searchTerm, reloadKey]);
 
   const goToNew = () => {
-    router.push("/sales/salesorder/manage?mode=create");
+    router.push("/sales/salesorder/new");
   };
 
   const goToEdit = (id: number) => {
-    router.push(`/sales/salesorder/manage?mode=edit&id=${id}`);
+    router.push(`/sales/salesorder/${id}`);
   };
 
   const goToView = (id: number) => {
-    router.push(`/sales/salesorder/manage?mode=view&id=${id}`);
+    router.push(`/sales/salesorder/${id}?mode=view`);
+  };
+
+  const handleDelete = async (record: SalesOrderRecord) => {
+    const confirmed = window.confirm(`Delete sales order ${record.orderNo || record.id}?`);
+    if (!confirmed) return;
+
+    try {
+      setErrorMessage("");
+      await deleteSalesOrder(record.id);
+      setReloadKey((previous) => previous + 1);
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete sales order.");
+    }
   };
 
   return (
@@ -137,6 +155,12 @@ export default function OrderPage() {
         )}
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
         <input
@@ -146,7 +170,7 @@ export default function OrderPage() {
             setSearchTerm(event.target.value);
             setCurrentPage(1);
           }}
-          placeholder="Search sales documents..."
+          placeholder="Search sales orders..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
         />
       </div>
@@ -187,7 +211,7 @@ export default function OrderPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToView(record.id)}
         />
       )}

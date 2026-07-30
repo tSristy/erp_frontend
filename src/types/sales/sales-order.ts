@@ -1,0 +1,107 @@
+export type SalesOrderStatus = "DRAFT" | "CONFIRMED" | "SHIPPED" | "INVOICED" | "CANCELLED" | string;
+export type SalesOrderType = "STANDARD" | "RETURN" | string;
+
+export interface SalesOrderListResponse<T> {
+  data: T[];
+  total: number;
+}
+
+export interface SalesOrderSelectOption {
+  value: string;
+  label: string;
+  meta?: string;
+}
+
+export interface SalesOrderFieldConfig {
+  key: string;
+  label: string;
+  type: "text" | "number" | "date" | "select" | "textarea";
+  required?: boolean;
+  placeholder?: string;
+  options?: SalesOrderSelectOption[];
+  colSpan?: "full";
+}
+
+export interface SalesOrderRecord {
+  id: number;
+  orderNo: string;
+  orderDate: string;
+  customer: string;
+  customerId: string;
+  warehouse: string;
+  warehouseId: string;
+  status: SalesOrderStatus;
+  orderType: SalesOrderType;
+  referenceOrder: string;
+  referenceOrderId: string;
+  salesQuotation: string;
+  salesQuotationId: string;
+  totalAmount: number;
+}
+
+export interface SalesOrderDetailFormData {
+  id: number;
+  apiId?: number | string;
+  product: string;
+  productName?: string;
+  productSerialTracked?: boolean;
+  quantity: number;
+  shippedQuantity: number;
+  returnedQuantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface SalesOrderFormData {
+  orderNo: string;
+  orderDate: string;
+  status: SalesOrderStatus;
+  customer: string;
+  warehouse: string;
+  salesQuotation: string;
+  totalAmount: number;
+  orderType: SalesOrderType;
+  referenceOrder: string;
+  remarks: string;
+  details: SalesOrderDetailFormData[];
+}
+
+export interface SalesOrderEntityReference {
+  id: number;
+}
+
+export interface SalesOrderDetailPayload {
+  id?: number | string;
+  product?: SalesOrderEntityReference;
+  productId?: number;
+  quantity?: number;
+  qty?: number;
+  orderedQty?: number;
+  shippedQuantity?: number;
+  shippedQty?: number;
+  returnedQuantity?: number;
+  returnedQty?: number;
+  unitPrice?: number;
+  lineTotal?: number;
+  totalPrice?: number;
+}
+
+export interface SalesOrderPayload {
+  orderNo?: string;
+  orderDate?: string;
+  status?: string;
+  customer?: SalesOrderEntityReference;
+  customerId?: number;
+  warehouse?: SalesOrderEntityReference;
+  warehouseId?: number;
+  salesQuotation?: SalesOrderEntityReference;
+  quotation?: SalesOrderEntityReference;
+  salesQuotationId?: number;
+  quotationId?: number;
+  totalAmount?: number;
+  orderType?: string;
+  referenceOrder?: SalesOrderEntityReference;
+  referenceOrderId?: number;
+  remarks?: string;
+  details?: SalesOrderDetailPayload[];
+}

@@ -5,10 +5,10 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { DeliveryNoteData } from "@/types/sales/sales";
-import { fetchDeliveryNotes } from "@/services/sales/sales-service";
+import type { DeliveryRecord } from "@/types/sales/delivery";
+import { deleteDelivery, fetchDeliveries } from "@/services/sales/delivery-service";
 
-const columns: Column<DeliveryNoteData>[] = [
+const columns: Column<DeliveryRecord>[] = [
   {
     header: "Delivery No",
     key: "deliveryNo",
@@ -30,6 +30,11 @@ const columns: Column<DeliveryNoteData>[] = [
     render: (record) => <span className="text-slate-500">{formatValue(record.customer)}</span>,
   },
   {
+    header: "Warehouse",
+    key: "warehouse",
+    render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
+  },
+  {
     header: "Delivery Type",
     key: "deliveryType",
     render: (record) => <span className="text-slate-500">{formatValue(record.deliveryType)}</span>,
@@ -39,20 +44,11 @@ const columns: Column<DeliveryNoteData>[] = [
     key: "status",
     render: (record) => <Badge variant={getStatusVariant(String(record.status))}>{formatValue(record.status)}</Badge>,
   },
-  {
-    header: "Date",
-    key: "deliveryDate",
-    render: (record) => <span className="text-slate-500">{formatValue(record.deliveryDate)}</span>,
-  },
 ];
 
 function formatValue(value: string | number | boolean | undefined) {
   if (typeof value === "boolean") return value ? "Yes" : "No";
   return String(value ?? "—").replaceAll("_", " ");
-}
-
-function formatCurrency(value: number | undefined) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "BDT", maximumFractionDigits: 0 }).format(value ?? 0);
 }
 
 function getStatusVariant(status: string) {
@@ -64,11 +60,13 @@ function getStatusVariant(status: string) {
 
 export default function DeliveryNotePage() {
   const router = useRouter();
-  const [data, setData] = useState<DeliveryNoteData[]>([]);
+  const [data, setData] = useState<DeliveryRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const itemsPerPage = 10;
   const permissions = ["sales-create", "sales-edit", "sales-view", "sales-delete"];
@@ -82,7 +80,8 @@ export default function DeliveryNotePage() {
     async function loadRecords() {
       try {
         setLoading(true);
-        const result = await fetchDeliveryNotes({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+        setErrorMessage("");
+        const result = await fetchDeliveries({ page: currentPage, limit: itemsPerPage, search: searchTerm });
         if (!cancelled) {
           setData(result.data);
           setTotalItems(result.total);
@@ -92,6 +91,7 @@ export default function DeliveryNotePage() {
         if (!cancelled) {
           setData([]);
           setTotalItems(0);
+          setErrorMessage(error instanceof Error ? error.message : "Failed to fetch deliveries.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -103,18 +103,32 @@ export default function DeliveryNotePage() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [currentPage, searchTerm, reloadKey]);
 
   const goToNew = () => {
-    router.push("/sales/deliverynote/manage?mode=create");
+    router.push("/sales/deliverynote/new");
   };
 
   const goToEdit = (id: number) => {
-    router.push(`/sales/deliverynote/manage?mode=edit&id=${id}`);
+    router.push(`/sales/deliverynote/${id}`);
   };
 
   const goToView = (id: number) => {
-    router.push(`/sales/deliverynote/manage?mode=view&id=${id}`);
+    router.push(`/sales/deliverynote/${id}?mode=view`);
+  };
+
+  const handleDelete = async (record: DeliveryRecord) => {
+    const confirmed = window.confirm(`Delete delivery ${record.deliveryNo || record.id}?`);
+    if (!confirmed) return;
+
+    try {
+      setErrorMessage("");
+      await deleteDelivery(record.id);
+      setReloadKey((previous) => previous + 1);
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete delivery.");
+    }
   };
 
   return (
@@ -137,6 +151,12 @@ export default function DeliveryNotePage() {
         )}
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
         <input
@@ -146,7 +166,7 @@ export default function DeliveryNotePage() {
             setSearchTerm(event.target.value);
             setCurrentPage(1);
           }}
-          placeholder="Search sales documents..."
+          placeholder="Search deliveries..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
         />
       </div>
@@ -187,7 +207,7 @@ export default function DeliveryNotePage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToView(record.id)}
         />
       )}

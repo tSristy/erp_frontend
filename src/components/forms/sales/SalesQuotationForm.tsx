@@ -1,25 +1,35 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type {
-  SalesQuotationFormData,
   SalesQuotationDetailFormData,
-  SalesFieldConfig,
-} from "@/types/sales/sales";
+  SalesQuotationFieldConfig,
+  SalesQuotationFormData,
+  SalesQuotationSelectOption,
+} from "@/types/sales/sales-quotation";
 import {
-  emptySalesQuotationFormData,
-  findSalesQuotationFormData,
+  buildSalesQuotationPayload,
+  createSalesQuotation,
   createSalesQuotationDetail,
-  salesSelectOptions,
-} from "@/services/sales/sales-service";
+  emptySalesQuotationFormData,
+  fetchSalesQuotationDependencyOptions,
+  getSalesQuotation,
+  updateSalesQuotation,
+} from "@/services/sales/sales-quotation-service";
 
 type SalesFormMode = "create" | "edit" | "view";
 
 type SalesQuotationFormProps = {
   mode?: SalesFormMode;
   id?: string | null;
+};
+
+type SelectOptionsState = {
+  customers: SalesQuotationSelectOption[];
+  warehouses: SalesQuotationSelectOption[];
+  products: SalesQuotationSelectOption[];
 };
 
 const quotationStatusOptions = [
@@ -30,23 +40,11 @@ const quotationStatusOptions = [
   { value: "EXPIRED", label: "Expired" },
 ];
 
-const headerFields: SalesFieldConfig[] = [
-  { key: "quotationNo", label: "Quotation No", type: "text", colSpan: "full" },
-  { key: "quotationDate", label: "Quotation Date", type: "date" },
-  { key: "validUntil", label: "Valid Until", type: "date" },
-  { key: "status", label: "Status", type: "select", options: quotationStatusOptions },
-  { key: "customer", label: "Customer", type: "select", options: salesSelectOptions.customers },
-  { key: "warehouse", label: "Warehouse", type: "select", options: salesSelectOptions.warehouses },
-  { key: "totalAmount", label: "Total Amount", type: "number" },
-];
-
-const lineFields: SalesFieldConfig[] = [
-  { key: "product", label: "Product", type: "select", options: salesSelectOptions.products },
-  { key: "quantity", label: "Quantity", type: "number" },
-  { key: "orderedQuantity", label: "Ordered Quantity", type: "number" },
-  { key: "unitPrice", label: "Unit Price", type: "number" },
-  { key: "lineTotal", label: "Line Total", type: "number" },
-];
+const emptySelectOptions: SelectOptionsState = {
+  customers: [],
+  warehouses: [],
+  products: [],
+};
 
 export default function SalesQuotationForm({
   mode = "create",
@@ -55,17 +53,90 @@ export default function SalesQuotationForm({
   const router = useRouter();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<SalesQuotationFormData>(() =>
-    mode === "create" || !id
-      ? emptySalesQuotationFormData
-      : findSalesQuotationFormData(id),
-  );
+  const [formData, setFormData] = useState<SalesQuotationFormData>(emptySalesQuotationFormData);
+  const [selectOptions, setSelectOptions] = useState<SelectOptionsState>(emptySelectOptions);
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const pageTitle = isViewMode
     ? "View Sales Quotation"
     : isEditMode
       ? "Edit Sales Quotation"
       : "Create New Sales Quotation";
+
+  const headerFields = useMemo<SalesQuotationFieldConfig[]>(() => [
+    { key: "quotationNo", label: "Quotation No", type: "text", colSpan: "full" },
+    { key: "quotationDate", label: "Quotation Date", type: "date" },
+    { key: "validUntil", label: "Valid Until", type: "date" },
+    { key: "status", label: "Status", type: "select", options: quotationStatusOptions },
+    { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
+    { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
+    { key: "totalAmount", label: "Total Amount", type: "number" },
+    { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
+  ], [selectOptions.customers, selectOptions.warehouses]);
+
+  const lineFields = useMemo<SalesQuotationFieldConfig[]>(() => [
+    { key: "product", label: "Product", type: "select", options: selectOptions.products },
+    { key: "quantity", label: "Quantity", type: "number" },
+    { key: "orderedQuantity", label: "Ordered Quantity", type: "number" },
+    { key: "unitPrice", label: "Unit Price", type: "number" },
+    { key: "lineTotal", label: "Line Total", type: "number" },
+  ], [selectOptions.products]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadDependencies() {
+      try {
+        const options = await fetchSalesQuotationDependencyOptions();
+        if (!cancelled) setSelectOptions(options);
+      } catch (error) {
+        console.error("Failed to load sales quotation dropdowns:", error);
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load sales quotation dropdowns.");
+        }
+      }
+    }
+
+    loadDependencies();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadSalesQuotation() {
+      if ((!isEditMode && !isViewMode) || !id) {
+        setFormData({ ...emptySalesQuotationFormData, details: [createSalesQuotationDetail(1)] });
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const quotation = await getSalesQuotation(id);
+        if (!cancelled) setFormData(quotation);
+      } catch (error) {
+        console.error("Failed to load sales quotation:", error);
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load sales quotation.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadSalesQuotation();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
 
   const updateForm = <K extends keyof SalesQuotationFormData>(
     key: K,
@@ -110,22 +181,17 @@ export default function SalesQuotationForm({
   const removeDetail = (detailId: number) => {
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
-      const safeDetails =
-        details.length > 0 ? details : [createSalesQuotationDetail(1)];
+      const safeDetails = details.length > 0 ? details : [createSalesQuotationDetail(1)];
       const totalAmount = safeDetails.reduce(
         (total, detail) => total + Number(detail.lineTotal ?? 0),
         0,
       );
 
-      return {
-        ...previous,
-        details: safeDetails,
-        totalAmount,
-      };
+      return { ...previous, details: safeDetails, totalAmount };
     });
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -133,12 +199,41 @@ export default function SalesQuotationForm({
       return;
     }
 
-    console.log(
-      isEditMode ? "Updating sales document:" : "Creating sales document:",
-      { id, ...formData },
-    );
-    router.push("/sales/salesquotation");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      const payload = buildSalesQuotationPayload(formData);
+      if (isEditMode && id) {
+        await updateSalesQuotation(id, payload);
+      } else {
+        await createSalesQuotation(payload);
+      }
+
+      router.push("/sales/salesquotation");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to save sales quotation:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to save sales quotation.");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading sales quotation...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
@@ -161,14 +256,21 @@ export default function SalesQuotationForm({
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -177,7 +279,7 @@ export default function SalesQuotationForm({
             description="Main document information and customer/warehouse references."
             fields={headerFields}
             formData={formData}
-            disabled={isViewMode}
+            disabled={isViewMode || saving}
             onChange={updateForm}
           />
 
@@ -186,7 +288,7 @@ export default function SalesQuotationForm({
             description="Add products, quantity, price, and ordered quantity tracking."
             fields={lineFields}
             details={formData.details}
-            disabled={isViewMode}
+            disabled={isViewMode || saving}
             onAdd={addDetail}
             onRemove={removeDetail}
             onChange={updateDetail}
@@ -226,7 +328,7 @@ function SalesFormSection<T extends object>({
 }: {
   title: string;
   description?: string;
-  fields: SalesFieldConfig[];
+  fields: SalesQuotationFieldConfig[];
   formData: T;
   disabled: boolean;
   onChange: <K extends keyof T>(key: K, value: T[K]) => void;
@@ -270,7 +372,7 @@ function SalesDetailSection({
 }: {
   title: string;
   description: string;
-  fields: SalesFieldConfig[];
+  fields: SalesQuotationFieldConfig[];
   details: SalesQuotationDetailFormData[];
   disabled: boolean;
   onAdd: () => void;
@@ -326,7 +428,7 @@ function SalesDetailSection({
                   key={field.key}
                   field={field}
                   value={detail[field.key as keyof SalesQuotationDetailFormData]}
-                  disabled={disabled}
+                  disabled={disabled || field.key === "lineTotal"}
                   onChange={(value) =>
                     onChange(
                       detail.id,
@@ -350,7 +452,7 @@ function SalesField({
   disabled,
   onChange,
 }: {
-  field: SalesFieldConfig;
+  field: SalesQuotationFieldConfig;
   value: unknown;
   disabled: boolean;
   onChange: (value: string | number) => void;

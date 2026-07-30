@@ -5,10 +5,13 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { SalesQuotationData } from "@/types/sales/sales";
-import { fetchSalesQuotations } from "@/services/sales/sales-service";
+import type { SalesQuotationRecord } from "@/types/sales/sales-quotation";
+import {
+  deleteSalesQuotation,
+  fetchSalesQuotations,
+} from "@/services/sales/sales-quotation-service";
 
-const columns: Column<SalesQuotationData>[] = [
+const columns: Column<SalesQuotationRecord>[] = [
   {
     header: "Quotation No",
     key: "quotationNo",
@@ -64,11 +67,13 @@ function getStatusVariant(status: string) {
 
 export default function QuotationPage() {
   const router = useRouter();
-  const [data, setData] = useState<SalesQuotationData[]>([]);
+  const [data, setData] = useState<SalesQuotationRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const itemsPerPage = 10;
   const permissions = ["sales-create", "sales-edit", "sales-view", "sales-delete"];
@@ -82,6 +87,7 @@ export default function QuotationPage() {
     async function loadRecords() {
       try {
         setLoading(true);
+        setErrorMessage("");
         const result = await fetchSalesQuotations({ page: currentPage, limit: itemsPerPage, search: searchTerm });
         if (!cancelled) {
           setData(result.data);
@@ -92,6 +98,7 @@ export default function QuotationPage() {
         if (!cancelled) {
           setData([]);
           setTotalItems(0);
+          setErrorMessage(error instanceof Error ? error.message : "Failed to fetch sales quotations.");
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -103,18 +110,32 @@ export default function QuotationPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [currentPage, searchTerm, reloadKey]);
 
   const goToNew = () => {
-    router.push("/sales/salesquotation/manage?mode=create");
+    router.push("/sales/salesquotation/new");
   };
 
   const goToEdit = (id: number) => {
-    router.push(`/sales/salesquotation/manage?mode=edit&id=${id}`);
+    router.push(`/sales/salesquotation/${id}`);
   };
 
   const goToView = (id: number) => {
-    router.push(`/sales/salesquotation/manage?mode=view&id=${id}`);
+    router.push(`/sales/salesquotation/${id}?mode=view`);
+  };
+
+  const handleDelete = async (record: SalesQuotationRecord) => {
+    const confirmed = window.confirm(`Delete sales quotation ${record.quotationNo || record.id}?`);
+    if (!confirmed) return;
+
+    try {
+      setErrorMessage("");
+      await deleteSalesQuotation(record.id);
+      setReloadKey((previous) => previous + 1);
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete sales quotation.");
+    }
   };
 
   return (
@@ -137,6 +158,12 @@ export default function QuotationPage() {
         )}
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
         <input
@@ -146,7 +173,7 @@ export default function QuotationPage() {
             setSearchTerm(event.target.value);
             setCurrentPage(1);
           }}
-          placeholder="Search sales documents..."
+          placeholder="Search sales quotations..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
         />
       </div>
@@ -187,7 +214,7 @@ export default function QuotationPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToView(record.id)}
         />
       )}

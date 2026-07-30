@@ -1,0 +1,90 @@
+export type SalesQuotationStatus = "DRAFT" | "SENT" | "ACCEPTED" | "REJECTED" | "EXPIRED" | string;
+
+export interface SalesQuotationListResponse<T> {
+  data: T[];
+  total: number;
+}
+
+export interface SalesQuotationSelectOption {
+  value: string;
+  label: string;
+  meta?: string;
+}
+
+export interface SalesQuotationEntityReference {
+  id: number;
+}
+
+export interface SalesQuotationFieldConfig {
+  key: string;
+  label: string;
+  type: "text" | "number" | "date" | "select" | "textarea";
+  required?: boolean;
+  placeholder?: string;
+  options?: SalesQuotationSelectOption[];
+  colSpan?: "full";
+}
+
+export interface SalesQuotationRecord {
+  id: number;
+  quotationNo: string;
+  quotationDate: string;
+  validUntil: string;
+  customer: string;
+  customerId: string;
+  warehouse: string;
+  warehouseId: string;
+  status: SalesQuotationStatus;
+  totalAmount: number;
+}
+
+export interface SalesQuotationDetailFormData {
+  id: number;
+  apiId?: number | string;
+  product: string;
+  productName?: string;
+  quantity: number;
+  orderedQuantity: number;
+  unitPrice: number;
+  lineTotal: number;
+}
+
+export interface SalesQuotationFormData {
+  quotationNo: string;
+  quotationDate: string;
+  validUntil: string;
+  status: SalesQuotationStatus;
+  customer: string;
+  warehouse: string;
+  totalAmount: number;
+  remarks: string;
+  details: SalesQuotationDetailFormData[];
+}
+
+export interface SalesQuotationDetailPayload {
+  id?: number | string;
+  product?: SalesQuotationEntityReference;
+  productId?: number;
+  quantity?: number;
+  qty?: number;
+  quotedQty?: number;
+  orderedQuantity?: number;
+  orderedQty?: number;
+  unitPrice?: number;
+  lineTotal?: number;
+  totalPrice?: number;
+}
+
+export interface SalesQuotationPayload {
+  quotationNo?: string;
+  quotationDate?: string;
+  validUntil?: string;
+  status?: string;
+  customer?: SalesQuotationEntityReference;
+  customerId?: number;
+  warehouse?: SalesQuotationEntityReference;
+  warehouseId?: number;
+  totalAmount?: number;
+  remarks?: string;
+  details?: SalesQuotationDetailPayload[];
+}

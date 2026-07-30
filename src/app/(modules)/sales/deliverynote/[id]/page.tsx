@@ -1,10 +1,22 @@
+"use client";
+
+import { useParams, useSearchParams } from "next/navigation";
 import DeliveryNoteForm from "@/components/forms/sales/DeliveryNoteForm";
 
-type EditPageProps = {
-  params: Promise<{ id: string }>;
+type DeliveryNoteRouteParams = {
+  id?: string;
 };
 
-export default async function DeliveryNoteEditPage({ params }: EditPageProps) {
-  const { id } = await params;
-  return <DeliveryNoteForm mode="edit" id={id} />;
+export default function DeliveryNoteDetailsPage() {
+  const params = useParams<DeliveryNoteRouteParams>();
+  const searchParams = useSearchParams();
+  const isViewMode = searchParams.get("mode") === "view";
+
+  return (
+    <DeliveryNoteForm
+      key={`${isViewMode ? "view" : "edit"}:${params.id ?? "unknown"}`}
+      mode={isViewMode ? "view" : "edit"}
+      id={params.id ?? null}
+    />
+  );
 }
