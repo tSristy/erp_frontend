@@ -30,6 +30,17 @@ const columns: Column<SalesOrderRecord>[] = [
     render: (record) => <span className="text-slate-500">{formatValue(record.orderType)}</span>,
   },
   {
+    header: "Reference Order",
+    key: "referenceOrder",
+    render: (record) => (
+      <span className="text-slate-500">
+        {String(record.orderType).toUpperCase() === "RETURN"
+          ? formatValue(record.referenceOrder || record.referenceOrderId)
+          : "—"}
+      </span>
+    ),
+  },
+  {
     header: "Warehouse",
     key: "warehouse",
     render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
@@ -140,7 +151,7 @@ export default function OrderPage() {
       <div className="mb-10 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Sales Orders</h1>
-          <p className="text-xs font-medium text-slate-500">Manage confirmed customer sales orders and order lines.</p>
+          <p className="text-xs font-medium text-slate-500">Manage standard and return sales orders with backend-confirmed order lines.</p>
         </div>
 
         {canCreate && (

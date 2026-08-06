@@ -176,8 +176,14 @@ export function createSalesQuotationDetail(id: number): SalesQuotationDetailForm
 
 export function mapSalesQuotationRecord(record: unknown, index = 0): SalesQuotationRecord {
   const item = (record || {}) as UnknownRecord;
-  const customer = item.customer ?? item.businessPartner ?? item.client;
-  const warehouse = item.warehouse;
+  const customer =
+    item.customer ??
+    item.businessPartner ??
+    item.client ??
+    item.customerId ??
+    item.businessPartnerId ??
+    item.clientId;
+  const warehouse = item.warehouse ?? item.warehouseId;
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -195,8 +201,14 @@ export function mapSalesQuotationRecord(record: unknown, index = 0): SalesQuotat
 
 export function mapSalesQuotationToFormData(record: unknown): SalesQuotationFormData {
   const item = (record || {}) as UnknownRecord;
-  const customer = item.customer ?? item.businessPartner ?? item.client;
-  const warehouse = item.warehouse;
+  const customer =
+    item.customer ??
+    item.businessPartner ??
+    item.client ??
+    item.customerId ??
+    item.businessPartnerId ??
+    item.clientId;
+  const warehouse = item.warehouse ?? item.warehouseId;
   const details = readDetailsCollection(item, ["details", "quotationDetails", "salesQuotationDetails", "quotationLines", "lines", "items"]);
 
   return {
@@ -216,7 +228,7 @@ export function mapSalesQuotationToFormData(record: unknown): SalesQuotationForm
 
 function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuotationDetailFormData {
   const item = (record || {}) as UnknownRecord;
-  const product = item.product ?? item.item;
+  const product = item.product ?? item.item ?? item.productId ?? item.itemId;
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.quotedQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, quantity * unitPrice);

@@ -1,10 +1,22 @@
+"use client";
+
+import { useParams, useSearchParams } from "next/navigation";
 import PosreturnForm from "@/components/forms/retail-pos/PosreturnForm";
 
-type EditPageProps = {
-  params: Promise<{ id: string }>;
+type PosReturnRouteParams = {
+  id?: string;
 };
 
-export default async function PosreturnEditPage({ params }: EditPageProps) {
-  const { id } = await params;
-  return <PosreturnForm mode="edit" id={id} />;
+export default function PosreturnDetailsPage() {
+  const params = useParams<PosReturnRouteParams>();
+  const searchParams = useSearchParams();
+  const mode = searchParams.get("mode") === "view" ? "view" : "edit";
+
+  return (
+    <PosreturnForm
+      key={`${mode}:${params.id ?? ""}`}
+      mode={mode}
+      id={params.id ?? null}
+    />
+  );
 }

@@ -1,10 +1,22 @@
+"use client";
+
+import { useParams, useSearchParams } from "next/navigation";
 import BillofmaterialsForm from "@/components/forms/manufacturing/BillofmaterialsForm";
 
-type EditPageProps = {
-  params: Promise<{ id: string }>;
+type BillOfMaterialsRouteParams = {
+  id?: string;
 };
 
-export default async function BillofmaterialsEditPage({ params }: EditPageProps) {
-  const { id } = await params;
-  return <BillofmaterialsForm mode="edit" id={id} />;
+export default function BillofmaterialsDetailsPage() {
+  const params = useParams<BillOfMaterialsRouteParams>();
+  const searchParams = useSearchParams();
+  const isViewMode = searchParams.get("mode") === "view";
+
+  return (
+    <BillofmaterialsForm
+      key={`${isViewMode ? "view" : "edit"}:${params.id ?? ""}`}
+      mode={isViewMode ? "view" : "edit"}
+      id={params.id ?? null}
+    />
+  );
 }

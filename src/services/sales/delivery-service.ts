@@ -196,6 +196,55 @@ function readDetailsCollection(item: UnknownRecord, keys: string[]) {
   return [];
 }
 
+function readSalesOrderReference(item: UnknownRecord) {
+  const directReference =
+    item.salesOrder ?? item.order ?? item.salesOrderId ?? item.orderId;
+
+  if (
+    directReference !== null &&
+    directReference !== undefined &&
+    directReference !== ""
+  ) {
+    return directReference;
+  }
+
+  const details = readDetailsCollection(item, [
+    "details",
+    "deliveryDetails",
+    "deliveryNoteDetails",
+    "deliveryLines",
+    "lines",
+    "items",
+  ]);
+
+  for (const detail of details) {
+    if (!detail || typeof detail !== "object") continue;
+
+    const detailRecord = detail as UnknownRecord;
+    const sourceDetail =
+      detailRecord.salesOrderDetail ?? detailRecord.orderDetail;
+
+    if (!sourceDetail || typeof sourceDetail !== "object") continue;
+
+    const sourceDetailRecord = sourceDetail as UnknownRecord;
+    const nestedReference =
+      sourceDetailRecord.salesOrder ??
+      sourceDetailRecord.order ??
+      sourceDetailRecord.salesOrderId ??
+      sourceDetailRecord.orderId;
+
+    if (
+      nestedReference !== null &&
+      nestedReference !== undefined &&
+      nestedReference !== ""
+    ) {
+      return nestedReference;
+    }
+  }
+
+  return undefined;
+}
+
 function getDeliveryNumber(item: UnknownRecord) {
   return item.deliveryNo ?? item.deliveryNumber ?? item.deliveryNoteNo ?? item.dnNo ?? item.documentNo ?? item.code;
 }
@@ -229,6 +278,7 @@ export function createDeliveryDetail(id: number): DeliveryDetailFormData {
     salesOrderDetail: "",
     product: "",
     productSerialTracked: false,
+    sourceQuantity: 0,
     quantity: 0,
     invoicedQuantity: 0,
     unitCost: 0,
@@ -239,9 +289,13 @@ export function createDeliveryDetail(id: number): DeliveryDetailFormData {
 
 export function mapDeliveryRecord(record: unknown, index = 0): DeliveryRecord {
   const item = (record || {}) as UnknownRecord;
-  const salesOrder = item.salesOrder ?? item.order;
-  const customer = item.customer ?? item.businessPartner ?? (salesOrder as UnknownRecord | undefined)?.customer;
-  const warehouse = item.warehouse ?? (salesOrder as UnknownRecord | undefined)?.warehouse;
+  const salesOrder = readSalesOrderReference(item);
+  const customer =
+    item.customer ??
+    item.businessPartner ??
+    item.customerId ??
+    (salesOrder as UnknownRecord | undefined)?.customer;
+  const warehouse = item.warehouse ?? item.warehouseId ?? (salesOrder as UnknownRecord | undefined)?.warehouse;
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -260,9 +314,13 @@ export function mapDeliveryRecord(record: unknown, index = 0): DeliveryRecord {
 
 export function mapDeliveryToFormData(record: unknown): DeliveryFormData {
   const item = (record || {}) as UnknownRecord;
-  const salesOrder = item.salesOrder ?? item.order;
-  const customer = item.customer ?? item.businessPartner ?? (salesOrder as UnknownRecord | undefined)?.customer;
-  const warehouse = item.warehouse ?? (salesOrder as UnknownRecord | undefined)?.warehouse;
+  const salesOrder = readSalesOrderReference(item);
+  const customer =
+    item.customer ??
+    item.businessPartner ??
+    item.customerId ??
+    (salesOrder as UnknownRecord | undefined)?.customer;
+  const warehouse = item.warehouse ?? item.warehouseId ?? (salesOrder as UnknownRecord | undefined)?.warehouse;
   const details = readDetailsCollection(item, ["details", "deliveryDetails", "deliveryNoteDetails", "deliveryLines", "lines", "items"]);
 
   return {
@@ -280,9 +338,10 @@ export function mapDeliveryToFormData(record: unknown): DeliveryFormData {
 
 function mapDeliveryDetailToFormData(record: unknown, index = 0): DeliveryDetailFormData {
   const item = (record || {}) as UnknownRecord;
-  const salesOrderDetail = item.salesOrderDetail ?? item.orderDetail;
-  const product = item.product ?? item.item;
-  const batch = item.batch;
+  const salesOrderDetail =
+    item.salesOrderDetail ?? item.orderDetail ?? item.salesOrderDetailId ?? item.orderDetailId;
+  const product = item.product ?? item.item ?? item.productId;
+  const batch = item.batch ?? item.batchId;
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -291,6 +350,7 @@ function mapDeliveryDetailToFormData(record: unknown, index = 0): DeliveryDetail
     product: readEntityValue(product, ["id"]),
     productName: readEntityLabel(product),
     productSerialTracked: isProductSerialTracked(product),
+    sourceQuantity: toNumberValue(item.sourceQuantity ?? item.salesOrderQuantity ?? item.orderQuantity),
     quantity: toNumberValue(item.quantity ?? item.qty ?? item.deliveredQty),
     invoicedQuantity: toNumberValue(item.invoicedQuantity ?? item.invoicedQty),
     unitCost: toNumberValue(item.unitCost ?? item.unitPrice ?? item.cost),
@@ -300,11 +360,18 @@ function mapDeliveryDetailToFormData(record: unknown, index = 0): DeliveryDetail
 }
 
 export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayload {
+  const isInboundReturn = String(formData.deliveryType).toUpperCase() === "INBOUND_RETURN";
   const salesOrderReference = toEntityReference(formData.salesOrder);
   const customerReference = toEntityReference(formData.customer);
   const warehouseReference = toEntityReference(formData.warehouse);
 
-  const details = formData.details
+  const sourceDetails = isInboundReturn
+    ? formData.details.filter(
+        (detail) => Boolean(detail.product) && Number(detail.quantity ?? 0) > 0,
+      )
+    : formData.details;
+
+  const details = sourceDetails
     .map((detail) => {
       const salesOrderDetailReference = toBackendEntityReference(detail.salesOrderDetail);
       const productReference = toEntityReference(detail.product);
@@ -326,8 +393,8 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
         quantity,
         qty: quantity,
         deliveredQty: quantity,
-        invoicedQuantity: toNullableNumber(detail.invoicedQuantity),
-        invoicedQty: toNullableNumber(detail.invoicedQuantity),
+        invoicedQuantity: isInboundReturn ? undefined : toNullableNumber(detail.invoicedQuantity),
+        invoicedQty: isInboundReturn ? undefined : toNullableNumber(detail.invoicedQuantity),
         unitCost,
         unitPrice: unitCost,
         lineTotal: quantity !== undefined && unitCost !== undefined ? quantity * unitCost : undefined,
@@ -342,8 +409,8 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
     status: toNullableString(formData.status),
     salesOrder: salesOrderReference,
     salesOrderId: salesOrderReference?.id,
-    order: salesOrderReference,
-    orderId: salesOrderReference?.id,
+    order: isInboundReturn ? undefined : salesOrderReference,
+    orderId: isInboundReturn ? undefined : salesOrderReference?.id,
     customer: customerReference,
     customerId: customerReference?.id,
     warehouse: warehouseReference,
@@ -393,6 +460,12 @@ export async function deleteDelivery(id: string | number) {
   return result.data;
 }
 
+export async function confirmDelivery(id: string | number) {
+  const result = await api.post(`${BASE_PATH}/${encodeURIComponent(String(id))}/confirm`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to confirm delivery"));
+  return result.data;
+}
+
 export async function fetchDeliveryOptions(): Promise<DeliverySelectOption[]> {
   const result = await fetchDeliveries({ page: 1, limit: 500 });
   return result.data.map((delivery) => ({
@@ -404,6 +477,7 @@ export async function fetchDeliveryOptions(): Promise<DeliverySelectOption[]> {
 
 async function fetchSalesOrderDependencyOptions(): Promise<{
   salesOrders: DeliverySelectOption[];
+  returnSalesOrders: DeliverySelectOption[];
   salesOrderDetails: DeliverySelectOption[];
 }> {
   const result = await api.get(SALES_ORDERS_PATH, { params: { page: 0, size: 500, limit: 500, search: "" } });
@@ -411,24 +485,34 @@ async function fetchSalesOrderDependencyOptions(): Promise<{
 
   const response = normalizeListResponse<unknown>(result.data);
   const salesOrders: DeliverySelectOption[] = [];
+  const returnSalesOrders: DeliverySelectOption[] = [];
   const salesOrderDetails: DeliverySelectOption[] = [];
 
   response.data.forEach((order, orderIndex) => {
     const item = (order || {}) as UnknownRecord;
-    const customer = item.customer ?? item.businessPartner ?? item.client;
+    const customer = item.customer ?? item.businessPartner ?? item.client ?? item.customerId;
     const orderNo = toStringValue(getSalesOrderNumber(item), `Sales Order #${orderIndex + 1}`);
     const orderId = item.id ?? orderIndex + 1;
-
-    salesOrders.push({
+    const orderType = toStringValue(item.orderType ?? item.type, "STANDARD").toUpperCase();
+    const status = toStringValue(item.status, "DRAFT").toUpperCase();
+    const option: DeliverySelectOption = {
       value: String(orderId),
       label: orderNo,
-      meta: readEntityLabel(customer) || toStringValue(item.status),
-    });
+      meta: [readEntityLabel(customer), status].filter(Boolean).join(" · "),
+      orderType,
+      status,
+    };
 
-    const details = readDetailsCollection(item, ["details", "deliveryDetails", "deliveryNoteDetails", "deliveryLines", "lines", "items"]);
+    if (orderType === "RETURN") {
+      if (status === "CONFIRMED") returnSalesOrders.push(option);
+    } else {
+      salesOrders.push(option);
+    }
+
+    const details = readDetailsCollection(item, ["details", "salesOrderDetails", "orderDetails", "salesOrderLines", "lines", "items"]);
     details.forEach((detail, detailIndex) => {
       const detailItem = (detail || {}) as UnknownRecord;
-      const product = detailItem.product ?? detailItem.item;
+      const product = detailItem.product ?? detailItem.item ?? detailItem.productId;
       const detailId = detailItem.id ?? `${orderId}:${detailIndex}`;
       const quantity = toNumberValue(detailItem.quantity ?? detailItem.qty ?? detailItem.orderedQty);
 
@@ -436,11 +520,13 @@ async function fetchSalesOrderDependencyOptions(): Promise<{
         value: String(detailId),
         label: `${orderNo} / ${readEntityLabel(product, `Line ${detailIndex + 1}`)}`,
         meta: quantity ? `Qty: ${quantity}` : undefined,
+        orderType,
+        status,
       });
     });
   });
 
-  return { salesOrders, salesOrderDetails };
+  return { salesOrders, returnSalesOrders, salesOrderDetails };
 }
 
 async function fetchDeliveryProductOptions(): Promise<DeliverySelectOption[]> {
@@ -487,6 +573,7 @@ export async function fetchDeliveryDependencyOptions(): Promise<{
   warehouses: DeliverySelectOption[];
   products: DeliverySelectOption[];
   salesOrders: DeliverySelectOption[];
+  returnSalesOrders: DeliverySelectOption[];
   salesOrderDetails: DeliverySelectOption[];
   batches: DeliverySelectOption[];
 }> {
@@ -503,6 +590,7 @@ export async function fetchDeliveryDependencyOptions(): Promise<{
     warehouses,
     products,
     salesOrders: salesOrderDependencies.salesOrders,
+    returnSalesOrders: salesOrderDependencies.returnSalesOrders,
     salesOrderDetails: salesOrderDependencies.salesOrderDetails,
     batches,
   };

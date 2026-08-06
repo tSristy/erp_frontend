@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type {
   SalesOrderDetailFormData,
   SalesOrderFieldConfig,
@@ -11,6 +11,7 @@ import type {
 } from "@/types/sales/sales-order";
 import {
   buildSalesOrderPayload,
+  confirmSalesOrder,
   createSalesOrder,
   createSalesOrderDetail,
   emptySalesOrderFormData,
@@ -48,8 +49,17 @@ const orderTypeOptions = [
   { value: "RETURN", label: "Return" },
 ];
 
+const nonConfirmableStatuses = new Set(["CONFIRMED", "SHIPPED", "INVOICED", "CANCELLED"]);
+
 function isMeaningfulSalesOrderDetail(detail: { product?: string; quantity?: number }) {
   return Boolean(detail.product && Number(detail.quantity ?? 0) > 0);
+}
+
+function createEmptyOrderForm(): SalesOrderFormData {
+  return {
+    ...emptySalesOrderFormData,
+    details: [createSalesOrderDetail(1)],
+  };
 }
 
 const emptySelectOptions: SelectOptionsState = {
@@ -64,39 +74,100 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
   const router = useRouter();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const [formData, setFormData] = useState<SalesOrderFormData>(emptySalesOrderFormData);
+  const [formData, setFormData] = useState<SalesOrderFormData>(createEmptyOrderForm);
   const [selectOptions, setSelectOptions] = useState<SelectOptionsState>(emptySelectOptions);
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [loadingReferenceOrder, setLoadingReferenceOrder] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
+  const isReturnOrder = String(formData.orderType).toUpperCase() === "RETURN";
+  const normalizedStatus = String(formData.status || "DRAFT").toUpperCase();
+  const canConfirmReturnOrder = Boolean(
+    id && isReturnOrder && !nonConfirmableStatuses.has(normalizedStatus),
+  );
 
   const pageTitle = isViewMode
-    ? "View Sales Order"
+    ? isReturnOrder
+      ? "View Return Sales Order"
+      : "View Sales Order"
     : isEditMode
-      ? "Edit Sales Order"
-      : "Create New Sales Order";
+      ? isReturnOrder
+        ? "Edit Return Sales Order"
+        : "Edit Sales Order"
+      : isReturnOrder
+        ? "Create Return Sales Order"
+        : "Create New Sales Order";
 
-  const headerFields = useMemo<SalesOrderFieldConfig[]>(() => [
-    { key: "orderNo", label: "Order No", type: "text", colSpan: "full" },
-    { key: "orderDate", label: "Order Date", type: "date" },
-    { key: "status", label: "Status", type: "select", options: orderStatusOptions },
-    { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
-    { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
-    { key: "salesQuotation", label: "Sales Quotation", type: "select", options: selectOptions.salesQuotations },
-    { key: "orderType", label: "Order Type", type: "select", options: orderTypeOptions },
-    { key: "referenceOrder", label: "Reference Order", type: "select", options: selectOptions.referenceOrders },
-    { key: "totalAmount", label: "Total Amount", type: "number" },
-    { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
-  ], [selectOptions.customers, selectOptions.referenceOrders, selectOptions.salesQuotations, selectOptions.warehouses]);
+  const pageDescription = isReturnOrder
+    ? "Create a return order against an original sales order and confirm it through the backend workflow."
+    : "Create and manage customer sales orders with product line details.";
 
-  const lineFields = useMemo<SalesOrderFieldConfig[]>(() => [
-    { key: "product", label: "Product", type: "select", options: selectOptions.products },
-    { key: "quantity", label: "Quantity", type: "number" },
-    { key: "shippedQuantity", label: "Shipped Quantity", type: "number" },
-    { key: "returnedQuantity", label: "Returned Quantity", type: "number" },
-    { key: "unitPrice", label: "Unit Price", type: "number" },
-    { key: "lineTotal", label: "Line Total", type: "number" },
-  ], [selectOptions.products]);
+  const headerFields = useMemo<SalesOrderFieldConfig[]>(() => {
+    const fields: SalesOrderFieldConfig[] = [
+      { key: "orderNo", label: "Order No", type: "text", colSpan: "full" },
+      { key: "orderDate", label: "Order Date", type: "date" },
+      { key: "status", label: "Status", type: "select", options: orderStatusOptions },
+      { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
+      { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
+      { key: "orderType", label: "Order Type", type: "select", options: orderTypeOptions },
+    ];
+
+    if (isReturnOrder) {
+      fields.push({
+        key: "referenceOrder",
+        label: "Original Sales Order",
+        type: "select",
+        options: selectOptions.referenceOrders,
+        colSpan: "full",
+      });
+    } else {
+      fields.push({
+        key: "salesQuotation",
+        label: "Sales Quotation",
+        type: "select",
+        options: selectOptions.salesQuotations,
+        colSpan: "full",
+      });
+    }
+
+    fields.push(
+      { key: "totalAmount", label: isReturnOrder ? "Return Total" : "Total Amount", type: "number" },
+      { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
+    );
+
+    return fields;
+  }, [
+    isReturnOrder,
+    selectOptions.customers,
+    selectOptions.referenceOrders,
+    selectOptions.salesQuotations,
+    selectOptions.warehouses,
+  ]);
+
+  const lineFields = useMemo<SalesOrderFieldConfig[]>(() => {
+    if (isReturnOrder) {
+      return [
+        { key: "product", label: "Product", type: "select", options: selectOptions.products },
+        { key: "quantity", label: "Return Quantity", type: "number" },
+        { key: "shippedQuantity", label: "Shipped Quantity", type: "number" },
+        { key: "returnedQuantity", label: "Previously Returned", type: "number" },
+        { key: "unitPrice", label: "Unit Price", type: "number" },
+        { key: "lineTotal", label: "Return Line Total", type: "number" },
+      ];
+    }
+
+    return [
+      { key: "product", label: "Product", type: "select", options: selectOptions.products },
+      { key: "quantity", label: "Quantity", type: "number" },
+      { key: "shippedQuantity", label: "Shipped Quantity", type: "number" },
+      { key: "returnedQuantity", label: "Returned Quantity", type: "number" },
+      { key: "unitPrice", label: "Unit Price", type: "number" },
+      { key: "lineTotal", label: "Line Total", type: "number" },
+    ];
+  }, [isReturnOrder, selectOptions.products]);
 
   useEffect(() => {
     let cancelled = false;
@@ -113,7 +184,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       }
     }
 
-    loadDependencies();
+    void loadDependencies();
 
     return () => {
       cancelled = true;
@@ -125,7 +196,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
 
     async function loadSalesOrder() {
       if ((!isEditMode && !isViewMode) || !id) {
-        setFormData({ ...emptySalesOrderFormData, details: [createSalesOrderDetail(1)] });
+        setFormData(createEmptyOrderForm());
         setLoading(false);
         return;
       }
@@ -145,7 +216,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       }
     }
 
-    loadSalesOrder();
+    void loadSalesOrder();
 
     return () => {
       cancelled = true;
@@ -163,6 +234,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         id: Date.now() + index,
         product: detail.product,
         productName: detail.productName,
+        productSerialTracked: detail.productSerialTracked,
         quantity: Number(detail.quantity ?? 0),
         shippedQuantity: 0,
         returnedQuantity: 0,
@@ -201,10 +273,101 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     }
   };
 
+  const applyReferenceOrderToReturn = async (referenceOrderId: string) => {
+    const selectedReferenceOrderId = referenceOrderId.trim();
+    if (!selectedReferenceOrderId) return;
+
+    try {
+      setLoadingReferenceOrder(true);
+      setErrorMessage("");
+      const referenceOrder = await getSalesOrder(selectedReferenceOrderId);
+      const referenceDetails = referenceOrder.details.filter((detail) => Boolean(detail.product));
+
+      if (!referenceDetails.length) {
+        setErrorMessage(
+          "Selected original sales order has no product details from backend. Please check GET /api/sales-orders/{id} returns details.",
+        );
+      }
+
+      setFormData((previous) => {
+        if (
+          String(previous.referenceOrder || "") !== selectedReferenceOrderId ||
+          String(previous.orderType).toUpperCase() !== "RETURN"
+        ) {
+          return previous;
+        }
+
+        const details = referenceDetails.length
+          ? referenceDetails.map((detail, index) => ({
+              id: Date.now() + index,
+              apiId: undefined,
+              product: detail.product,
+              productName: detail.productName,
+              productSerialTracked: detail.productSerialTracked,
+              quantity: 0,
+              shippedQuantity: Number(detail.shippedQuantity ?? 0),
+              returnedQuantity: Number(detail.returnedQuantity ?? 0),
+              unitPrice: Number(detail.unitPrice ?? 0),
+              lineTotal: 0,
+            }))
+          : [createSalesOrderDetail(Date.now())];
+
+        return {
+          ...previous,
+          status: "DRAFT",
+          customer: referenceOrder.customer,
+          warehouse: referenceOrder.warehouse,
+          salesQuotation: "",
+          totalAmount: 0,
+          details,
+        };
+      });
+    } catch (error) {
+      console.error("Failed to load original sales order:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load the original sales order.");
+    } finally {
+      setLoadingReferenceOrder(false);
+    }
+  };
+
   const updateForm = <K extends keyof SalesOrderFormData>(key: K, value: SalesOrderFormData[K]) => {
+    setSuccessMessage("");
+
+    if (key === "orderType") {
+      const nextType = String(value || "STANDARD").toUpperCase();
+      setFormData((previous) => ({
+        ...previous,
+        orderType: nextType,
+        status: nextType === "RETURN" ? "DRAFT" : previous.status,
+        customer: nextType === "RETURN" ? "" : previous.customer,
+        warehouse: nextType === "RETURN" ? "" : previous.warehouse,
+        salesQuotation: nextType === "RETURN" ? "" : previous.salesQuotation,
+        referenceOrder: "",
+        totalAmount: 0,
+        details: [createSalesOrderDetail(Date.now())],
+      }));
+      setErrorMessage("");
+      return;
+    }
+
+    if (key === "referenceOrder" && isReturnOrder) {
+      const referenceOrderId = String(value ?? "").trim();
+      setFormData((previous) => ({
+        ...previous,
+        referenceOrder: referenceOrderId,
+        customer: "",
+        warehouse: "",
+        totalAmount: 0,
+        details: [createSalesOrderDetail(Date.now())],
+      }));
+      setErrorMessage("");
+      if (referenceOrderId) void applyReferenceOrderToReturn(referenceOrderId);
+      return;
+    }
+
     setFormData((previous) => ({ ...previous, [key]: value }));
 
-    if (key === "salesQuotation") {
+    if (key === "salesQuotation" && !isReturnOrder) {
       void applySalesQuotationToOrder(String(value ?? ""));
     }
   };
@@ -214,6 +377,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     key: K,
     value: SalesOrderDetailFormData[K],
   ) => {
+    setSuccessMessage("");
     setFormData((previous) => {
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
@@ -255,6 +419,22 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     });
   };
 
+  const validateBeforeSave = () => {
+    const validDetails = formData.details.filter(isMeaningfulSalesOrderDetail);
+
+    if (isReturnOrder && !String(formData.referenceOrder || "").trim()) {
+      return "Select the original sales order before creating a return sales order.";
+    }
+
+    if (!validDetails.length) {
+      return isReturnOrder
+        ? "Enter a return quantity greater than zero for at least one product."
+        : "Add at least one product line with a quantity greater than zero.";
+    }
+
+    return "";
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
@@ -263,9 +443,16 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       return;
     }
 
+    const validationMessage = validateBeforeSave();
+    if (validationMessage) {
+      setErrorMessage(validationMessage);
+      return;
+    }
+
     try {
       setSaving(true);
       setErrorMessage("");
+      setSuccessMessage("");
 
       const payload = buildSalesOrderPayload(formData);
       if (isEditMode && id) {
@@ -282,6 +469,51 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleConfirmReturnOrder = async () => {
+    if (!id || !canConfirmReturnOrder) return;
+
+    try {
+      setConfirming(true);
+      setErrorMessage("");
+      setSuccessMessage("");
+      await confirmSalesOrder(id);
+      const refreshedOrder = await getSalesOrder(id);
+      setFormData(refreshedOrder);
+      setSuccessMessage("Return sales order confirmed successfully.");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to confirm return sales order:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to confirm return sales order.");
+    } finally {
+      setConfirming(false);
+    }
+  };
+
+  const isHeaderFieldDisabled = (field: SalesOrderFieldConfig) => {
+    if (isViewMode || saving || confirming || loadingReferenceOrder) return true;
+    if (field.key === "orderType" && isEditMode) return true;
+
+    if (isReturnOrder) {
+      if (["status", "customer", "warehouse", "salesQuotation", "totalAmount"].includes(field.key)) {
+        return true;
+      }
+      if (field.key === "referenceOrder" && isEditMode) return true;
+    }
+
+    return false;
+  };
+
+  const isDetailFieldDisabled = (field: SalesOrderFieldConfig) => {
+    if (isViewMode || saving || confirming || loadingReferenceOrder) return true;
+    if (field.key === "lineTotal") return true;
+
+    if (isReturnOrder) {
+      return field.key !== "quantity";
+    }
+
+    return false;
   };
 
   if (loading) {
@@ -304,7 +536,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-          <p className="text-xs font-medium text-slate-500">Confirm customer sales order with product line details.</p>
+          <p className="text-xs font-medium text-slate-500">{pageDescription}</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -317,10 +549,22 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
             {isViewMode ? "Back" : "Discard"}
           </button>
 
+          {canConfirmReturnOrder && (
+            <button
+              type="button"
+              onClick={handleConfirmReturnOrder}
+              disabled={confirming || saving}
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              <CheckCircle2 size={16} />
+              {confirming ? "Confirming..." : "Confirm Return Order"}
+            </button>
+          )}
+
           {!isViewMode && (
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || confirming || loadingReferenceOrder}
               className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
@@ -336,23 +580,45 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         </div>
       )}
 
+      {successMessage && (
+        <div className="mb-6 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {successMessage}
+        </div>
+      )}
+
+      {loadingReferenceOrder && (
+        <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-700">
+          Loading original sales order details from the backend...
+        </div>
+      )}
+
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
           <SalesFormSection
-            title="Sales Order Header"
-            description="Main document information and customer/warehouse references."
+            title={isReturnOrder ? "Return Sales Order Header" : "Sales Order Header"}
+            description={
+              isReturnOrder
+                ? "Select the original sales order. Customer, warehouse and product lines load from the backend."
+                : "Main document information and customer/warehouse references."
+            }
             fields={headerFields}
             formData={formData}
-            disabled={isViewMode || saving}
+            isFieldDisabled={isHeaderFieldDisabled}
             onChange={updateForm}
           />
 
           <SalesDetailSection
-            title="Order Lines"
-            description="Add ordered products and track shipped/returned quantities."
+            title={isReturnOrder ? "Return Order Lines" : "Order Lines"}
+            description={
+              isReturnOrder
+                ? "Enter the return quantity for products loaded from the original sales order."
+                : "Add ordered products and track shipped/returned quantities."
+            }
             fields={lineFields}
             details={formData.details}
-            disabled={isViewMode || saving}
+            canAddLines={!isReturnOrder && !isViewMode && !saving && !confirming}
+            canRemoveLines={!isReturnOrder && !isViewMode && !saving && !confirming}
+            isFieldDisabled={isDetailFieldDisabled}
             onAdd={addDetail}
             onRemove={removeDetail}
             onChange={updateDetail}
@@ -367,11 +633,21 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
             </div>
             <div className="space-y-3 text-xs leading-relaxed text-slate-500">
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-                <span className="font-bold uppercase text-slate-500">Lines</span>
-                <span className="font-black text-slate-900">{formData.details.length}</span>
+                <span className="font-bold uppercase text-slate-500">Type</span>
+                <span className="font-black text-slate-900">{String(formData.orderType || "STANDARD").replaceAll("_", " ")}</span>
               </div>
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-                <span className="font-bold uppercase text-slate-500">Total</span>
+                <span className="font-bold uppercase text-slate-500">Status</span>
+                <span className="font-black text-slate-900">{String(formData.status || "DRAFT").replaceAll("_", " ")}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                <span className="font-bold uppercase text-slate-500">Lines</span>
+                <span className="font-black text-slate-900">
+                  {formData.details.filter(isMeaningfulSalesOrderDetail).length}
+                </span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                <span className="font-bold uppercase text-slate-500">{isReturnOrder ? "Return Total" : "Total"}</span>
                 <span className="font-black text-slate-900">{formatCurrency(Number(formData.totalAmount ?? 0))}</span>
               </div>
             </div>
@@ -387,14 +663,14 @@ function SalesFormSection<T extends object>({
   description,
   fields,
   formData,
-  disabled,
+  isFieldDisabled,
   onChange,
 }: {
   title: string;
   description?: string;
   fields: SalesOrderFieldConfig[];
   formData: T;
-  disabled: boolean;
+  isFieldDisabled: (field: SalesOrderFieldConfig) => boolean;
   onChange: <K extends keyof T>(key: K, value: T[K]) => void;
 }) {
   return (
@@ -415,7 +691,7 @@ function SalesFormSection<T extends object>({
             key={field.key}
             field={field}
             value={formData[field.key as keyof T]}
-            disabled={disabled}
+            disabled={isFieldDisabled(field)}
             onChange={(value) => onChange(field.key as keyof T, value as T[keyof T])}
           />
         ))}
@@ -429,7 +705,9 @@ function SalesDetailSection({
   description,
   fields,
   details,
-  disabled,
+  canAddLines,
+  canRemoveLines,
+  isFieldDisabled,
   onAdd,
   onRemove,
   onChange,
@@ -438,7 +716,9 @@ function SalesDetailSection({
   description: string;
   fields: SalesOrderFieldConfig[];
   details: SalesOrderDetailFormData[];
-  disabled: boolean;
+  canAddLines: boolean;
+  canRemoveLines: boolean;
+  isFieldDisabled: (field: SalesOrderFieldConfig) => boolean;
   onAdd: () => void;
   onRemove: (detailId: number) => void;
   onChange: <K extends keyof SalesOrderDetailFormData>(
@@ -459,7 +739,7 @@ function SalesDetailSection({
             <p className="text-xs text-slate-500">{description}</p>
           </div>
         </div>
-        {!disabled && (
+        {canAddLines && (
           <button
             type="button"
             onClick={onAdd}
@@ -475,7 +755,7 @@ function SalesDetailSection({
           <div key={detail.id} className="rounded-2xl border border-slate-100 bg-slate-50/40 p-5">
             <div className="mb-5 flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-widest text-slate-500">Line #{index + 1}</span>
-              {!disabled && details.length > 1 && (
+              {canRemoveLines && details.length > 1 && (
                 <button
                   type="button"
                   onClick={() => onRemove(detail.id)}
@@ -492,7 +772,7 @@ function SalesDetailSection({
                   key={field.key}
                   field={field}
                   value={detail[field.key as keyof SalesOrderDetailFormData]}
-                  disabled={disabled || field.key === "lineTotal"}
+                  disabled={isFieldDisabled(field)}
                   onChange={(value) =>
                     onChange(
                       detail.id,
@@ -542,7 +822,7 @@ function SalesField({
             <option value="">Select {field.label}</option>
             {field.options?.map((option) => (
               <option key={option.value} value={option.value}>
-                {option.label}
+                {field.key === "referenceOrder" && option.meta ? `${option.label} — ${option.meta}` : option.label}
               </option>
             ))}
           </select>
@@ -561,6 +841,8 @@ function SalesField({
         <input
           type={field.type}
           disabled={disabled}
+          min={field.type === "number" ? 0 : undefined}
+          step={field.type === "number" ? "any" : undefined}
           value={String(value ?? "")}
           onChange={(event) =>
             onChange(field.type === "number" ? Number(event.target.value) : event.target.value)

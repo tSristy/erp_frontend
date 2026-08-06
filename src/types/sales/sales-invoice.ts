@@ -10,6 +10,8 @@ export interface SalesInvoiceSelectOption {
   value: string;
   label: string;
   meta?: string;
+  deliveryType?: string;
+  status?: string;
 }
 
 export interface SalesInvoiceFieldConfig {
@@ -20,6 +22,7 @@ export interface SalesInvoiceFieldConfig {
   placeholder?: string;
   options?: SalesInvoiceSelectOption[];
   colSpan?: "full";
+  readOnly?: boolean;
 }
 
 export interface SalesInvoiceRecord {
@@ -77,9 +80,12 @@ export interface SalesInvoiceDetailPayload {
   productId?: number;
   quantity?: number;
   qty?: number;
+  invoiceQty?: number;
   unitPrice?: number;
+  price?: number;
   lineTotal?: number;
   totalPrice?: number;
+  amount?: number;
 }
 
 export interface SalesInvoicePayload {

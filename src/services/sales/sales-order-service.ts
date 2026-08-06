@@ -20,6 +20,10 @@ type FetchSalesOrderParams = {
   search?: string;
 };
 
+type FetchSalesOrderOptionsParams = {
+  orderType?: string;
+};
+
 type UnknownRecord = Record<string, unknown>;
 
 export const emptySalesOrderFormData: SalesOrderFormData = {
@@ -197,10 +201,12 @@ export function createSalesOrderDetail(id: number): SalesOrderDetailFormData {
 
 export function mapSalesOrderRecord(record: unknown, index = 0): SalesOrderRecord {
   const item = (record || {}) as UnknownRecord;
-  const customer = item.customer ?? item.businessPartner ?? item.client;
-  const warehouse = item.warehouse;
-  const referenceOrder = item.referenceOrder ?? item.returnReferenceOrder ?? item.originalOrder;
-  const salesQuotation = item.salesQuotation ?? item.quotation ?? item.quote;
+  const customer = item.customer ?? item.businessPartner ?? item.client ?? item.customerId;
+  const warehouse = item.warehouse ?? item.warehouseId;
+  const referenceOrder =
+    item.referenceOrder ?? item.returnReferenceOrder ?? item.originalOrder ?? item.referenceOrderId;
+  const salesQuotation =
+    item.salesQuotation ?? item.quotation ?? item.quote ?? item.salesQuotationId ?? item.quotationId;
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -222,10 +228,12 @@ export function mapSalesOrderRecord(record: unknown, index = 0): SalesOrderRecor
 
 export function mapSalesOrderToFormData(record: unknown): SalesOrderFormData {
   const item = (record || {}) as UnknownRecord;
-  const customer = item.customer ?? item.businessPartner ?? item.client;
-  const warehouse = item.warehouse;
-  const referenceOrder = item.referenceOrder ?? item.returnReferenceOrder ?? item.originalOrder;
-  const salesQuotation = item.salesQuotation ?? item.quotation ?? item.quote;
+  const customer = item.customer ?? item.businessPartner ?? item.client ?? item.customerId;
+  const warehouse = item.warehouse ?? item.warehouseId;
+  const referenceOrder =
+    item.referenceOrder ?? item.returnReferenceOrder ?? item.originalOrder ?? item.referenceOrderId;
+  const salesQuotation =
+    item.salesQuotation ?? item.quotation ?? item.quote ?? item.salesQuotationId ?? item.quotationId;
   const details = readDetailsCollection(item, ["details", "salesOrderDetails", "orderDetails", "salesOrderLines", "lines", "items"]);
 
   return {
@@ -258,7 +266,7 @@ function isProductSerialTracked(product: unknown) {
 
 function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDetailFormData {
   const item = (record || {}) as UnknownRecord;
-  const product = item.product ?? item.item;
+  const product = item.product ?? item.item ?? item.productId;
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.orderedQty ?? item.orderQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, quantity * unitPrice);
@@ -278,12 +286,14 @@ function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDe
 }
 
 export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrderPayload {
+  const isReturnOrder = String(formData.orderType).toUpperCase() === "RETURN";
   const customerReference = toEntityReference(formData.customer);
   const warehouseReference = toEntityReference(formData.warehouse);
   const salesQuotationReference = toEntityReference(formData.salesQuotation);
   const referenceOrderReference = toEntityReference(formData.referenceOrder);
 
   const details = formData.details
+    .filter((detail) => Boolean(detail.product) && Number(detail.quantity ?? 0) > 0)
     .map((detail) => {
       const productReference = toEntityReference(detail.product);
 
@@ -294,16 +304,15 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
         quantity: toNullableNumber(detail.quantity),
         qty: toNullableNumber(detail.quantity),
         orderedQty: toNullableNumber(detail.quantity),
-        shippedQuantity: toNullableNumber(detail.shippedQuantity),
-        shippedQty: toNullableNumber(detail.shippedQuantity),
-        returnedQuantity: toNullableNumber(detail.returnedQuantity),
-        returnedQty: toNullableNumber(detail.returnedQuantity),
+        shippedQuantity: isReturnOrder ? undefined : toNullableNumber(detail.shippedQuantity),
+        shippedQty: isReturnOrder ? undefined : toNullableNumber(detail.shippedQuantity),
+        returnedQuantity: isReturnOrder ? undefined : toNullableNumber(detail.returnedQuantity),
+        returnedQty: isReturnOrder ? undefined : toNullableNumber(detail.returnedQuantity),
         unitPrice: toNullableNumber(detail.unitPrice),
         lineTotal: toNullableNumber(detail.lineTotal),
         totalPrice: toNullableNumber(detail.lineTotal),
       });
-    })
-    .filter((detail) => detail.product || detail.productId || detail.quantity || detail.qty || detail.unitPrice);
+    });
 
   return cleanPayload({
     orderNo: toNullableString(formData.orderNo),
@@ -319,8 +328,8 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
     quotationId: salesQuotationReference?.id,
     totalAmount: toNullableNumber(formData.totalAmount),
     orderType: toNullableString(formData.orderType),
-    referenceOrder: referenceOrderReference,
-    referenceOrderId: referenceOrderReference?.id,
+    referenceOrder: isReturnOrder ? referenceOrderReference : undefined,
+    referenceOrderId: isReturnOrder ? referenceOrderReference?.id : undefined,
     remarks: toNullableString(formData.remarks),
     details,
   });
@@ -365,12 +374,25 @@ export async function deleteSalesOrder(id: string | number) {
   return result.data;
 }
 
-export async function fetchSalesOrderOptions(): Promise<SalesOrderSelectOption[]> {
+export async function confirmSalesOrder(id: string | number) {
+  const result = await api.post(`${BASE_PATH}/${encodeURIComponent(String(id))}/confirm`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to confirm sales order"));
+  return result.data;
+}
+
+export async function fetchSalesOrderOptions(
+  params: FetchSalesOrderOptionsParams = {},
+): Promise<SalesOrderSelectOption[]> {
   const result = await fetchSalesOrders({ page: 1, limit: 500 });
-  return result.data.map((order) => ({
+  const requestedType = params.orderType?.trim().toUpperCase();
+  const orders = requestedType
+    ? result.data.filter((order) => String(order.orderType).toUpperCase() === requestedType)
+    : result.data;
+
+  return orders.map((order) => ({
     value: String(order.id),
     label: order.orderNo || String(order.id),
-    meta: order.customer || order.status,
+    meta: [order.customer, order.status].filter(Boolean).join(" · "),
   }));
 }
 
@@ -403,7 +425,7 @@ export async function fetchSalesOrderDependencyOptions(): Promise<{
     fetchBusinessPartnerOptions(),
     fetchWarehouseOptions(),
     fetchProductOptions(),
-    fetchSalesOrderOptions(),
+    fetchSalesOrderOptions({ orderType: "STANDARD" }),
     fetchSalesQuotationOptions(),
   ]);
 

@@ -1,142 +1,241 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { ShoppingCart, TrendingUp, DollarSign, Users, ArrowRight } from "lucide-react";
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  ArrowRight,
+  DollarSign,
+  RotateCcw,
+  ShoppingCart,
+  TrendingUp,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
-import { getMockTransactions } from "@/services/retail-pos/retail-service";
+import type { RetailTransactionRecord } from "@/types/retail-pos/retail-transaction";
+import { fetchRetailTransactions } from "@/services/retail-pos/retail-transaction-service";
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-BD", {
+    style: "currency",
+    currency: "BDT",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
+}
 
 export default function RetailPosDashboard() {
   const router = useRouter();
-  const [stats, setStats] = useState({ totalSales: 0, orderCount: 0, avgTicket: 0, returnCount: 0 });
-  const [recent, setRecent] = useState<any[]>([]);
+  const [transactions, setTransactions] = useState<RetailTransactionRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    const transactions = getMockTransactions();
-    const sales = transactions.filter(t => t.type === "SALES");
-    const returns = transactions.filter(t => t.type === "RETURN");
-    
-    const total = sales.reduce((sum, t) => sum + t.totalAmount, 0);
-    const orderCount = sales.length;
-    
-    setStats({
-      totalSales: total,
-      orderCount,
-      avgTicket: orderCount ? Math.round(total / orderCount) : 0,
-      returnCount: returns.length
-    });
+    let cancelled = false;
 
-    setRecent(transactions.slice(-5).reverse());
+    async function loadDashboard() {
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const result = await fetchRetailTransactions({ page: 1, limit: 50 });
+        if (!cancelled) setTransactions(result.data);
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) {
+          setTransactions([]);
+          setErrorMessage(
+            error instanceof Error ? error.message : "Failed to load Retail POS dashboard.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadDashboard();
+    return () => {
+      cancelled = true;
+    };
   }, []);
+
+  const today = new Date().toISOString().slice(0, 10);
+  const todayTransactions = useMemo(
+    () => transactions.filter((transaction) => transaction.transactionDate.slice(0, 10) === today),
+    [today, transactions],
+  );
+  const sales = todayTransactions.filter((transaction) => transaction.transactionType === "SALES");
+  const returns = todayTransactions.filter((transaction) => transaction.transactionType === "RETURN");
+  const totalSales = sales.reduce(
+    (sum, transaction) => sum + transaction.totalAmount,
+    0,
+  );
+  const averageTicket = sales.length ? totalSales / sales.length : 0;
+  const recent = [...transactions]
+    .sort((left, right) => right.id - left.id)
+    .slice(0, 5);
 
   return (
     <div className="min-h-screen bg-slate-50 p-10 font-sans">
       <div className="mb-10">
         <h1 className="text-3xl font-black tracking-tight text-slate-900">Retail Dashboard</h1>
-        <p className="text-sm font-medium text-slate-500 mt-1">Overview of today's retail performance.</p>
+        <p className="mt-1 text-sm font-medium text-slate-500">
+          Backend retail transaction summary for today.
+        </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-10">
-        {/* Metric Cards */}
-        <div className="rounded-3xl bg-white p-6 shadow-sm border border-slate-100 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-sm font-bold text-slate-500 uppercase tracking-wider">Total Sales</span>
-            <div className="p-2 bg-emerald-100 text-emerald-600 rounded-xl"><DollarSign size={20} /></div>
-          </div>
-          <div>
-            <span className="text-4xl font-black text-slate-900">৳{stats.totalSales}</span>
-            <div className="flex items-center gap-1 mt-2 text-sm font-bold text-emerald-500">
-              <TrendingUp size={16} /> <span>+12% vs yesterday</span>
-            </div>
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
+
+      {loading ? (
+        <div className="py-5">
+          <div className="h-1 w-full overflow-hidden bg-slate-200">
+            <div className="h-full animate-linear-loading bg-blue-200" />
           </div>
         </div>
+      ) : (
+        <>
+          <div className="mb-10 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+            <MetricCard
+              label="Today's Sales"
+              value={formatCurrency(totalSales)}
+              note="Completed backend SALES transactions"
+              icon={<DollarSign size={20} />}
+              iconClass="bg-emerald-100 text-emerald-600"
+            />
+            <MetricCard
+              label="Sales Count"
+              value={String(sales.length)}
+              note="Today's retail sales"
+              icon={<ShoppingCart size={20} />}
+              iconClass="bg-blue-100 text-blue-600"
+            />
+            <MetricCard
+              label="Average Ticket"
+              value={formatCurrency(averageTicket)}
+              note="Average per sale today"
+              icon={<TrendingUp size={20} />}
+              iconClass="bg-purple-100 text-purple-600"
+            />
+            <MetricCard
+              label="Returns"
+              value={String(returns.length)}
+              note="Today's backend RETURN transactions"
+              icon={<RotateCcw size={20} />}
+              iconClass="bg-rose-100 text-rose-600"
+            />
+          </div>
 
-        <div className="rounded-3xl bg-white p-6 shadow-sm border border-slate-100 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-sm font-bold text-slate-500 uppercase tracking-wider">Total Orders</span>
-            <div className="p-2 bg-blue-100 text-blue-600 rounded-xl"><ShoppingCart size={20} /></div>
-          </div>
-          <div>
-            <span className="text-4xl font-black text-slate-900">{stats.orderCount}</span>
-            <div className="flex items-center gap-1 mt-2 text-sm font-bold text-slate-400">
-              <span>Completed transactions</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-3xl bg-white p-6 shadow-sm border border-slate-100 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-sm font-bold text-slate-500 uppercase tracking-wider">Avg Ticket Size</span>
-            <div className="p-2 bg-purple-100 text-purple-600 rounded-xl"><TrendingUp size={20} /></div>
-          </div>
-          <div>
-            <span className="text-4xl font-black text-slate-900">৳{stats.avgTicket}</span>
-            <div className="flex items-center gap-1 mt-2 text-sm font-bold text-slate-400">
-              <span>Per transaction average</span>
-            </div>
-          </div>
-        </div>
-
-        <div className="rounded-3xl bg-white p-6 shadow-sm border border-slate-100 flex flex-col justify-between">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-sm font-bold text-slate-500 uppercase tracking-wider">Total Returns</span>
-            <div className="p-2 bg-rose-100 text-rose-600 rounded-xl"><Users size={20} /></div>
-          </div>
-          <div>
-            <span className="text-4xl font-black text-slate-900">{stats.returnCount}</span>
-            <div className="flex items-center gap-1 mt-2 text-sm font-bold text-rose-500">
-              <span>Processed refunds</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        <div className="lg:col-span-2 rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
-          <div className="flex items-center justify-between mb-6">
-            <h2 className="text-lg font-bold text-slate-900">Recent Transactions</h2>
-            <button onClick={() => router.push("/retail-pos/possales")} className="text-sm font-bold text-blue-600 hover:text-blue-700 flex items-center gap-1">
-              View All <ArrowRight size={16} />
-            </button>
-          </div>
-          <div className="space-y-4">
-            {recent.length === 0 ? <p className="text-slate-500 text-sm">No recent transactions.</p> : recent.map((t, idx) => (
-              <div key={idx} className="flex items-center justify-between p-4 rounded-2xl bg-slate-50 border border-slate-100">
-                <div className="flex items-center gap-4">
-                  <div className={`h-10 w-10 rounded-full flex items-center justify-center font-bold text-sm ${t.type === 'SALES' ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700'}`}>
-                    {t.type === 'SALES' ? 'S' : 'R'}
-                  </div>
-                  <div>
-                    <h3 className="font-bold text-slate-900">{t.transactionNo}</h3>
-                    <p className="text-xs font-semibold text-slate-500">{t.type === 'SALES' ? 'Sales Invoice' : 'Return Note'}</p>
-                  </div>
-                </div>
-                <div className="text-right">
-                  <span className={`font-black ${t.type === 'SALES' ? 'text-slate-900' : 'text-rose-600'}`}>
-                    {t.type === 'SALES' ? '+' : '-'}৳{t.totalAmount}
-                  </span>
-                  <span className="block text-xs font-semibold text-slate-400">{t.status}</span>
-                </div>
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
+            <div className="rounded-3xl border border-slate-100 bg-white p-8 shadow-sm lg:col-span-2">
+              <div className="mb-6 flex items-center justify-between">
+                <h2 className="text-lg font-bold text-slate-900">Recent Transactions</h2>
+                <button
+                  onClick={() => router.push("/retail-pos/possales")}
+                  className="flex items-center gap-1 text-sm font-bold text-blue-600 hover:text-blue-700"
+                >
+                  View Sales <ArrowRight size={16} />
+                </button>
               </div>
-            ))}
-          </div>
-        </div>
 
-        {/* Quick Actions */}
-        <div className="rounded-3xl bg-slate-900 p-8 shadow-xl text-white">
-          <h2 className="text-lg font-bold mb-6 text-white">Quick Actions</h2>
-          <div className="space-y-4">
-            <button onClick={() => router.push("/retail-pos/possales/manage?mode=create")} className="w-full flex items-center justify-between bg-white/10 hover:bg-white/20 transition-colors p-4 rounded-2xl font-bold">
-              <span>New POS Sale</span>
-              <ShoppingCart size={18} />
-            </button>
-            <button onClick={() => router.push("/retail-pos/posreturn/manage?mode=create")} className="w-full flex items-center justify-between bg-white/10 hover:bg-white/20 transition-colors p-4 rounded-2xl font-bold text-rose-200">
-              <span>Process Return</span>
-              <ArrowRight size={18} />
-            </button>
+              <div className="space-y-4">
+                {recent.length === 0 ? (
+                  <p className="text-sm text-slate-500">No backend transactions found.</p>
+                ) : (
+                  recent.map((transaction) => (
+                    <div
+                      key={transaction.id}
+                      className="flex items-center justify-between rounded-2xl border border-slate-100 bg-slate-50 p-4"
+                    >
+                      <div className="flex items-center gap-4">
+                        <div
+                          className={`flex h-10 w-10 items-center justify-center rounded-full text-sm font-bold ${
+                            transaction.transactionType === "SALES"
+                              ? "bg-emerald-100 text-emerald-700"
+                              : "bg-rose-100 text-rose-700"
+                          }`}
+                        >
+                          {transaction.transactionType === "SALES" ? "S" : "R"}
+                        </div>
+                        <div>
+                          <h3 className="font-bold text-slate-900">
+                            {transaction.transactionNo || `Transaction ${transaction.id}`}
+                          </h3>
+                          <p className="text-xs font-semibold text-slate-500">
+                            {transaction.customerName} · {transaction.warehouseName}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="text-right">
+                        <span
+                          className={`font-black ${
+                            transaction.transactionType === "SALES"
+                              ? "text-slate-900"
+                              : "text-rose-600"
+                          }`}
+                        >
+                          {transaction.transactionType === "SALES" ? "+" : "-"}
+                          {formatCurrency(transaction.totalAmount)}
+                        </span>
+                        <span className="block text-xs font-semibold text-slate-400">
+                          {transaction.status}
+                        </span>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div className="rounded-3xl bg-slate-900 p-8 text-white shadow-xl">
+              <h2 className="mb-6 text-lg font-bold text-white">Quick Actions</h2>
+              <div className="space-y-4">
+                <button
+                  onClick={() => router.push("/retail-pos/possales/new")}
+                  className="flex w-full items-center justify-between rounded-2xl bg-white/10 p-4 font-bold transition-colors hover:bg-white/20"
+                >
+                  <span>New POS Sale</span>
+                  <ShoppingCart size={18} />
+                </button>
+                <button
+                  onClick={() => router.push("/retail-pos/posreturn/new")}
+                  className="flex w-full items-center justify-between rounded-2xl bg-white/10 p-4 font-bold text-rose-200 transition-colors hover:bg-white/20"
+                >
+                  <span>Process Return</span>
+                  <ArrowRight size={18} />
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function MetricCard({
+  label,
+  value,
+  note,
+  icon,
+  iconClass,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  icon: React.ReactNode;
+  iconClass: string;
+}) {
+  return (
+    <div className="flex flex-col justify-between rounded-3xl border border-slate-100 bg-white p-6 shadow-sm">
+      <div className="mb-4 flex items-center justify-between">
+        <span className="text-sm font-bold uppercase tracking-wider text-slate-500">{label}</span>
+        <div className={`rounded-xl p-2 ${iconClass}`}>{icon}</div>
       </div>
-
+      <div>
+        <span className="text-3xl font-black text-slate-900">{value}</span>
+        <div className="mt-2 text-sm font-bold text-slate-400">{note}</div>
+      </div>
     </div>
   );
 }

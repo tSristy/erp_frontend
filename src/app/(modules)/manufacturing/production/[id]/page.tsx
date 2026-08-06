@@ -1,10 +1,19 @@
+"use client";
+
+import { useParams } from "next/navigation";
 import ProductionForm from "@/components/forms/manufacturing/ProductionForm";
 
-type EditPageProps = {
-  params: Promise<{ id: string }>;
+type ProductionCompletionRouteParams = {
+  id?: string;
 };
 
-export default async function ProductionEditPage({ params }: EditPageProps) {
-  const { id } = await params;
-  return <ProductionForm mode="edit" id={id} />;
+export default function ProductionCompletionDetailsPage() {
+  const params = useParams<ProductionCompletionRouteParams>();
+
+  return (
+    <ProductionForm
+      key={`complete:${params.id ?? ""}`}
+      id={params.id ?? null}
+    />
+  );
 }

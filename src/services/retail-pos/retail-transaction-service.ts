@@ -1,0 +1,1309 @@
+import { api } from "@/utils/api.service";
+import { fetchProducts } from "@/services/inventory/product-service";
+import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
+import { fetchWarehouses } from "@/services/inventory/warehouse-service";
+import type {
+  RetailCustomerOption,
+  RetailDiscountFormData,
+  RetailProductOption,
+  RetailReferenceSaleOption,
+  RetailReturnDependencies,
+  RetailSalesDependencies,
+  RetailTransactionDetailFormData,
+  RetailTransactionFormData,
+  RetailTransactionListResponse,
+  RetailTransactionPayload,
+  RetailTransactionPaymentFormData,
+  RetailTransactionRecord,
+  RetailTransactionType,
+  RetailWarehouseOption,
+} from "@/types/retail-pos/retail-transaction";
+
+const BASE_PATH = "/api/pos/retail/transactions";
+const WALK_IN_CUSTOMER = "WALK_IN";
+
+type FetchRetailTransactionParams = {
+  page?: number;
+  limit?: number;
+  search?: string;
+  transactionType?: RetailTransactionType;
+};
+
+type UnknownRecord = Record<string, unknown>;
+
+export function createRetailDiscount(id: number): RetailDiscountFormData {
+  return {
+    id,
+    discountName: "",
+    discountAmount: 0,
+  };
+}
+
+export function createRetailDetail(id: number): RetailTransactionDetailFormData {
+  return {
+    id,
+    product: "",
+    quantity: 1,
+    unitPrice: 0,
+    discounts: [],
+    lineTotal: 0,
+  };
+}
+
+export function createRetailPayment(id: number): RetailTransactionPaymentFormData {
+  return {
+    id,
+    paymentMode: "CASH",
+    amount: 0,
+    referenceNumber: "",
+  };
+}
+
+export const emptyRetailSalesFormData: RetailTransactionFormData = {
+  transactionNo: "",
+  transactionDate: new Date().toISOString().slice(0, 10),
+  customer: WALK_IN_CUSTOMER,
+  walkInCustomerName: "",
+  walkInCustomerPhone: "",
+  warehouse: "",
+  status: "COMPLETED",
+  transactionType: "SALES",
+  subTotal: 0,
+  totalAmount: 0,
+  discountAmount: 0,
+  amountPaid: 0,
+  amountDue: 0,
+  details: [createRetailDetail(1)],
+  payments: [createRetailPayment(1)],
+};
+
+export const emptyRetailReturnFormData: RetailTransactionFormData = {
+  transactionNo: "",
+  transactionDate: new Date().toISOString().slice(0, 10),
+  referenceTransactionId: "",
+  referenceTransactionNo: "",
+  customer: WALK_IN_CUSTOMER,
+  walkInCustomerName: "",
+  walkInCustomerPhone: "",
+  warehouse: "",
+  status: "COMPLETED",
+  transactionType: "RETURN",
+  subTotal: 0,
+  totalAmount: 0,
+  discountAmount: 0,
+  amountPaid: 0,
+  amountDue: 0,
+  details: [],
+  payments: [createRetailPayment(1)],
+};
+
+function toApiPage(page: number | undefined) {
+  return Math.max(0, (page ?? 1) - 1);
+}
+
+function normalizeListResponse<T>(data: unknown): RetailTransactionListResponse<T> {
+  const payload = (data || {}) as {
+    content?: T[];
+    records?: T[];
+    items?: T[];
+    results?: T[];
+    data?: T[];
+    totalElements?: number;
+    totalRecords?: number;
+    totalItems?: number;
+    total?: number;
+  };
+
+  const records =
+    payload.content ||
+    payload.records ||
+    payload.items ||
+    payload.results ||
+    payload.data ||
+    (Array.isArray(data) ? data : []);
+
+  return {
+    data: records as T[],
+    total:
+      payload.totalElements ??
+      payload.totalRecords ??
+      payload.totalItems ??
+      payload.total ??
+      records.length,
+  };
+}
+
+function formatApiError(
+  result: { status?: number; message?: string; error?: unknown },
+  fallback: string,
+) {
+  if (typeof result.error === "string" && result.error.trim()) {
+    return `${fallback}: ${result.error}`;
+  }
+
+  if (result.error && typeof result.error === "object") {
+    const errorRecord = result.error as UnknownRecord;
+    const details =
+      errorRecord.message ||
+      errorRecord.error ||
+      errorRecord.detail ||
+      errorRecord.path;
+
+    if (details) return `${fallback}: ${String(details)}`;
+    return `${fallback}: ${JSON.stringify(result.error)}`;
+  }
+
+  return result.message || fallback;
+}
+
+function toStringValue(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function toNumberValue(value: unknown, fallback = 0) {
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) ? numericValue : fallback;
+}
+
+function readOptionalNumber(...values: unknown[]) {
+  for (const value of values) {
+    if (value === null || value === undefined || value === "") continue;
+    const numericValue = Number(value);
+    if (Number.isFinite(numericValue)) return numericValue;
+  }
+
+  return undefined;
+}
+
+function toOptionalNumber(value: unknown) {
+  if (value === null || value === undefined || value === "") return undefined;
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) && numericValue > 0 ? numericValue : undefined;
+}
+
+function toOptionalString(value: unknown) {
+  const normalized = toStringValue(value).trim();
+  return normalized || undefined;
+}
+
+function readEntityValue(value: unknown, keys: string[] = ["id", "code", "name"]) {
+  if (value === null || value === undefined) return "";
+
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    for (const key of keys) {
+      if (record[key] !== null && record[key] !== undefined) {
+        return String(record[key]);
+      }
+    }
+    return "";
+  }
+
+  return String(value);
+}
+
+function readEntityLabel(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    return toStringValue(
+      record.name ??
+        record.title ??
+        record.transactionNo ??
+        record.code ??
+        record.sku ??
+        record.id,
+      fallback,
+    );
+  }
+
+  return String(value);
+}
+
+function readCollection(record: UnknownRecord, keys: string[]) {
+  for (const key of keys) {
+    if (Array.isArray(record[key]) && (record[key] as unknown[]).length > 0) {
+      return record[key] as unknown[];
+    }
+  }
+
+  for (const key of keys) {
+    if (Array.isArray(record[key])) return record[key] as unknown[];
+  }
+
+  return [];
+}
+
+function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
+  ) as T;
+}
+
+function calculateDiscountTotal(discounts: RetailDiscountFormData[]) {
+  return discounts.reduce(
+    (sum, discount) => sum + Math.max(0, toNumberValue(discount.discountAmount)),
+    0,
+  );
+}
+
+export function calculateRetailLineTotal(
+  detail: Pick<RetailTransactionDetailFormData, "quantity" | "unitPrice" | "discounts">,
+) {
+  const gross = Math.max(0, toNumberValue(detail.quantity)) * Math.max(0, toNumberValue(detail.unitPrice));
+  return Math.max(0, gross - calculateDiscountTotal(detail.discounts));
+}
+
+export function calculateRetailSalesTotals(formData: RetailTransactionFormData) {
+  const subtotal = formData.details.reduce(
+    (sum, detail) => sum + calculateRetailLineTotal(detail),
+    0,
+  );
+  const globalDiscount = Math.max(0, toNumberValue(formData.discountAmount));
+  const total = Math.max(0, subtotal - globalDiscount);
+  const paid = formData.payments.reduce(
+    (sum, payment) => sum + Math.max(0, toNumberValue(payment.amount)),
+    0,
+  );
+
+  return { subtotal, globalDiscount, total, paid, due: Math.max(0, total - paid) };
+}
+
+function createMappedDiscount(
+  amount: number,
+  index: number,
+  name = "Line Discount",
+  apiId?: number,
+): RetailDiscountFormData {
+  return {
+    id: apiId ?? index + 1,
+    apiId,
+    discountName: name,
+    discountAmount: Math.max(0, amount),
+  };
+}
+
+function mapDiscount(record: unknown, index = 0): RetailDiscountFormData {
+  if (typeof record === "number" || typeof record === "string") {
+    return createMappedDiscount(toNumberValue(record), index);
+  }
+
+  const item = (record || {}) as UnknownRecord;
+  const apiId = toOptionalNumber(item.id);
+
+  return createMappedDiscount(
+    toNumberValue(
+      item.discountAmount ??
+        item.amount ??
+        item.value ??
+        item.discount ??
+        item.lineDiscount,
+    ),
+    index,
+    toStringValue(
+      item.discountName ?? item.name ?? item.description,
+      "Line Discount",
+    ),
+    apiId,
+  );
+}
+
+function mapDetail(record: unknown, index = 0): RetailTransactionDetailFormData {
+  const item = (record || {}) as UnknownRecord;
+  const product = item.product ?? item.item;
+  const apiId = toOptionalNumber(item.id);
+  const quantity = toNumberValue(item.quantity ?? item.qty, 1);
+  const unitPrice = toNumberValue(item.unitPrice ?? item.price);
+  const grossAmount = Math.max(0, quantity * unitPrice);
+  const explicitLineTotal = readOptionalNumber(
+    item.lineTotal,
+    item.totalPrice,
+    item.amount,
+  );
+
+  let discounts = readCollection(item, ["discounts", "lineDiscounts"]).map(
+    mapDiscount,
+  );
+
+  if (!discounts.length && item.discount !== null && item.discount !== undefined) {
+    if (Array.isArray(item.discount)) {
+      discounts = item.discount.map(mapDiscount);
+    } else if (
+      typeof item.discount === "object" ||
+      toNumberValue(item.discount) > 0
+    ) {
+      discounts = [mapDiscount(item.discount, 0)];
+    }
+  }
+
+  if (!discounts.length) {
+    const explicitDiscountAmount = readOptionalNumber(
+      item.discountAmount,
+      item.lineDiscount,
+      item.discountTotal,
+    );
+
+    if (explicitDiscountAmount !== undefined && explicitDiscountAmount > 0) {
+      discounts = [createMappedDiscount(explicitDiscountAmount, 0)];
+    }
+  }
+
+  const referenceDetail =
+    item.referenceTransactionDetail ??
+    item.originalTransactionDetail ??
+    item.sourceDetail ??
+    item.baseLine;
+  const soldQuantity = toNumberValue(
+    item.soldQuantity ?? item.originalQuantity ?? item.referenceQuantity,
+    0,
+  );
+  const alreadyReturnedQuantity = toNumberValue(
+    item.alreadyReturnedQuantity ?? item.returnedQuantity,
+    0,
+  );
+  const availableQuantity = toNumberValue(
+    item.availableQuantity ?? item.remainingQuantity,
+    Math.max(0, soldQuantity - alreadyReturnedQuantity),
+  );
+
+  return {
+    id: apiId ?? index + 1,
+    apiId,
+    sourceDetailId: toOptionalNumber(
+      readEntityValue(
+        referenceDetail ??
+          item.referenceTransactionDetailId ??
+          item.originalTransactionDetailId ??
+          item.sourceDetailId ??
+          item.baseLineId,
+        ["id"],
+      ),
+    ),
+    product: readEntityValue(product ?? item.productId, ["id"]),
+    productName: readEntityLabel(product),
+    productSku: readEntityValue(product, ["sku", "code"]),
+    quantity,
+    soldQuantity: soldQuantity || undefined,
+    alreadyReturnedQuantity: alreadyReturnedQuantity || undefined,
+    availableQuantity: availableQuantity || soldQuantity || undefined,
+    unitPrice,
+    discounts,
+    lineTotal: explicitLineTotal ?? 0,
+  };
+}
+
+function mapPayment(record: unknown, index = 0): RetailTransactionPaymentFormData {
+  const item = (record || {}) as UnknownRecord;
+  const apiId = toOptionalNumber(item.id);
+
+  return {
+    id: apiId ?? index + 1,
+    apiId,
+    paymentMode: toStringValue(item.paymentMode ?? item.mode ?? item.paymentType, "CASH"),
+    amount: toNumberValue(item.amount ?? item.paidAmount),
+    referenceNumber: toStringValue(
+      item.referenceNumber ??
+        item.referenceNo ??
+        item.transactionReference ??
+        item.reference,
+    ),
+  };
+}
+
+function mapTransactionType(record: UnknownRecord): RetailTransactionType {
+  return toStringValue(record.transactionType ?? record.type, "SALES").toUpperCase() === "RETURN"
+    ? "RETURN"
+    : "SALES";
+}
+
+type RetailFinancialSummary = {
+  subtotal: number;
+  discountTotal: number;
+  grandTotal: number;
+  amountPaid: number;
+  amountDue: number;
+};
+
+function getExplicitRetailFinancials(item: UnknownRecord): RetailFinancialSummary {
+  return {
+    subtotal: readOptionalNumber(item.subTotal, item.subtotal) ?? 0,
+    discountTotal:
+      readOptionalNumber(
+        item.discountTotal,
+        item.discountAmount,
+        item.totalDiscount,
+      ) ?? 0,
+    grandTotal:
+      readOptionalNumber(
+        item.grandTotal,
+        item.totalAmount,
+        item.netAmount,
+      ) ?? 0,
+    amountPaid: readOptionalNumber(item.amountPaid, item.paidAmount) ?? 0,
+    amountDue: readOptionalNumber(item.amountDue, item.dueAmount) ?? 0,
+  };
+}
+
+export function mapRetailTransactionRecord(record: unknown, index = 0): RetailTransactionRecord {
+  const item = (record || {}) as UnknownRecord;
+  const customer = item.customer ?? item.businessPartner ?? item.client;
+  const warehouse = item.warehouse ?? item.store;
+  const rawDetails = readCollection(item, ["details", "transactionDetails", "lines", "items"]);
+  const details = rawDetails.map(mapDetail);
+  const financials = getExplicitRetailFinancials(item);
+  const transactionType = mapTransactionType(item);
+  const walkInName = toStringValue(item.walkInCustomerName ?? item.customerName);
+  const customerLabel = readEntityLabel(customer, walkInName || "Walk-in Customer");
+  const referenceTransaction =
+    item.referenceTransaction ??
+    item.originalTransaction ??
+    item.referenceSale ??
+    item.salesTransaction ??
+    item.baseTransaction;
+
+  return {
+    id: toNumberValue(item.id, index + 1),
+    transactionNo: toStringValue(item.transactionNo ?? item.receiptNo ?? item.documentNo ?? item.code),
+    transactionDate: toStringValue(item.transactionDate ?? item.date ?? item.createdAt),
+    referenceTransactionId: readEntityValue(
+      referenceTransaction ??
+        item.referenceTransactionId ??
+        item.originalTransactionId ??
+        item.referenceSaleId,
+      ["id"],
+    ) || undefined,
+    referenceTransactionNo:
+      readEntityValue(referenceTransaction, ["transactionNo", "receiptNo", "documentNo", "code"]) ||
+      toOptionalString(
+        item.referenceTransactionNo ?? item.originalTransactionNo ?? item.referenceSaleNo,
+      ),
+    customerId: readEntityValue(customer ?? item.customerId, ["id"]),
+    customerName: customerLabel || "Walk-in Customer",
+    warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
+    warehouseName: readEntityLabel(warehouse),
+    status: toStringValue(item.status, "COMPLETED"),
+    transactionType,
+    totalAmount: financials.grandTotal,
+    discountAmount: financials.discountTotal,
+    paidAmount: financials.amountPaid,
+    itemCount: details.length,
+  };
+}
+
+export function mapRetailTransactionToFormData(record: unknown): RetailTransactionFormData {
+  const item = (record || {}) as UnknownRecord;
+  const customer = item.customer ?? item.businessPartner ?? item.client;
+  const warehouse = item.warehouse ?? item.store;
+  const rawDetails = readCollection(item, ["details", "transactionDetails", "lines", "items"]);
+  const rawPayments = readCollection(item, ["payments", "transactionPayments", "paymentDetails"]);
+  const details = rawDetails.length ? rawDetails.map(mapDetail) : [createRetailDetail(1)];
+  const payments = rawPayments.length ? rawPayments.map(mapPayment) : [createRetailPayment(1)];
+  const financials = getExplicitRetailFinancials(item);
+  const transactionType = mapTransactionType(item);
+  const customerId = readEntityValue(customer ?? item.customerId, ["id"]);
+  const referenceTransaction =
+    item.referenceTransaction ??
+    item.originalTransaction ??
+    item.referenceSale ??
+    item.salesTransaction ??
+    item.baseTransaction;
+
+  return {
+    id: toOptionalNumber(item.id),
+    transactionNo: toStringValue(item.transactionNo ?? item.receiptNo ?? item.documentNo ?? item.code),
+    transactionDate: toStringValue(item.transactionDate ?? item.date ?? item.createdAt).slice(0, 10),
+    referenceTransactionId: readEntityValue(
+      referenceTransaction ??
+        item.referenceTransactionId ??
+        item.originalTransactionId ??
+        item.referenceSaleId,
+      ["id"],
+    ),
+    referenceTransactionNo:
+      readEntityValue(referenceTransaction, ["transactionNo", "receiptNo", "documentNo", "code"]) ||
+      toStringValue(
+        item.referenceTransactionNo ?? item.originalTransactionNo ?? item.referenceSaleNo,
+      ),
+    customer: customerId || WALK_IN_CUSTOMER,
+    customerName: readEntityLabel(customer),
+    customerCode: readEntityValue(customer, ["code"]),
+    walkInCustomerName: toStringValue(item.walkInCustomerName ?? (!customerId ? item.customerName : "")),
+    walkInCustomerPhone: toStringValue(item.walkInCustomerPhone ?? item.customerPhone),
+    warehouse: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
+    warehouseName: readEntityLabel(warehouse),
+    warehouseCode: readEntityValue(warehouse, ["code"]),
+    status: toStringValue(item.status, "COMPLETED"),
+    transactionType,
+    subTotal: financials.subtotal,
+    totalAmount: financials.grandTotal,
+    discountAmount: financials.discountTotal,
+    amountPaid: financials.amountPaid,
+    amountDue: financials.amountDue,
+    details,
+    payments,
+  };
+}
+
+export function buildRetailSalesPayload(formData: RetailTransactionFormData): RetailTransactionPayload {
+  if (!formData.transactionDate) {
+    throw new Error("Transaction date is required.");
+  }
+
+  const warehouseId = toOptionalNumber(formData.warehouse);
+  if (!warehouseId) {
+    throw new Error("Select a valid backend Warehouse.");
+  }
+
+  const customerId = formData.customer === WALK_IN_CUSTOMER
+    ? undefined
+    : toOptionalNumber(formData.customer);
+
+  if (formData.customer !== WALK_IN_CUSTOMER && !customerId) {
+    throw new Error("Select a valid backend Customer.");
+  }
+
+  if (
+    formData.customer === WALK_IN_CUSTOMER &&
+    !formData.walkInCustomerName.trim() &&
+    !formData.walkInCustomerPhone.trim()
+  ) {
+    throw new Error("Enter the walk-in customer name or phone number.");
+  }
+
+  const details = formData.details.map((detail, index) => {
+    const productId = toOptionalNumber(detail.product);
+    const quantity = toNumberValue(detail.quantity);
+    const unitPrice = toNumberValue(detail.unitPrice);
+
+    if (!productId) throw new Error(`Select a valid backend Product for line ${index + 1}.`);
+    if (!(quantity > 0)) throw new Error(`Quantity must be greater than zero for line ${index + 1}.`);
+    if (unitPrice < 0) throw new Error(`Unit price cannot be negative for line ${index + 1}.`);
+
+    const gross = quantity * unitPrice;
+    const discountAmount = calculateDiscountTotal(detail.discounts);
+    if (discountAmount > gross) {
+      throw new Error(`Discount cannot exceed the gross amount for line ${index + 1}.`);
+    }
+
+    const discounts = detail.discounts
+      .filter((discount) => discount.discountName.trim() || discount.discountAmount > 0)
+      .map((discount) => cleanPayload({
+        id: discount.apiId,
+        discountName: toOptionalString(discount.discountName),
+        name: toOptionalString(discount.discountName),
+        discountAmount: Math.max(0, toNumberValue(discount.discountAmount)),
+        amount: Math.max(0, toNumberValue(discount.discountAmount)),
+      }));
+
+    return cleanPayload({
+      id: detail.apiId,
+      product: { id: productId },
+      productId,
+      quantity,
+      qty: quantity,
+      unitPrice,
+      discount: discountAmount,
+      discountAmount,
+      lineTotal: Math.max(0, gross - discountAmount),
+      discounts: discounts.length ? discounts : undefined,
+    });
+  });
+
+  if (!details.length) throw new Error("Add at least one Product line.");
+
+  const totals = calculateRetailSalesTotals(formData);
+  if (formData.discountAmount < 0) throw new Error("Global discount cannot be negative.");
+  if (formData.discountAmount > totals.subtotal) {
+    throw new Error("Global discount cannot exceed the subtotal.");
+  }
+
+  const payments = formData.payments.map((payment, index) => {
+    const amount = toNumberValue(payment.amount);
+    if (!payment.paymentMode) throw new Error(`Select a Payment Mode for payment ${index + 1}.`);
+    if (amount < 0) throw new Error(`Payment amount cannot be negative for payment ${index + 1}.`);
+
+    return cleanPayload({
+      id: payment.apiId,
+      paymentMode: payment.paymentMode,
+      amount,
+      reference: toOptionalString(payment.referenceNumber),
+      referenceNumber: toOptionalString(payment.referenceNumber),
+    });
+  });
+
+  if (!payments.length) throw new Error("Add at least one Payment.");
+
+  const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
+  if (Math.abs(paidAmount - totals.total) > 0.009) {
+    throw new Error(
+      `Payment total (${paidAmount.toFixed(2)}) must match the transaction total (${totals.total.toFixed(2)}).`,
+    );
+  }
+
+  return cleanPayload({
+    type: "SALES",
+    transactionType: "SALES",
+    transactionNo: toOptionalString(formData.transactionNo),
+    transactionDate: formData.transactionDate,
+    customer: customerId ? { id: customerId } : undefined,
+    customerId,
+    walkInCustomerName:
+      formData.customer === WALK_IN_CUSTOMER
+        ? toOptionalString(formData.walkInCustomerName)
+        : undefined,
+    walkInCustomerPhone:
+      formData.customer === WALK_IN_CUSTOMER
+        ? toOptionalString(formData.walkInCustomerPhone)
+        : undefined,
+    warehouse: { id: warehouseId },
+    warehouseId,
+    subTotal: totals.subtotal,
+    discountTotal: totals.globalDiscount,
+    grandTotal: totals.total,
+    amountPaid: paidAmount,
+    amountDue: Math.max(0, totals.total - paidAmount),
+    totalAmount: totals.total,
+    discountAmount: totals.globalDiscount,
+    details,
+    payments,
+  }) as RetailTransactionPayload;
+}
+
+
+export function createRetailReturnFromSale(
+  sale: RetailTransactionFormData,
+): RetailTransactionFormData {
+  const saleId = toOptionalNumber(sale.id);
+  if (!saleId) {
+    throw new Error("The selected POS Sale does not have a valid backend ID.");
+  }
+
+  if (sale.transactionType !== "SALES") {
+    throw new Error("Only a POS Sales transaction can be used as a return reference.");
+  }
+
+  if (["PENDING", "DRAFT", "VOIDED", "CANCELLED", "FAILED"].includes(String(sale.status).toUpperCase())) {
+    throw new Error(`POS Sale ${sale.transactionNo || saleId} is not eligible for return.`);
+  }
+
+  const details = sale.details.map((detail, index) => {
+    const sourceDetailId = toOptionalNumber(detail.apiId);
+    if (!sourceDetailId) {
+      throw new Error(
+        `Original POS Sale line ${index + 1} is missing its backend detail ID. ` +
+          "The backend must return real transaction detail IDs before a return can be created.",
+      );
+    }
+
+    const soldQuantity = Math.max(0, toNumberValue(detail.quantity));
+    const originalLineTotal = Math.max(
+      0,
+      toNumberValue(detail.lineTotal, calculateRetailLineTotal(detail)),
+    );
+    const refundableUnitValue = soldQuantity > 0
+      ? originalLineTotal / soldQuantity
+      : Math.max(0, toNumberValue(detail.unitPrice));
+
+    return {
+      id: Date.now() + index,
+      sourceDetailId,
+      product: detail.product,
+      productName: detail.productName,
+      productSku: detail.productSku,
+      quantity: 0,
+      soldQuantity,
+      alreadyReturnedQuantity: 0,
+      availableQuantity: soldQuantity,
+      unitPrice: refundableUnitValue,
+      discounts: [],
+      lineTotal: 0,
+    } satisfies RetailTransactionDetailFormData;
+  });
+
+  return {
+    ...emptyRetailReturnFormData,
+    transactionDate: new Date().toISOString().slice(0, 10),
+    referenceTransactionId: String(saleId),
+    referenceTransactionNo: sale.transactionNo,
+    customer: sale.customer,
+    customerName: sale.customerName,
+    customerCode: sale.customerCode,
+    walkInCustomerName: sale.walkInCustomerName,
+    walkInCustomerPhone: sale.walkInCustomerPhone,
+    warehouse: sale.warehouse,
+    warehouseName: sale.warehouseName,
+    warehouseCode: sale.warehouseCode,
+    details,
+    payments: [
+      {
+        ...createRetailPayment(Date.now()),
+        paymentMode: sale.payments[0]?.paymentMode || "CASH",
+      },
+    ],
+  };
+}
+
+export function hydrateRetailReturnFromReference(
+  returnData: RetailTransactionFormData,
+  saleData: RetailTransactionFormData,
+): RetailTransactionFormData {
+  const saleLineById = new Map(
+    saleData.details
+      .filter((detail) => toOptionalNumber(detail.apiId))
+      .map((detail) => [String(detail.apiId), detail]),
+  );
+  const saleLineByProduct = new Map(
+    saleData.details.map((detail) => [String(detail.product), detail]),
+  );
+
+  const details = returnData.details.map((detail) => {
+    const original =
+      (detail.sourceDetailId ? saleLineById.get(String(detail.sourceDetailId)) : undefined) ||
+      saleLineByProduct.get(String(detail.product));
+
+    if (!original) return detail;
+
+    const soldQuantity = Math.max(0, toNumberValue(original.quantity));
+    return {
+      ...detail,
+      sourceDetailId: detail.sourceDetailId ?? original.apiId,
+      productName: detail.productName || original.productName,
+      productSku: detail.productSku || original.productSku,
+      soldQuantity,
+      alreadyReturnedQuantity: detail.alreadyReturnedQuantity ?? 0,
+      availableQuantity:
+        detail.availableQuantity ??
+        Math.max(0, soldQuantity - (detail.alreadyReturnedQuantity ?? 0)),
+    };
+  });
+
+  return {
+    ...returnData,
+    referenceTransactionId:
+      returnData.referenceTransactionId || String(saleData.id ?? ""),
+    referenceTransactionNo:
+      returnData.referenceTransactionNo || saleData.transactionNo,
+    customerName: returnData.customerName || saleData.customerName,
+    customerCode: returnData.customerCode || saleData.customerCode,
+    warehouseName: returnData.warehouseName || saleData.warehouseName,
+    warehouseCode: returnData.warehouseCode || saleData.warehouseCode,
+    details,
+  };
+}
+
+export function buildRetailReturnPayload(
+  formData: RetailTransactionFormData,
+): RetailTransactionPayload {
+  if (!formData.transactionDate) {
+    throw new Error("Return date is required.");
+  }
+
+  const referenceTransactionId = toOptionalNumber(formData.referenceTransactionId);
+  if (!referenceTransactionId) {
+    throw new Error("Select a valid completed POS Sales transaction.");
+  }
+
+  const warehouseId = toOptionalNumber(formData.warehouse);
+  if (!warehouseId) {
+    throw new Error("The reference POS Sale does not contain a valid Warehouse ID.");
+  }
+
+  const customerId = formData.customer === WALK_IN_CUSTOMER
+    ? undefined
+    : toOptionalNumber(formData.customer);
+
+  const selectedDetails = formData.details.filter(
+    (detail) => toNumberValue(detail.quantity) > 0,
+  );
+
+  if (!selectedDetails.length) {
+    throw new Error("Enter a return quantity for at least one original sale item.");
+  }
+
+  const details = selectedDetails.map((detail, index) => {
+    const productId = toOptionalNumber(detail.product);
+    const sourceDetailId = toOptionalNumber(detail.sourceDetailId);
+    const quantity = toNumberValue(detail.quantity);
+    const soldQuantity = Math.max(0, toNumberValue(detail.soldQuantity));
+    const availableQuantity = Math.max(
+      0,
+      toNumberValue(detail.availableQuantity, soldQuantity),
+    );
+    const unitPrice = Math.max(0, toNumberValue(detail.unitPrice));
+    const lineTotal = quantity * unitPrice;
+
+    if (!productId) {
+      throw new Error(`Original sale Product ID is missing for return line ${index + 1}.`);
+    }
+    if (!sourceDetailId) {
+      throw new Error(
+        `Original sale detail ID is missing for return line ${index + 1}. ` +
+          "A return must reference a real backend sale detail.",
+      );
+    }
+    if (!(quantity > 0)) {
+      throw new Error(`Return quantity must be greater than zero for line ${index + 1}.`);
+    }
+    if (availableQuantity > 0 && quantity > availableQuantity) {
+      throw new Error(
+        `Return quantity for ${detail.productName || `line ${index + 1}`} ` +
+          `cannot exceed the available quantity ${availableQuantity}.`,
+      );
+    }
+
+    return cleanPayload({
+      id: detail.apiId,
+      sourceDetailId,
+      referenceTransactionDetail: { id: sourceDetailId },
+      referenceTransactionDetailId: sourceDetailId,
+      originalTransactionDetail: { id: sourceDetailId },
+      originalTransactionDetailId: sourceDetailId,
+      product: { id: productId },
+      productId,
+      quantity,
+      qty: quantity,
+      unitPrice,
+      discount: 0,
+      discountAmount: 0,
+      lineTotal,
+    });
+  });
+
+  const totalAmount = details.reduce(
+    (sum, detail) => sum + toNumberValue(detail.lineTotal),
+    0,
+  );
+
+  if (!(totalAmount > 0)) {
+    throw new Error("Refund total must be greater than zero.");
+  }
+
+  const payments = formData.payments.map((payment, index) => {
+    const amount = toNumberValue(payment.amount);
+    if (!payment.paymentMode) {
+      throw new Error(`Select a Refund Mode for payment ${index + 1}.`);
+    }
+    if (amount < 0) {
+      throw new Error(`Refund amount cannot be negative for payment ${index + 1}.`);
+    }
+
+    return cleanPayload({
+      id: payment.apiId,
+      paymentMode: payment.paymentMode,
+      amount,
+      reference: toOptionalString(payment.referenceNumber),
+      referenceNumber: toOptionalString(payment.referenceNumber),
+    });
+  });
+
+  if (!payments.length) {
+    throw new Error("Add at least one refund payment.");
+  }
+
+  const refundedAmount = payments.reduce(
+    (sum, payment) => sum + toNumberValue(payment.amount),
+    0,
+  );
+  if (Math.abs(refundedAmount - totalAmount) > 0.009) {
+    throw new Error(
+      `Refund payment total (${refundedAmount.toFixed(2)}) must match ` +
+        `the return total (${totalAmount.toFixed(2)}).`,
+    );
+  }
+
+  return cleanPayload({
+    type: "RETURN",
+    transactionType: "RETURN",
+    transactionNo: toOptionalString(formData.transactionNo),
+    transactionDate: formData.transactionDate,
+    referenceTransaction: { id: referenceTransactionId },
+    referenceTransactionId,
+    originalTransaction: { id: referenceTransactionId },
+    originalTransactionId: referenceTransactionId,
+    customer: customerId ? { id: customerId } : undefined,
+    customerId,
+    walkInCustomerName:
+      formData.customer === WALK_IN_CUSTOMER
+        ? toOptionalString(formData.walkInCustomerName)
+        : undefined,
+    walkInCustomerPhone:
+      formData.customer === WALK_IN_CUSTOMER
+        ? toOptionalString(formData.walkInCustomerPhone)
+        : undefined,
+    warehouse: { id: warehouseId },
+    warehouseId,
+    subTotal: totalAmount,
+    discountTotal: 0,
+    grandTotal: totalAmount,
+    amountPaid: refundedAmount,
+    amountDue: 0,
+    totalAmount,
+    discountAmount: 0,
+    details,
+    payments,
+  }) as RetailTransactionPayload;
+}
+
+function mapRetailCustomers(customers: Awaited<ReturnType<typeof fetchBusinessPartners>>["data"]): RetailCustomerOption[] {
+  return [
+    {
+      value: WALK_IN_CUSTOMER,
+      label: "Walk-in Customer",
+      meta: "No registered customer relation",
+    },
+    ...customers.map((customer) => {
+      const role = toStringValue(customer.role).toUpperCase();
+      const disabled = !customer.active || Boolean(role && !["CUSTOMER", "BOTH"].includes(role));
+      return {
+        value: String(customer.id),
+        label: customer.name || customer.code || String(customer.id),
+        code: customer.code,
+        meta: [customer.code, role || customer.partnerType, disabled ? "Not a customer" : ""]
+          .filter(Boolean)
+          .join(" · "),
+        disabled,
+      };
+    }),
+  ];
+}
+
+function mapRetailWarehouses(warehouses: Awaited<ReturnType<typeof fetchWarehouses>>["data"]): RetailWarehouseOption[] {
+  return warehouses.map((warehouse) => ({
+    value: String(warehouse.id),
+    label: warehouse.name || warehouse.code || String(warehouse.id),
+    code: warehouse.code,
+    meta: [warehouse.code, warehouse.location].filter(Boolean).join(" · "),
+    disabled: !warehouse.active,
+  }));
+}
+
+async function fetchRetailTransactionLookups() {
+  const [customersResult, warehousesResult] = await Promise.all([
+    fetchBusinessPartners({ page: 1, limit: 500 }),
+    fetchWarehouses({ page: 1, limit: 500 }),
+  ]);
+
+  return {
+    customers: mapRetailCustomers(customersResult.data),
+    warehouses: mapRetailWarehouses(warehousesResult.data),
+  };
+}
+
+export async function fetchRetailSalesDependencies(): Promise<RetailSalesDependencies> {
+  const [productsResult, lookups] = await Promise.all([
+    fetchProducts({ page: 1, limit: 500 }),
+    fetchRetailTransactionLookups(),
+  ]);
+
+  const products: RetailProductOption[] = productsResult.data.map((product) => {
+    const disabled = !product.active || !product.inventoryItem || !product.saleable;
+    return {
+      value: String(product.id),
+      label: product.name || product.sku || String(product.id),
+      meta: [product.sku, product.productType, disabled ? "Not saleable" : ""]
+        .filter(Boolean)
+        .join(" · "),
+      price: toNumberValue(product.price),
+      sku: product.sku,
+      productType: product.productType,
+      disabled,
+    };
+  });
+
+  return { products, ...lookups };
+}
+
+export async function fetchRetailReturnDependencies(): Promise<RetailReturnDependencies> {
+  const salesResult = await fetchRetailSales({ page: 1, limit: 500 });
+
+  const referenceSales: RetailReferenceSaleOption[] = salesResult.data.map((sale) => {
+    const status = String(sale.status || "COMPLETED").toUpperCase();
+    const disabled = ["PENDING", "DRAFT", "VOIDED", "CANCELLED", "FAILED"].includes(status);
+    return {
+      value: String(sale.id),
+      label: sale.transactionNo || `POS Sale ${sale.id}`,
+      meta: [
+        sale.customerName,
+        sale.warehouseName,
+        `${sale.itemCount} item${sale.itemCount === 1 ? "" : "s"}`,
+        disabled ? status : "",
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      transactionId: sale.id,
+      transactionNo: sale.transactionNo,
+      customerName: sale.customerName,
+      warehouseName: sale.warehouseName,
+      totalAmount: sale.totalAmount,
+      status,
+      disabled,
+    };
+  });
+
+  return { referenceSales };
+}
+
+function enrichTransactionRecords(
+  records: RetailTransactionRecord[],
+  dependencies: Pick<RetailSalesDependencies, "customers" | "warehouses">,
+) {
+  const customerMap = new Map(dependencies.customers.map((option) => [option.value, option.label]));
+  const warehouseMap = new Map(dependencies.warehouses.map((option) => [option.value, option.label]));
+
+  return records.map((record) => ({
+    ...record,
+    customerName:
+      record.customerName ||
+      (record.customerId ? customerMap.get(record.customerId) : "") ||
+      "Walk-in Customer",
+    warehouseName:
+      record.warehouseName ||
+      (record.warehouseId ? warehouseMap.get(record.warehouseId) : "") ||
+      "Warehouse name unavailable",
+  }));
+}
+
+function enrichRetailTransactionFormData(
+  formData: RetailTransactionFormData,
+  dependencies: RetailSalesDependencies,
+): RetailTransactionFormData {
+  const customerOption = dependencies.customers.find(
+    (option) => option.value === formData.customer,
+  );
+  const warehouseOption = dependencies.warehouses.find(
+    (option) => option.value === formData.warehouse,
+  );
+  const productMap = new Map(
+    dependencies.products.map((option) => [option.value, option]),
+  );
+  const isWalkInCustomer = formData.customer === WALK_IN_CUSTOMER;
+
+  return {
+    ...formData,
+    customerName:
+      formData.customerName ||
+      (isWalkInCustomer
+        ? formData.walkInCustomerName || "Walk-in Customer"
+        : customerOption?.label || `Customer ID ${formData.customer}`),
+    customerCode:
+      formData.customerCode || (isWalkInCustomer ? undefined : customerOption?.code),
+    warehouseName:
+      formData.warehouseName ||
+      warehouseOption?.label ||
+      (formData.warehouse ? `Warehouse ID ${formData.warehouse}` : ""),
+    warehouseCode: formData.warehouseCode || warehouseOption?.code,
+    details: formData.details.map((detail) => {
+      const productOption = productMap.get(detail.product);
+      return {
+        ...detail,
+        productName:
+          detail.productName ||
+          productOption?.label ||
+          (detail.product ? `Product ID ${detail.product}` : ""),
+        productSku: detail.productSku || productOption?.sku,
+      };
+    }),
+  };
+}
+
+export async function fetchRetailTransactions(
+  params: FetchRetailTransactionParams = {},
+): Promise<RetailTransactionListResponse<RetailTransactionRecord>> {
+  const page = toApiPage(params.page);
+  const limit = params.limit ?? 10;
+  const search = params.search ?? "";
+
+  const [result, dependencies] = await Promise.all([
+    api.get(BASE_PATH, {
+      params: {
+        page,
+        size: limit,
+        limit,
+        search,
+        transactionType: params.transactionType,
+      },
+    }),
+    fetchRetailTransactionLookups(),
+  ]);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to fetch retail transactions"));
+  }
+
+  const response = normalizeListResponse<unknown>(result.data);
+  const mapped = response.data.map(mapRetailTransactionRecord);
+  const filtered = params.transactionType
+    ? mapped.filter(
+        (record) =>
+          !record.transactionType || record.transactionType === params.transactionType,
+      )
+    : mapped;
+
+  return {
+    data: enrichTransactionRecords(filtered, dependencies),
+    total: filtered.length === mapped.length ? response.total : filtered.length,
+  };
+}
+
+export async function fetchRetailSales(
+  params: Omit<FetchRetailTransactionParams, "transactionType"> = {},
+) {
+  return fetchRetailTransactions({ ...params, transactionType: "SALES" });
+}
+
+export async function fetchRetailReturns(
+  params: Omit<FetchRetailTransactionParams, "transactionType"> = {},
+) {
+  const [returnsResult, salesResult] = await Promise.all([
+    fetchRetailTransactions({ ...params, transactionType: "RETURN" }),
+    fetchRetailSales({ page: 1, limit: 500 }),
+  ]);
+  const saleNumberById = new Map(
+    salesResult.data.map((sale) => [String(sale.id), sale.transactionNo]),
+  );
+
+  return {
+    ...returnsResult,
+    data: returnsResult.data.map((record) => ({
+      ...record,
+      referenceTransactionNo:
+        record.referenceTransactionNo ||
+        (record.referenceTransactionId
+          ? saleNumberById.get(String(record.referenceTransactionId))
+          : undefined),
+    })),
+  };
+}
+
+async function getRetailTransactionFormById(
+  id: string | number,
+  expectedType?: RetailTransactionType,
+) {
+  const numericId = toOptionalNumber(id);
+  if (!numericId) throw new Error("Retail transaction ID is invalid.");
+
+  const [result, dependencies] = await Promise.all([
+    api.get(`${BASE_PATH}/${numericId}`),
+    fetchRetailSalesDependencies(),
+  ]);
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to fetch retail transaction"));
+  }
+
+
+  const formData = enrichRetailTransactionFormData(
+    mapRetailTransactionToFormData(result.data),
+    dependencies,
+  );
+  if (expectedType && formData.transactionType !== expectedType) {
+    throw new Error(
+      `The selected transaction is not a POS ${expectedType === "SALES" ? "Sales" : "Return"} transaction.`,
+    );
+  }
+
+  return formData;
+}
+
+export async function getRetailTransactionById(id: string | number) {
+  return getRetailTransactionFormById(id, "SALES");
+}
+
+export async function getRetailSaleReferenceById(id: string | number) {
+  return getRetailTransactionFormById(id, "SALES");
+}
+
+export async function getRetailReturnById(id: string | number) {
+  return getRetailTransactionFormById(id, "RETURN");
+}
+
+export async function createRetailSale(formData: RetailTransactionFormData) {
+  const payload = buildRetailSalesPayload(formData);
+  const result = await api.post(BASE_PATH, payload);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to create POS sale"));
+  }
+
+  return result.data;
+}
+
+export async function updateRetailSale(
+  id: string | number,
+  formData: RetailTransactionFormData,
+) {
+  const numericId = toOptionalNumber(id);
+  if (!numericId) throw new Error("Retail transaction ID is invalid.");
+
+  const payload = buildRetailSalesPayload(formData);
+  const result = await api.put(`${BASE_PATH}/${numericId}`, payload);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to update POS sale"));
+  }
+
+  return result.data;
+}
+
+export async function createRetailReturn(formData: RetailTransactionFormData) {
+  const payload = buildRetailReturnPayload(formData);
+  const result = await api.post(BASE_PATH, payload);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to create POS return"));
+  }
+
+  return result.data;
+}
+
+export async function updateRetailReturn(
+  id: string | number,
+  formData: RetailTransactionFormData,
+) {
+  const numericId = toOptionalNumber(id);
+  if (!numericId) throw new Error("Retail transaction ID is invalid.");
+
+  const payload = buildRetailReturnPayload(formData);
+  const result = await api.put(`${BASE_PATH}/${numericId}`, payload);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to update POS return"));
+  }
+
+  return result.data;
+}
+
+export async function deleteRetailReturn(id: string | number) {
+  const numericId = toOptionalNumber(id);
+  if (!numericId) throw new Error("Retail transaction ID is invalid.");
+
+  const result = await api.delete(`${BASE_PATH}/${numericId}`);
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to delete POS return"));
+  }
+
+  return result.data;
+}
+
+export async function deleteRetailTransaction(id: string | number) {
+  const numericId = toOptionalNumber(id);
+  if (!numericId) throw new Error("Retail transaction ID is invalid.");
+
+  const result = await api.delete(`${BASE_PATH}/${numericId}`);
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to delete retail transaction"));
+  }
+
+  return result.data;
+}
+
+export const retailPaymentModeOptions = [
+  { value: "CASH", label: "Cash" },
+  { value: "CARD", label: "Card" },
+  { value: "MFS", label: "MFS (bKash/Nagad)" },
+  { value: "DUE", label: "Due / Credit" },
+  { value: "LOYALTY_POINTS", label: "Loyalty Points" },
+];
+
+export { WALK_IN_CUSTOMER };

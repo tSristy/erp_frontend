@@ -1,63 +1,291 @@
 "use client";
 
-import React from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Save } from "lucide-react";
+import { CheckCircle2, Factory, Undo2 } from "lucide-react";
+import type { ManufacturingOrderRecord } from "@/types/production/manufacturing-order";
+import {
+  calculateRemainingQuantity,
+  completeProductionOrder,
+  getDefaultCompletionQuantity,
+  getProductionCompletionOrderById,
+} from "@/services/production/production-completion-service";
 
-export default function ManageProductionPage() {
+type ProductionFormProps = {
+  id?: string | null;
+};
+
+function displayValue(value: string | number | null | undefined) {
+  if (value === null || value === undefined || value === "") return "—";
+  return String(value);
+}
+
+export default function ProductionForm({ id = null }: ProductionFormProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const mode = searchParams.get("mode") || "create";
+  const [order, setOrder] = useState<ManufacturingOrderRecord | null>(null);
+  const [producedQty, setProducedQty] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
-  return (
-    <div className="min-h-screen bg-slate-50 p-10 font-sans">
-      <div className="mx-auto max-w-2xl rounded-2xl bg-white p-8 shadow-sm border border-slate-100">
-        <div className="mb-8 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <button onClick={() => router.back()} className="rounded-full p-2 hover:bg-slate-100 text-slate-500 transition-colors">
-              <ArrowLeft size={20} />
-            </button>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">
-              {mode === "create" ? "Create New Record" : "Edit Record"}
-            </h1>
-          </div>
-          <button
-            onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white transition-all hover:bg-indigo-700 shadow-md shadow-indigo-600/10"
-          >
-            <Save size={16} /> Save
-          </button>
-        </div>
+  useEffect(() => {
+    let cancelled = false;
 
-        <div className="grid grid-cols-1 gap-6">
-          <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Name / Title</label>
-            <input
-              type="text"
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
-              placeholder="Enter details..."
-            />
-          </div>
-          
-          <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Status</label>
-            <select className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10">
-              <option>Active</option>
-              <option>Pending</option>
-              <option>Closed</option>
-            </select>
-          </div>
+    async function loadOrder() {
+      try {
+        setLoading(true);
+        setLoadFailed(false);
+        setErrorMessage("");
 
-          <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Notes</label>
-            <textarea
-              rows={4}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
-              placeholder="Additional context..."
-            ></textarea>
+        if (!id) {
+          throw new Error("Manufacturing Order ID is required for Production Completion.");
+        }
+
+        const result = await getProductionCompletionOrderById(id);
+
+        if (cancelled) return;
+
+        setOrder(result);
+        setProducedQty(String(getDefaultCompletionQuantity(result)));
+      } catch (error) {
+        console.error("Failed to load Production Completion form:", error);
+
+        if (!cancelled) {
+          setOrder(null);
+          setLoadFailed(true);
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Failed to load Production Completion data.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadOrder();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, reloadKey]);
+
+  const remainingQuantity = useMemo(
+    () => (order ? calculateRemainingQuantity(order) : 0),
+    [order],
+  );
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (!order) return;
+
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      await completeProductionOrder(order.id, producedQty);
+
+      router.push("/manufacturing/production");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to complete production:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to complete production.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading Production Completion...
           </div>
         </div>
       </div>
+    );
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="min-h-screen bg-slate-50 px-10 pb-36 font-sans"
+    >
+      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-slate-50 py-10">
+        <div className="flex items-center gap-3">
+          <div className="rounded-lg bg-indigo-600 p-2 text-white">
+            <Factory size={24} />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+              Complete Production
+            </h1>
+            <p className="text-xs font-medium text-slate-500">
+              Record produced quantity for the selected Manufacturing Order
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push("/manufacturing/production")}
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-colors hover:bg-slate-200"
+          >
+            <Undo2 size={16} /> Back
+          </button>
+
+          {!loadFailed && order && (
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-xs font-bold uppercase text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <CheckCircle2 size={16} />
+              {saving ? "Completing..." : "Complete Production"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="mx-auto max-w-4xl space-y-6">
+        {errorMessage && (
+          <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+            <div className="flex items-center justify-between gap-4">
+              <span>{errorMessage}</span>
+              {loadFailed && (
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((value) => value + 1)}
+                  className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold uppercase text-red-600 hover:bg-red-50"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
+        {order && (
+          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+            <h3 className="mb-6 text-sm font-bold uppercase tracking-tight text-indigo-900">
+              Production Details
+            </h3>
+
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <Field label="Order No" value={displayValue(order.orderNo)} disabled />
+              <Field label="Order Date" value={displayValue(order.orderDate)} disabled />
+              <Field
+                label="Finished Good / SFG"
+                value={
+                  order.finishedGoodName
+                    ? `${order.finishedGoodName}${order.finishedGoodSku ? ` (${order.finishedGoodSku})` : ""}`
+                    : "Product name unavailable"
+                }
+                disabled
+              />
+              <Field
+                label="Bill of Materials"
+                value={
+                  order.bomLabel
+                    ? `${order.bomLabel}${order.bomCode ? ` (${order.bomCode})` : ""}`
+                    : "BOM name unavailable"
+                }
+                disabled
+              />
+              <Field
+                label="Production Warehouse"
+                value={
+                  order.productionWarehouseName
+                    ? `${order.productionWarehouseName}${order.productionWarehouseCode ? ` (${order.productionWarehouseCode})` : ""}`
+                    : "Warehouse name unavailable"
+                }
+                disabled
+              />
+              <Field label="Status" value={displayValue(order.status)} disabled />
+              <Field
+                label="Planned Quantity"
+                value={displayValue(order.plannedQuantity)}
+                disabled
+              />
+              <Field
+                label="Already Produced"
+                value={displayValue(order.producedQuantity ?? 0)}
+                disabled
+              />
+              <Field
+                label="Remaining Quantity"
+                value={displayValue(remainingQuantity)}
+                disabled
+              />
+              <Field
+                label="Produced Quantity"
+                type="number"
+                value={producedQty}
+                required
+                min="0.000001"
+                step="any"
+                disabled={saving}
+                onChange={setProducedQty}
+              />
+            </div>
+          </div>
+        )}
+      </div>
+    </form>
+  );
+}
+
+type FieldProps = {
+  label: string;
+  value: string;
+  onChange?: (value: string) => void;
+  type?: "text" | "date" | "number";
+  disabled?: boolean;
+  required?: boolean;
+  min?: string;
+  step?: string;
+};
+
+function Field({
+  label,
+  value,
+  onChange,
+  type = "text",
+  disabled = false,
+  required = false,
+  min,
+  step,
+}: FieldProps) {
+  return (
+    <div>
+      <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+      <input
+        type={type}
+        disabled={disabled}
+        required={required}
+        min={min}
+        step={step}
+        value={value || ""}
+        onChange={(event: React.ChangeEvent<HTMLInputElement>) =>
+          onChange?.(event.target.value)
+        }
+        className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+      />
     </div>
   );
 }

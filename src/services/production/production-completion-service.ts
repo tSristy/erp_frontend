@@ -1,0 +1,211 @@
+import { api } from "@/utils/api.service";
+import {
+  fetchManufacturingOrders,
+  getManufacturingOrderRecordById,
+  mapManufacturingOrderRecord,
+} from "@/services/production/manufacturing-order-service";
+import type {
+  ManufacturingOrderRecord,
+  ManufacturingOrderStatus,
+} from "@/types/production/manufacturing-order";
+import type {
+  ProductionCompletionListResponse,
+  ProductionCompletionResult,
+} from "@/types/production/production-completion";
+
+const COMPLETION_BASE_PATH = "/api/production-orders";
+const DEFAULT_ORDER_LIMIT = 500;
+
+const COMPLETABLE_STATUSES: ManufacturingOrderStatus[] = [
+  "PLANNED",
+  "IN_PROGRESS",
+];
+
+type UnknownRecord = Record<string, unknown>;
+
+type FetchCompletableOrdersParams = {
+  search?: string;
+  limit?: number;
+};
+
+function formatApiError(
+  result: { status?: number; message?: string; error?: unknown },
+  fallback: string,
+) {
+  if (typeof result.error === "string" && result.error.trim()) {
+    return `${fallback}: ${result.error}`;
+  }
+
+  if (result.error && typeof result.error === "object") {
+    const errorRecord = result.error as UnknownRecord;
+    const details =
+      errorRecord.message ||
+      errorRecord.error ||
+      errorRecord.detail ||
+      errorRecord.path;
+
+    if (details) return `${fallback}: ${String(details)}`;
+
+    try {
+      return `${fallback}: ${JSON.stringify(result.error)}`;
+    } catch {
+      return fallback;
+    }
+  }
+
+  return result.message || fallback;
+}
+
+function requireManufacturingOrderId(id: string | number) {
+  const numericId = Number(id);
+
+  if (!Number.isInteger(numericId) || numericId <= 0) {
+    throw new Error("Manufacturing Order must reference a valid backend ID.");
+  }
+
+  return numericId;
+}
+
+function requireProducedQuantity(value: string | number) {
+  const numericValue = Number(value);
+
+  if (!Number.isFinite(numericValue) || numericValue <= 0) {
+    throw new Error("Produced Quantity must be greater than zero.");
+  }
+
+  return numericValue;
+}
+
+function findOrderPayload(data: unknown) {
+  if (!data || typeof data !== "object") return null;
+
+  const record = data as UnknownRecord;
+  const candidate =
+    record.manufacturingOrder ||
+    record.productionOrder ||
+    record.order ||
+    record.data ||
+    data;
+
+  if (!candidate || typeof candidate !== "object") return null;
+
+  const candidateRecord = candidate as UnknownRecord;
+  const id =
+    candidateRecord.id ??
+    candidateRecord.manufacturingOrderId ??
+    candidateRecord.productionOrderId;
+
+  return id === null || id === undefined ? null : candidate;
+}
+
+export function isProductionCompletionEligible(
+  order: Pick<ManufacturingOrderRecord, "status">,
+) {
+  return COMPLETABLE_STATUSES.includes(order.status);
+}
+
+export function calculateRemainingQuantity(
+  order: Pick<ManufacturingOrderRecord, "plannedQuantity" | "producedQuantity">,
+) {
+  const planned = Number(order.plannedQuantity ?? 0);
+  const produced = Number(order.producedQuantity ?? 0);
+
+  if (!Number.isFinite(planned) || !Number.isFinite(produced)) return 0;
+
+  return Math.max(planned - produced, 0);
+}
+
+export function getDefaultCompletionQuantity(
+  order: Pick<ManufacturingOrderRecord, "plannedQuantity" | "producedQuantity">,
+) {
+  const remaining = calculateRemainingQuantity(order);
+  if (remaining > 0) return remaining;
+
+  const planned = Number(order.plannedQuantity ?? 0);
+  return Number.isFinite(planned) && planned > 0 ? planned : 1;
+}
+
+export async function fetchCompletableManufacturingOrders(
+  params: FetchCompletableOrdersParams = {},
+): Promise<ProductionCompletionListResponse> {
+  const result = await fetchManufacturingOrders({
+    page: 1,
+    limit: params.limit ?? DEFAULT_ORDER_LIMIT,
+    search: params.search ?? "",
+  });
+
+  const data = result.data.filter(isProductionCompletionEligible);
+
+  return {
+    data,
+    total: data.length,
+  };
+}
+
+export async function getProductionCompletionOrderById(
+  id: string | number,
+): Promise<ManufacturingOrderRecord> {
+  const orderId = requireManufacturingOrderId(id);
+  const order = await getManufacturingOrderRecordById(orderId);
+
+  if (!isProductionCompletionEligible(order)) {
+    throw new Error(
+      `Manufacturing Order ${order.orderNo || `#${order.id}`} is ${order.status} and cannot be completed.`,
+    );
+  }
+
+  return order;
+}
+
+export async function completeProductionOrder(
+  manufacturingOrderId: string | number,
+  producedQty: string | number,
+): Promise<ProductionCompletionResult> {
+  const orderId = requireManufacturingOrderId(manufacturingOrderId);
+  const quantity = requireProducedQuantity(producedQty);
+  const endpoint = `${COMPLETION_BASE_PATH}/${orderId}/complete`;
+
+  const result = await api.post(
+    endpoint,
+    {},
+    {
+      params: {
+        producedQty: quantity,
+      },
+    },
+  );
+
+  if (!result.success) {
+    if (result.status === 404) {
+      throw new Error(
+        `Production Completion endpoint was not found. Expected POST ${endpoint}?producedQty=${quantity}.`,
+      );
+    }
+
+    throw new Error(formatApiError(result, "Failed to complete production"));
+  }
+
+  const orderPayload = findOrderPayload(result.data);
+  let order: ManufacturingOrderRecord | null = null;
+
+  if (orderPayload) {
+    try {
+      order = mapManufacturingOrderRecord(orderPayload);
+    } catch {
+      order = null;
+    }
+  }
+
+  const dataRecord =
+    result.data && typeof result.data === "object"
+      ? (result.data as UnknownRecord)
+      : null;
+
+  return {
+    message:
+      result.message ||
+      (dataRecord?.message ? String(dataRecord.message) : "Production completed successfully."),
+    order,
+    raw: result.data,
+  };
+}

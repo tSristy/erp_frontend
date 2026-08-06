@@ -175,6 +175,55 @@ function readDetailsCollection(item: UnknownRecord, keys: string[]) {
   return [];
 }
 
+function readDeliveryNoteReference(item: UnknownRecord) {
+  const directReference =
+    item.deliveryNote ?? item.delivery ?? item.deliveryNoteId ?? item.deliveryId;
+
+  if (
+    directReference !== null &&
+    directReference !== undefined &&
+    directReference !== ""
+  ) {
+    return directReference;
+  }
+
+  const details = readDetailsCollection(item, [
+    "details",
+    "invoiceDetails",
+    "salesInvoiceDetails",
+    "invoiceLines",
+    "lines",
+    "items",
+  ]);
+
+  for (const detail of details) {
+    if (!detail || typeof detail !== "object") continue;
+
+    const detailRecord = detail as UnknownRecord;
+    const sourceDetail =
+      detailRecord.deliveryNoteDetail ?? detailRecord.deliveryDetail;
+
+    if (!sourceDetail || typeof sourceDetail !== "object") continue;
+
+    const sourceDetailRecord = sourceDetail as UnknownRecord;
+    const nestedReference =
+      sourceDetailRecord.deliveryNote ??
+      sourceDetailRecord.delivery ??
+      sourceDetailRecord.deliveryNoteId ??
+      sourceDetailRecord.deliveryId;
+
+    if (
+      nestedReference !== null &&
+      nestedReference !== undefined &&
+      nestedReference !== ""
+    ) {
+      return nestedReference;
+    }
+  }
+
+  return undefined;
+}
+
 function getInvoiceNumber(item: UnknownRecord) {
   return item.invoiceNo ?? item.salesInvoiceNo ?? item.siNo ?? item.documentNo ?? item.code;
 }
@@ -200,9 +249,16 @@ export function createSalesInvoiceDetail(id: number): SalesInvoiceDetailFormData
 
 export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceRecord {
   const item = (record || {}) as UnknownRecord;
-  const deliveryNote = item.deliveryNote ?? item.delivery;
-  const customer = item.customer ?? item.businessPartner ?? (deliveryNote as UnknownRecord | undefined)?.customer;
-  const warehouse = item.warehouse ?? (deliveryNote as UnknownRecord | undefined)?.warehouse;
+  const deliveryNote = readDeliveryNoteReference(item);
+  const customer =
+    item.customer ??
+    item.businessPartner ??
+    item.customerId ??
+    (deliveryNote as UnknownRecord | undefined)?.customer;
+  const warehouse =
+    item.warehouse ??
+    item.warehouseId ??
+    (deliveryNote as UnknownRecord | undefined)?.warehouse;
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -223,9 +279,16 @@ export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceR
 
 export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData {
   const item = (record || {}) as UnknownRecord;
-  const deliveryNote = item.deliveryNote ?? item.delivery;
-  const customer = item.customer ?? item.businessPartner ?? (deliveryNote as UnknownRecord | undefined)?.customer;
-  const warehouse = item.warehouse ?? (deliveryNote as UnknownRecord | undefined)?.warehouse;
+  const deliveryNote = readDeliveryNoteReference(item);
+  const customer =
+    item.customer ??
+    item.businessPartner ??
+    item.customerId ??
+    (deliveryNote as UnknownRecord | undefined)?.customer;
+  const warehouse =
+    item.warehouse ??
+    item.warehouseId ??
+    (deliveryNote as UnknownRecord | undefined)?.warehouse;
   const details = readDetailsCollection(item, ["details", "invoiceDetails", "salesInvoiceDetails", "salesInvoiceLines", "invoiceLines", "lines", "items"]);
 
   return {
@@ -245,11 +308,15 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
 
 function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoiceDetailFormData {
   const item = (record || {}) as UnknownRecord;
-  const deliveryNoteDetail = item.deliveryNoteDetail ?? item.deliveryDetail;
-  const product = item.product ?? item.item;
+  const deliveryNoteDetail =
+    item.deliveryNoteDetail ??
+    item.deliveryDetail ??
+    item.deliveryNoteDetailId ??
+    item.deliveryDetailId;
+  const product = item.product ?? item.item ?? item.productId;
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.invoiceQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
-  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, quantity * unitPrice);
+  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount);
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -264,11 +331,18 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
 }
 
 export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesInvoicePayload {
+  const isCreditMemo = String(formData.invoiceType).toUpperCase() === "CREDIT_MEMO";
   const deliveryNoteReference = toEntityReference(formData.deliveryNote);
   const customerReference = toEntityReference(formData.customer);
   const warehouseReference = toEntityReference(formData.warehouse);
 
-  const details = formData.details
+  const sourceDetails = isCreditMemo
+    ? formData.details.filter(
+        (detail) => Boolean(detail.product) && Number(detail.quantity ?? 0) > 0,
+      )
+    : formData.details;
+
+  const details = sourceDetails
     .map((detail) => {
       const deliveryNoteDetailReference = toBackendEntityReference(detail.deliveryNoteDetail);
       const productReference = toEntityReference(detail.product);
@@ -300,8 +374,8 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
     status: toNullableString(formData.status),
     deliveryNote: deliveryNoteReference,
     deliveryNoteId: deliveryNoteReference?.id,
-    delivery: deliveryNoteReference,
-    deliveryId: deliveryNoteReference?.id,
+    delivery: isCreditMemo ? undefined : deliveryNoteReference,
+    deliveryId: isCreditMemo ? undefined : deliveryNoteReference?.id,
     customer: customerReference,
     customerId: customerReference?.id,
     warehouse: warehouseReference,
@@ -358,6 +432,12 @@ export async function updateSalesInvoiceStatus(id: string | number, status: stri
   return result.data;
 }
 
+export async function postSalesInvoice(id: string | number) {
+  const result = await api.post(`${BASE_PATH}/${encodeURIComponent(String(id))}/post`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to post sales invoice"));
+  return result.data;
+}
+
 export async function getUnpaidSalesInvoices(customerId: string | number) {
   const result = await api.get(`${BASE_PATH}/unpaid`, { params: { customerId } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch unpaid sales invoices"));
@@ -366,6 +446,7 @@ export async function getUnpaidSalesInvoices(customerId: string | number) {
 
 async function fetchDeliveryDependencyOptions(): Promise<{
   deliveryNotes: SalesInvoiceSelectOption[];
+  inboundReturnDeliveries: SalesInvoiceSelectOption[];
   deliveryNoteDetails: SalesInvoiceSelectOption[];
 }> {
   const result = await api.get(DELIVERIES_PATH, { params: { page: 0, size: 500, limit: 500, search: "" } });
@@ -373,24 +454,42 @@ async function fetchDeliveryDependencyOptions(): Promise<{
 
   const response = normalizeListResponse<unknown>(result.data);
   const deliveryNotes: SalesInvoiceSelectOption[] = [];
+  const inboundReturnDeliveries: SalesInvoiceSelectOption[] = [];
   const deliveryNoteDetails: SalesInvoiceSelectOption[] = [];
 
   response.data.forEach((delivery, deliveryIndex) => {
     const item = (delivery || {}) as UnknownRecord;
-    const customer = item.customer ?? item.businessPartner;
+    const customer = item.customer ?? item.businessPartner ?? item.customerId;
     const deliveryNo = toStringValue(getDeliveryNumber(item), `Delivery #${deliveryIndex + 1}`);
     const deliveryId = item.id ?? deliveryIndex + 1;
-
-    deliveryNotes.push({
+    const deliveryType = toStringValue(item.deliveryType ?? item.type, "OUTBOUND").toUpperCase();
+    const status = toStringValue(item.status, "DRAFT").toUpperCase();
+    const option: SalesInvoiceSelectOption = {
       value: String(deliveryId),
       label: deliveryNo,
-      meta: readEntityLabel(customer) || toStringValue(item.status),
-    });
+      meta: [readEntityLabel(customer), status].filter(Boolean).join(" · "),
+      deliveryType,
+      status,
+    };
 
-    const details = readDetailsCollection(item, ["details", "invoiceDetails", "salesInvoiceDetails", "salesInvoiceLines", "invoiceLines", "lines", "items"]);
+    if (deliveryType === "INBOUND_RETURN") {
+      if (["CONFIRMED", "SHIPPED"].includes(status)) {
+        inboundReturnDeliveries.push(option);
+      }
+    } else {
+      deliveryNotes.push(option);
+    }
+
+    const details = readDetailsCollection(item, [
+      "details",
+      "deliveryDetails",
+      "deliveryNoteDetails",
+      "lines",
+      "items",
+    ]);
     details.forEach((detail, detailIndex) => {
       const detailItem = (detail || {}) as UnknownRecord;
-      const product = detailItem.product ?? detailItem.item;
+      const product = detailItem.product ?? detailItem.item ?? detailItem.productId;
       const detailId = detailItem.id ?? `${deliveryId}:${detailIndex}`;
       const quantity = toNumberValue(detailItem.quantity ?? detailItem.qty ?? detailItem.deliveredQty);
 
@@ -398,11 +497,13 @@ async function fetchDeliveryDependencyOptions(): Promise<{
         value: String(detailId),
         label: `${deliveryNo} / ${readEntityLabel(product, `Line ${detailIndex + 1}`)}`,
         meta: quantity ? `Qty: ${quantity}` : undefined,
+        deliveryType,
+        status,
       });
     });
   });
 
-  return { deliveryNotes, deliveryNoteDetails };
+  return { deliveryNotes, inboundReturnDeliveries, deliveryNoteDetails };
 }
 
 export async function fetchSalesInvoiceDependencyOptions(): Promise<{
@@ -410,6 +511,7 @@ export async function fetchSalesInvoiceDependencyOptions(): Promise<{
   warehouses: SalesInvoiceSelectOption[];
   products: SalesInvoiceSelectOption[];
   deliveryNotes: SalesInvoiceSelectOption[];
+  inboundReturnDeliveries: SalesInvoiceSelectOption[];
   deliveryNoteDetails: SalesInvoiceSelectOption[];
 }> {
   const [customers, warehouses, products, deliveryDependencies] = await Promise.all([
@@ -424,6 +526,7 @@ export async function fetchSalesInvoiceDependencyOptions(): Promise<{
     warehouses,
     products,
     deliveryNotes: deliveryDependencies.deliveryNotes,
+    inboundReturnDeliveries: deliveryDependencies.inboundReturnDeliveries,
     deliveryNoteDetails: deliveryDependencies.deliveryNoteDetails,
   };
 }

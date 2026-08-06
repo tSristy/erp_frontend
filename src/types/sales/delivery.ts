@@ -1,4 +1,4 @@
-export type DeliveryStatus = "DRAFT" | "SHIPPED" | "DELIVERED" | "CANCELLED" | string;
+export type DeliveryStatus = "DRAFT" | "CONFIRMED" | "SHIPPED" | "DELIVERED" | "CANCELLED" | string;
 export type DeliveryType = "OUTBOUND" | "INBOUND_RETURN" | string;
 
 export interface DeliveryListResponse<T> {
@@ -12,6 +12,8 @@ export interface DeliverySelectOption {
   meta?: string;
   serialTracked?: boolean;
   batchTracked?: boolean;
+  orderType?: string;
+  status?: string;
 }
 
 export interface DeliveryFieldConfig {
@@ -22,6 +24,7 @@ export interface DeliveryFieldConfig {
   placeholder?: string;
   options?: DeliverySelectOption[];
   colSpan?: "full";
+  readOnly?: boolean;
 }
 
 export interface DeliveryRecord {
@@ -45,6 +48,7 @@ export interface DeliveryDetailFormData {
   product: string;
   productName?: string;
   productSerialTracked: boolean;
+  sourceQuantity: number;
   quantity: number;
   invoicedQuantity: number;
   unitCost: number;

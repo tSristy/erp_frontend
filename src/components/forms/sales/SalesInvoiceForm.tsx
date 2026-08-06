@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type {
   SalesInvoiceDetailFormData,
   SalesInvoiceFieldConfig,
@@ -16,6 +16,7 @@ import {
   emptySalesInvoiceFormData,
   fetchSalesInvoiceDependencyOptions,
   getSalesInvoice,
+  postSalesInvoice,
   updateSalesInvoice,
 } from "@/services/sales/sales-invoice-service";
 import { getDelivery } from "@/services/sales/delivery-service";
@@ -32,6 +33,7 @@ type SelectOptionsState = {
   warehouses: SalesInvoiceSelectOption[];
   products: SalesInvoiceSelectOption[];
   deliveryNotes: SalesInvoiceSelectOption[];
+  inboundReturnDeliveries: SalesInvoiceSelectOption[];
   deliveryNoteDetails: SalesInvoiceSelectOption[];
 };
 
@@ -47,17 +49,132 @@ const invoiceTypeOptions: SalesInvoiceSelectOption[] = [
   { value: "CREDIT_MEMO", label: "Credit Memo" },
 ];
 
-function isMeaningfulInvoiceDeliveryDetail(detail: { product?: string; quantity?: number; unitCost?: number }) {
-  return Boolean(detail.product && Number(detail.quantity ?? 0) > 0);
-}
-
 const emptySelectOptions: SelectOptionsState = {
   customers: [],
   warehouses: [],
   products: [],
   deliveryNotes: [],
+  inboundReturnDeliveries: [],
   deliveryNoteDetails: [],
 };
+
+function mergeSalesInvoiceOptions(
+  primary: SalesInvoiceSelectOption[],
+  preserved: SalesInvoiceSelectOption[],
+) {
+  const merged = [...primary];
+  const existingValues = new Set(primary.map((option) => String(option.value)));
+
+  preserved.forEach((option) => {
+    if (!existingValues.has(String(option.value))) {
+      merged.push(option);
+    }
+  });
+
+  return merged;
+}
+
+function isMeaningfulInvoiceDeliveryDetail(detail: {
+  product?: string;
+  quantity?: number;
+  unitCost?: number;
+}) {
+  return Boolean(detail.product && Number(detail.quantity ?? 0) > 0);
+}
+
+function isCreditMemoType(invoiceType: string) {
+  return String(invoiceType || "").toUpperCase() === "CREDIT_MEMO";
+}
+
+function isPostedInvoiceStatus(status: string) {
+  return ["POSTED", "PAID", "CANCELLED"].includes(String(status || "").toUpperCase());
+}
+
+function isEligibleInboundReturnStatus(status: string) {
+  return ["CONFIRMED", "SHIPPED"].includes(
+    String(status || "").toUpperCase(),
+  );
+}
+
+function validateCreditMemo(
+  formData: SalesInvoiceFormData,
+  inboundReturnDeliveries: SalesInvoiceSelectOption[],
+  isEditMode: boolean,
+) {
+  if (!isCreditMemoType(String(formData.invoiceType))) return "";
+  if (!formData.deliveryNote) return "Select a confirmed Inbound Return Delivery.";
+
+  const selectedDelivery = inboundReturnDeliveries.find(
+    (option) => String(option.value) === String(formData.deliveryNote),
+  );
+
+  if (!selectedDelivery && !isEditMode) {
+    return "Select a confirmed Inbound Return Delivery from the backend list.";
+  }
+
+  if (
+    selectedDelivery &&
+    (String(selectedDelivery.deliveryType).toUpperCase() !== "INBOUND_RETURN" ||
+      !isEligibleInboundReturnStatus(String(selectedDelivery.status)))
+  ) {
+    return "Credit Memo must use a confirmed Inbound Return Delivery.";
+  }
+
+  const validLines = formData.details.filter(
+    (detail) => Boolean(detail.product) && Number(detail.quantity ?? 0) > 0,
+  );
+
+  if (!validLines.length) {
+    return "The selected Inbound Return Delivery has no positive returned quantity to credit.";
+  }
+
+  return "";
+}
+
+type CreditMemoContext = {
+  invoice: SalesInvoiceFormData;
+  inboundReturnDeliveryOption?: SalesInvoiceSelectOption;
+};
+
+async function hydrateCreditMemoInvoice(
+  invoice: SalesInvoiceFormData,
+): Promise<CreditMemoContext> {
+  if (!isCreditMemoType(String(invoice.invoiceType)) || !invoice.deliveryNote) {
+    return { invoice };
+  }
+
+  const delivery = await getDelivery(invoice.deliveryNote);
+  const deliveryDetailsById = new Map(
+    delivery.details
+      .filter((detail) => detail.apiId !== undefined && detail.apiId !== "")
+      .map((detail) => [String(detail.apiId), detail]),
+  );
+
+  return {
+    invoice: {
+      ...invoice,
+      customer: invoice.customer || delivery.customer,
+      warehouse: invoice.warehouse || delivery.warehouse,
+      details: invoice.details.map((detail) => {
+        const sourceDetail = deliveryDetailsById.get(
+          String(detail.deliveryNoteDetail || ""),
+        );
+
+        return {
+          ...detail,
+          productName: detail.productName || sourceDetail?.productName,
+        };
+      }),
+    },
+    inboundReturnDeliveryOption: {
+      value: String(invoice.deliveryNote),
+      label: delivery.deliveryNo || String(invoice.deliveryNote),
+      meta: [delivery.customer, delivery.status].filter(Boolean).join(" · "),
+      deliveryType: String(delivery.deliveryType),
+      status: String(delivery.status),
+    },
+  };
+}
 
 export default function SalesInvoiceForm({ mode = "create", id = null }: SalesInvoiceFormProps) {
   const router = useRouter();
@@ -68,32 +185,105 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
 
-  const pageTitle = isViewMode
-    ? "View Sales Invoice"
-    : isEditMode
-      ? "Edit Sales Invoice"
-      : "Create New Sales Invoice";
+  const isCreditMemo = isCreditMemoType(String(formData.invoiceType));
+  const canPostCreditMemo =
+    Boolean(id) &&
+    (isEditMode || isViewMode) &&
+    isCreditMemo &&
+    !isPostedInvoiceStatus(String(formData.status));
 
-  const headerFields = useMemo<SalesInvoiceFieldConfig[]>(() => [
-    { key: "invoiceNo", label: "Invoice No", type: "text", colSpan: "full" },
-    { key: "invoiceDate", label: "Invoice Date", type: "date" },
-    { key: "dueDate", label: "Due Date", type: "date" },
-    { key: "status", label: "Status", type: "select", options: invoiceStatusOptions },
-    { key: "deliveryNote", label: "Delivery Note", type: "select", options: selectOptions.deliveryNotes },
-    { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
-    { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
-    { key: "invoiceType", label: "Invoice Type", type: "select", options: invoiceTypeOptions },
-    { key: "totalAmount", label: "Total Amount", type: "number" },
-    { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
-  ], [selectOptions.customers, selectOptions.deliveryNotes, selectOptions.warehouses]);
+  const pageTitle = useMemo(() => {
+    if (isViewMode) return isCreditMemo ? "View Credit Memo" : "View Sales Invoice";
+    if (isEditMode) return isCreditMemo ? "Edit Credit Memo" : "Edit Sales Invoice";
+    return isCreditMemo ? "Create Credit Memo" : "Create New Sales Invoice";
+  }, [isCreditMemo, isEditMode, isViewMode]);
+
+  const headerFields = useMemo<SalesInvoiceFieldConfig[]>(() => {
+    const deliveryOptions = isCreditMemo
+      ? selectOptions.inboundReturnDeliveries
+      : selectOptions.deliveryNotes;
+
+    return [
+      { key: "invoiceNo", label: "Invoice No", type: "text", colSpan: "full" },
+      { key: "invoiceDate", label: "Invoice Date", type: "date" },
+      { key: "dueDate", label: "Due Date", type: "date" },
+      {
+        key: "status",
+        label: "Status",
+        type: "select",
+        options: invoiceStatusOptions,
+        readOnly: isCreditMemo,
+      },
+      {
+        key: "invoiceType",
+        label: "Invoice Type",
+        type: "select",
+        options: invoiceTypeOptions,
+        readOnly: isCreditMemo && (isEditMode || isViewMode),
+      },
+      {
+        key: "deliveryNote",
+        label: isCreditMemo ? "Confirmed Inbound Return Delivery" : "Delivery Note",
+        type: "select",
+        options: deliveryOptions,
+        required: true,
+      },
+      {
+        key: "customer",
+        label: "Customer",
+        type: "select",
+        options: selectOptions.customers,
+        readOnly: isCreditMemo,
+      },
+      {
+        key: "warehouse",
+        label: "Warehouse",
+        type: "select",
+        options: selectOptions.warehouses,
+        readOnly: isCreditMemo,
+      },
+      {
+        key: "totalAmount",
+        label: isCreditMemo ? "Credit Amount" : "Total Amount",
+        type: "number",
+        readOnly: isCreditMemo,
+      },
+      { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
+    ];
+  }, [
+    isCreditMemo,
+    isEditMode,
+    isViewMode,
+    selectOptions.customers,
+    selectOptions.deliveryNotes,
+    selectOptions.inboundReturnDeliveries,
+    selectOptions.warehouses,
+  ]);
 
   const lineFields = useMemo<SalesInvoiceFieldConfig[]>(() => [
-    { key: "product", label: "Product", type: "select", options: selectOptions.products },
-    { key: "quantity", label: "Quantity", type: "number" },
-    { key: "unitPrice", label: "Unit Price", type: "number" },
-    { key: "lineTotal", label: "Line Total", type: "number" },
-  ], [selectOptions.products]);
+    {
+      key: "product",
+      label: "Product",
+      type: "select",
+      options: selectOptions.products,
+      readOnly: isCreditMemo,
+    },
+    {
+      key: "quantity",
+      label: isCreditMemo ? "Returned Quantity" : "Quantity",
+      type: "number",
+      readOnly: isCreditMemo,
+    },
+    {
+      key: "unitPrice",
+      label: "Unit Price",
+      type: "number",
+      readOnly: isCreditMemo,
+    },
+    { key: "lineTotal", label: isCreditMemo ? "Credit Line Total" : "Line Total", type: "number", readOnly: true },
+  ], [isCreditMemo, selectOptions.products]);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,7 +291,19 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     async function loadDependencies() {
       try {
         const options = await fetchSalesInvoiceDependencyOptions();
-        if (!cancelled) setSelectOptions(options);
+        if (!cancelled) {
+          setSelectOptions((previous) => ({
+            ...options,
+            inboundReturnDeliveries: mergeSalesInvoiceOptions(
+              options.inboundReturnDeliveries,
+              previous.inboundReturnDeliveries,
+            ),
+            deliveryNoteDetails: mergeSalesInvoiceOptions(
+              options.deliveryNoteDetails,
+              previous.deliveryNoteDetails,
+            ),
+          }));
+        }
       } catch (error) {
         console.error("Failed to load sales invoice dropdowns:", error);
         if (!cancelled) {
@@ -131,7 +333,27 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         setLoading(true);
         setErrorMessage("");
         const invoice = await getSalesInvoice(id);
-        if (!cancelled) setFormData(invoice);
+        let context: CreditMemoContext = { invoice };
+
+        try {
+          context = await hydrateCreditMemoInvoice(invoice);
+        } catch (sourceError) {
+          console.error("Failed to load Inbound Return Delivery context:", sourceError);
+        }
+
+        if (!cancelled) {
+          if (context.inboundReturnDeliveryOption) {
+            setSelectOptions((previous) => ({
+              ...previous,
+              inboundReturnDeliveries: mergeSalesInvoiceOptions(
+                previous.inboundReturnDeliveries,
+                [context.inboundReturnDeliveryOption as SalesInvoiceSelectOption],
+              ),
+            }));
+          }
+
+          setFormData(context.invoice);
+        }
       } catch (error) {
         console.error("Failed to load sales invoice:", error);
         if (!cancelled) {
@@ -149,18 +371,35 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     };
   }, [id, isEditMode, isViewMode]);
 
-  const applyDeliveryToInvoice = async (deliveryId: string) => {
+  const applyDeliveryToInvoice = async (deliveryId: string, invoiceType: string) => {
     const selectedDeliveryId = deliveryId.trim();
     if (!selectedDeliveryId) return;
 
+    const creditMemoMode = isCreditMemoType(invoiceType);
+
     try {
+      setErrorMessage("");
       const delivery = await getDelivery(selectedDeliveryId);
+      const deliveryType = String(delivery.deliveryType || "").toUpperCase();
+      const deliveryStatus = String(delivery.status || "").toUpperCase();
+
+      if (
+        creditMemoMode &&
+        (deliveryType !== "INBOUND_RETURN" ||
+          !isEligibleInboundReturnStatus(deliveryStatus))
+      ) {
+        setErrorMessage("Credit Memo requires a confirmed Inbound Return Delivery.");
+        return;
+      }
+
       const sourceDetails = delivery.details.filter(isMeaningfulInvoiceDeliveryDetail);
-      const deliveryDetails = sourceDetails.map((detail, index) => {
+      const deliveryDetails: SalesInvoiceDetailFormData[] = sourceDetails.map((detail, index) => {
         const deliveredQuantity = Number(detail.quantity ?? 0);
         const invoicedQuantity = Number(detail.invoicedQuantity ?? 0);
         const remainingQuantity = Math.max(deliveredQuantity - invoicedQuantity, 0);
-        const invoiceQuantity = remainingQuantity || deliveredQuantity;
+        const invoiceQuantity = creditMemoMode
+          ? deliveredQuantity
+          : remainingQuantity || deliveredQuantity;
         const unitPrice = Number(detail.unitCost ?? 0);
 
         return {
@@ -176,17 +415,21 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
 
       if (!deliveryDetails.length) {
         setErrorMessage(
-          "Selected delivery note has no line details from backend. Please check GET /api/deliveries/{id} returns details.",
+          creditMemoMode
+            ? "Selected Inbound Return Delivery has no returned line details from the backend."
+            : "Selected delivery note has no line details from the backend. Please check GET /api/deliveries/{id} returns details.",
         );
-      } else {
-        setErrorMessage("");
       }
 
-      const deliveryDetailOptions = sourceDetails.map((detail, index) => ({
-        value: String(detail.apiId ?? ""),
-        label: `${delivery.deliveryNo || "Delivery"} / ${detail.productName || `Line ${index + 1}`}`,
-        meta: `Qty: ${Number(detail.quantity ?? 0)}`,
-      })).filter((option) => option.value);
+      const deliveryDetailOptions = sourceDetails
+        .map((detail, index) => ({
+          value: String(detail.apiId ?? ""),
+          label: `${delivery.deliveryNo || "Delivery"} / ${detail.productName || `Line ${index + 1}`}`,
+          meta: `Qty: ${Number(detail.quantity ?? 0)}`,
+          deliveryType,
+          status: deliveryStatus,
+        }))
+        .filter((option) => option.value);
 
       if (deliveryDetailOptions.length) {
         setSelectOptions((previous) => {
@@ -211,7 +454,9 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           customer: delivery.customer || previous.customer,
           warehouse: delivery.warehouse || previous.warehouse,
           totalAmount,
-          details: deliveryDetails.length ? deliveryDetails : [createSalesInvoiceDetail(Date.now())],
+          details: deliveryDetails.length
+            ? deliveryDetails
+            : [createSalesInvoiceDetail(Date.now())],
         };
       });
     } catch (error) {
@@ -221,10 +466,39 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
   };
 
   const updateForm = <K extends keyof SalesInvoiceFormData>(key: K, value: SalesInvoiceFormData[K]) => {
+    if (key === "invoiceType") {
+      const nextInvoiceType = String(value ?? "INVOICE");
+      setErrorMessage("");
+      setSuccessMessage("");
+      setFormData((previous) => ({
+        ...previous,
+        invoiceType: value,
+        status: isCreditMemoType(nextInvoiceType) ? "DRAFT" : previous.status,
+        deliveryNote: "",
+        customer: "",
+        warehouse: "",
+        totalAmount: 0,
+        details: [createSalesInvoiceDetail(Date.now())],
+      }));
+      return;
+    }
+
     setFormData((previous) => ({ ...previous, [key]: value }));
 
     if (key === "deliveryNote") {
-      void applyDeliveryToInvoice(String(value ?? ""));
+      const selectedDeliveryId = String(value ?? "");
+      if (!selectedDeliveryId) {
+        setFormData((previous) => ({
+          ...previous,
+          customer: "",
+          warehouse: "",
+          totalAmount: 0,
+          details: [createSalesInvoiceDetail(Date.now())],
+        }));
+        return;
+      }
+
+      void applyDeliveryToInvoice(selectedDeliveryId, String(formData.invoiceType));
     }
   };
 
@@ -233,6 +507,10 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     key: K,
     value: SalesInvoiceDetailFormData[K],
   ) => {
+    if (isCreditMemo && ["product", "quantity", "unitPrice", "lineTotal"].includes(String(key))) {
+      return;
+    }
+
     setFormData((previous) => {
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
@@ -255,6 +533,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
   };
 
   const addDetail = () => {
+    if (isCreditMemo) return;
     setFormData((previous) => ({
       ...previous,
       details: [...previous.details, createSalesInvoiceDetail(Date.now())],
@@ -262,6 +541,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
   };
 
   const removeDetail = (detailId: number) => {
+    if (isCreditMemo) return;
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
       const safeDetails = details.length > 0 ? details : [createSalesInvoiceDetail(1)];
@@ -289,6 +569,17 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     try {
       setSaving(true);
       setErrorMessage("");
+      setSuccessMessage("");
+
+      const creditMemoValidationError = validateCreditMemo(
+        formData,
+        selectOptions.inboundReturnDeliveries,
+        isEditMode,
+      );
+      if (creditMemoValidationError) {
+        setErrorMessage(creditMemoValidationError);
+        return;
+      }
 
       const payload = buildSalesInvoicePayload(formData);
       if (isEditMode && id) {
@@ -302,6 +593,44 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     } catch (error) {
       console.error("Failed to save sales invoice:", error);
       setErrorMessage(error instanceof Error ? error.message : "Failed to save sales invoice.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handlePostCreditMemo = async () => {
+    if (!id || !isCreditMemo || isPostedInvoiceStatus(String(formData.status))) return;
+
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      setSuccessMessage("");
+      await postSalesInvoice(id);
+      const refreshedInvoice = await getSalesInvoice(id);
+      let context: CreditMemoContext = { invoice: refreshedInvoice };
+
+      try {
+        context = await hydrateCreditMemoInvoice(refreshedInvoice);
+      } catch (sourceError) {
+        console.error("Failed to reload Inbound Return Delivery context:", sourceError);
+      }
+
+      if (context.inboundReturnDeliveryOption) {
+        setSelectOptions((previous) => ({
+          ...previous,
+          inboundReturnDeliveries: mergeSalesInvoiceOptions(
+            previous.inboundReturnDeliveries,
+            [context.inboundReturnDeliveryOption as SalesInvoiceSelectOption],
+          ),
+        }));
+      }
+
+      setFormData(context.invoice);
+      setSuccessMessage("Credit Memo posted successfully.");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to post Credit Memo:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to post Credit Memo.");
     } finally {
       setSaving(false);
     }
@@ -327,7 +656,11 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-          <p className="text-xs font-medium text-slate-500">Create invoice or credit memo from delivery note details.</p>
+          <p className="text-xs font-medium text-slate-500">
+            {isCreditMemo
+              ? "Create and post a Credit Memo from a confirmed Inbound Return Delivery."
+              : "Create invoice from delivery note details."}
+          </p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -339,6 +672,18 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
           </button>
+
+          {canPostCreditMemo && (
+            <button
+              type="button"
+              onClick={handlePostCreditMemo}
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              <CheckCircle2 size={16} />
+              {saving ? "Posting..." : "Post Credit Memo"}
+            </button>
+          )}
 
           {!isViewMode && (
             <button
@@ -359,11 +704,21 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         </div>
       )}
 
+      {successMessage && (
+        <div className="mb-6 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {successMessage}
+        </div>
+      )}
+
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
           <SalesFormSection
-            title="Sales Invoice Header"
-            description="Main document information and customer/warehouse references."
+            title={isCreditMemo ? "Credit Memo Header" : "Sales Invoice Header"}
+            description={
+              isCreditMemo
+                ? "Select a confirmed Inbound Return Delivery. Customer, warehouse, status, and amount come from the return workflow."
+                : "Main document information and customer/warehouse references."
+            }
             fields={headerFields}
             formData={formData}
             disabled={isViewMode || saving}
@@ -371,11 +726,16 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           />
 
           <SalesDetailSection
-            title="Invoice Lines"
-            description="Add invoiceable delivered products and pricing."
+            title={isCreditMemo ? "Credit Memo Lines" : "Invoice Lines"}
+            description={
+              isCreditMemo
+                ? "Returned products loaded from the selected Inbound Return Delivery. Product, quantity, and price remain source-controlled."
+                : "Add invoiceable delivered products and pricing."
+            }
             fields={lineFields}
             details={formData.details}
             disabled={isViewMode || saving}
+            allowLineManagement={!isCreditMemo}
             onAdd={addDetail}
             onRemove={removeDetail}
             onChange={updateDetail}
@@ -386,17 +746,22 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
             <div className="mb-6 flex items-center gap-2">
               <Package size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Document Summary</h3>
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                Document Summary
+              </h3>
             </div>
             <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-                <span className="font-bold uppercase text-slate-500">Lines</span>
-                <span className="font-black text-slate-900">{formData.details.length}</span>
-              </div>
-              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-                <span className="font-bold uppercase text-slate-500">Total</span>
-                <span className="font-black text-slate-900">{formatCurrency(Number(formData.totalAmount ?? 0))}</span>
-              </div>
+              <SummaryRow label="Type" value={String(formData.invoiceType || "—")} />
+              <SummaryRow label="Status" value={String(formData.status || "—")} />
+              <SummaryRow
+                label={isCreditMemo ? "Inbound Return Delivery" : "Delivery Note"}
+                value={String(formData.deliveryNote || "—")}
+              />
+              <SummaryRow label="Lines" value={String(formData.details.length)} />
+              <SummaryRow
+                label={isCreditMemo ? "Credit Amount" : "Total"}
+                value={formatCurrency(Number(formData.totalAmount ?? 0))}
+              />
             </div>
           </div>
         </div>
@@ -438,7 +803,7 @@ function SalesFormSection<T extends object>({
             key={field.key}
             field={field}
             value={formData[field.key as keyof T]}
-            disabled={disabled}
+            disabled={disabled || Boolean(field.readOnly)}
             onChange={(value) => onChange(field.key as keyof T, value as T[keyof T])}
           />
         ))}
@@ -453,6 +818,7 @@ function SalesDetailSection({
   fields,
   details,
   disabled,
+  allowLineManagement,
   onAdd,
   onRemove,
   onChange,
@@ -462,6 +828,7 @@ function SalesDetailSection({
   fields: SalesInvoiceFieldConfig[];
   details: SalesInvoiceDetailFormData[];
   disabled: boolean;
+  allowLineManagement: boolean;
   onAdd: () => void;
   onRemove: (detailId: number) => void;
   onChange: <K extends keyof SalesInvoiceDetailFormData>(
@@ -482,7 +849,7 @@ function SalesDetailSection({
             <p className="text-xs text-slate-500">{description}</p>
           </div>
         </div>
-        {!disabled && (
+        {!disabled && allowLineManagement && (
           <button
             type="button"
             onClick={onAdd}
@@ -497,8 +864,10 @@ function SalesDetailSection({
         {details.map((detail, index) => (
           <div key={detail.id} className="rounded-2xl border border-slate-100 bg-slate-50/40 p-5">
             <div className="mb-5 flex items-center justify-between">
-              <span className="text-xs font-black uppercase tracking-widest text-slate-500">Line #{index + 1}</span>
-              {!disabled && details.length > 1 && (
+              <span className="text-xs font-black uppercase tracking-widest text-slate-500">
+                Line #{index + 1}
+              </span>
+              {!disabled && allowLineManagement && details.length > 1 && (
                 <button
                   type="button"
                   onClick={() => onRemove(detail.id)}
@@ -515,7 +884,7 @@ function SalesDetailSection({
                   key={field.key}
                   field={field}
                   value={detail[field.key as keyof SalesInvoiceDetailFormData]}
-                  disabled={disabled || field.key === "lineTotal"}
+                  disabled={disabled || Boolean(field.readOnly) || field.key === "lineTotal"}
                   onChange={(value) =>
                     onChange(
                       detail.id,
@@ -569,7 +938,10 @@ function SalesField({
               </option>
             ))}
           </select>
-          <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+          <ChevronDown
+            className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+            size={16}
+          />
         </div>
       ) : field.type === "textarea" ? (
         <textarea
@@ -585,11 +957,24 @@ function SalesField({
           type={field.type}
           disabled={disabled}
           value={String(value ?? "")}
-          onChange={(event) => onChange(field.type === "number" ? Number(event.target.value) : event.target.value)}
+          onChange={(event) =>
+            onChange(field.type === "number" ? Number(event.target.value) : event.target.value)
+          }
           placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}`}
           className={inputClasses}
         />
       )}
+    </div>
+  );
+}
+
+function SummaryRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+      <span className="font-bold uppercase text-slate-500">{label}</span>
+      <span className="max-w-[55%] truncate text-right font-black text-slate-900">
+        {String(value || "—").replaceAll("_", " ")}
+      </span>
     </div>
   );
 }

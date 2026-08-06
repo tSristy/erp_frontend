@@ -2,287 +2,857 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Plus, Save, Trash2, Undo2, X } from "lucide-react";
-import type { RetailTransactionFormData, RetailTransactionDetailFormData, RetailTransactionPaymentFormData, RetailFieldConfig } from "@/types/retail-pos/retail";
-import { emptyRetailFormData, findRetailFormData, saveRetailTransaction, createRetailDetail, createRetailPayment, retailSelectOptions } from "@/services/retail-pos/retail-service";
+import {
+  CreditCard,
+  Package,
+  Plus,
+  Save,
+  ShoppingCart,
+  Trash2,
+  Undo2,
+  UserRound,
+  Warehouse,
+  X,
+} from "lucide-react";
+import type {
+  RetailDiscountFormData,
+  RetailSalesDependencies,
+  RetailTransactionDetailFormData,
+  RetailTransactionFormData,
+  RetailTransactionPaymentFormData,
+} from "@/types/retail-pos/retail-transaction";
+import {
+  WALK_IN_CUSTOMER,
+  calculateRetailLineTotal,
+  calculateRetailSalesTotals,
+  createRetailDetail,
+  createRetailDiscount,
+  createRetailPayment,
+  createRetailSale,
+  emptyRetailSalesFormData,
+  fetchRetailSalesDependencies,
+  getRetailTransactionById,
+  retailPaymentModeOptions,
+  updateRetailSale,
+} from "@/services/retail-pos/retail-transaction-service";
 
 type ManageMode = "create" | "edit" | "view";
 
-const statusOptions = [
-  { value: "PENDING", label: "Pending" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "VOIDED", label: "Voided" },
-];
+type PossalesFormProps = {
+  mode: ManageMode;
+  id: string | null;
+};
 
-const headerFields: RetailFieldConfig[] = [
-  { key: "transactionNo", label: "Transaction No", type: "text" },
-  { key: "transactionDate", label: "Date", type: "date" },
-  { key: "customer", label: "Customer", type: "select", options: retailSelectOptions.customers },
-  { key: "walkInCustomerName", label: "Walk-in Name", type: "text" },
-  { key: "walkInCustomerPhone", label: "Walk-in Phone", type: "text" },
-  { key: "warehouse", label: "Warehouse", type: "select", options: retailSelectOptions.warehouses },
-  { key: "status", label: "Status", type: "select", options: statusOptions },
-];
+const emptyDependencies: RetailSalesDependencies = {
+  products: [],
+  customers: [],
+  warehouses: [],
+};
 
-const lineFields: RetailFieldConfig[] = [
-  { key: "product", label: "Product", type: "select", options: retailSelectOptions.products },
-  { key: "quantity", label: "Quantity", type: "number" },
-  { key: "unitPrice", label: "Unit Price", type: "number" },
-  { key: "lineTotal", label: "Line Total", type: "number" },
-];
+function cloneEmptyFormData(): RetailTransactionFormData {
+  return {
+    ...emptyRetailSalesFormData,
+    details: [createRetailDetail(1)],
+    payments: [createRetailPayment(1)],
+  };
+}
 
-const paymentFields: RetailFieldConfig[] = [
-  { key: "paymentMode", label: "Payment Mode", type: "select", options: retailSelectOptions.paymentModes },
-  { key: "amount", label: "Amount", type: "number" },
-  { key: "referenceNumber", label: "Ref Number (Card/MFS)", type: "text" },
-];
+function synchronizeTotals(formData: RetailTransactionFormData): RetailTransactionFormData {
+  const details = formData.details.map((detail) => ({
+    ...detail,
+    lineTotal: calculateRetailLineTotal(detail),
+  }));
+  const totals = calculateRetailSalesTotals({ ...formData, details });
 
-export default function PosSalesManagePage() {
+  return {
+    ...formData,
+    details,
+    subTotal: totals.subtotal,
+    totalAmount: totals.total,
+    amountPaid: totals.paid,
+    amountDue: totals.due,
+  };
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-BD", {
+    style: "currency",
+    currency: "BDT",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(value) ? value : 0);
+}
+
+export default function PossalesForm({ mode, id }: PossalesFormProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const mode = (searchParams.get("mode") ?? "create") as ManageMode;
-  const id = searchParams.get("id");
-
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState<RetailTransactionFormData>(emptyRetailFormData("SALES"));
+  const [formData, setFormData] = useState<RetailTransactionFormData>(cloneEmptyFormData());
+  const [dependencies, setDependencies] = useState<RetailSalesDependencies>(emptyDependencies);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [financialPreviewMode, setFinancialPreviewMode] = useState(mode === "create");
 
   useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyRetailFormData("SALES"));
-      return;
+    let cancelled = false;
+
+    async function loadForm() {
+      try {
+        setLoading(true);
+        setLoadFailed(false);
+        setErrorMessage("");
+
+        const dependenciesPromise = fetchRetailSalesDependencies();
+        const recordPromise = mode === "create"
+          ? Promise.resolve(cloneEmptyFormData())
+          : getRetailTransactionById(id || "");
+
+        const [loadedDependencies, loadedRecord] = await Promise.all([
+          dependenciesPromise,
+          recordPromise,
+        ]);
+
+        if (cancelled) return;
+        setDependencies(loadedDependencies);
+        setFinancialPreviewMode(mode === "create");
+        setFormData(mode === "create" ? synchronizeTotals(loadedRecord) : loadedRecord);
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) {
+          setLoadFailed(true);
+          setErrorMessage(
+            error instanceof Error ? error.message : "Failed to load the POS Sales form.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-    setFormData(findRetailFormData(id));
+
+    loadForm();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View POS Sale";
     if (isEditMode) return "Edit POS Sale";
-    return "Create New POS Sale";
+    return "Create POS Sale";
   }, [isEditMode, isViewMode]);
 
-  const updateForm = <K extends keyof RetailTransactionFormData>(key: K, value: RetailTransactionFormData[K]) => {
-    setFormData((prev) => ({ ...prev, [key]: value }));
-  };
+  const previewTotals = calculateRetailSalesTotals(formData);
+  const totals = financialPreviewMode
+    ? previewTotals
+    : {
+        subtotal: formData.subTotal,
+        globalDiscount: formData.discountAmount,
+        total: formData.totalAmount,
+        paid: formData.amountPaid,
+        due: formData.amountDue,
+      };
+  const enabledProductCount = dependencies.products.filter((option) => !option.disabled).length;
 
-  const updateDetail = <K extends keyof RetailTransactionDetailFormData>(
+  function updateForm<K extends keyof RetailTransactionFormData>(
+    key: K,
+    value: RetailTransactionFormData[K],
+  ) {
+    if (key === "discountAmount") {
+      setFinancialPreviewMode(true);
+      setFormData((previous) => synchronizeTotals({ ...previous, [key]: value }));
+      return;
+    }
+
+    setFormData((previous) => ({ ...previous, [key]: value }));
+  }
+
+  function updateDetail<K extends keyof RetailTransactionDetailFormData>(
     detailId: number,
     key: K,
     value: RetailTransactionDetailFormData[K],
-  ) => {
-    setFormData((prev) => {
-      const details = prev.details.map((detail) => {
+  ) {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
-        const updated = { ...detail, [key]: value };
-        if (key === "quantity" || key === "unitPrice") {
-          const qty = Number(updated.quantity ?? 0);
-          const price = Number(updated.unitPrice ?? 0);
-          const totalDisc = updated.discounts.reduce((s,d)=>s+Number(d.discountAmount||0),0);
-          return { ...updated, lineTotal: (qty * price) - totalDisc };
+
+        if (key === "product") {
+          const productValue = String(value ?? "");
+          const option = dependencies.products.find((product) => product.value === productValue);
+          return {
+            ...detail,
+            product: productValue,
+            productName: option?.label,
+            productSku: option?.sku,
+            unitPrice: detail.unitPrice > 0 ? detail.unitPrice : option?.price ?? 0,
+          };
         }
-        return updated;
+
+        return { ...detail, [key]: value };
       });
 
-      const totalAmount = details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0) - Number(prev.discountAmount ?? 0);
-      return { ...prev, details, totalAmount };
+      return synchronizeTotals({ ...previous, details });
     });
-  };
+  }
 
-  const addDiscount = (detailId: number) => {
-    setFormData((prev) => {
-      const details = prev.details.map((detail) => {
+  function addDetail() {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => ({
+      ...previous,
+      details: [...previous.details, createRetailDetail(Date.now())],
+    }));
+  }
+
+  function removeDetail(detailId: number) {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const filtered = previous.details.filter((detail) => detail.id !== detailId);
+      return synchronizeTotals({
+        ...previous,
+        details: filtered.length ? filtered : [createRetailDetail(Date.now())],
+      });
+    });
+  }
+
+  function addDiscount(detailId: number) {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const details = previous.details.map((detail) =>
+        detail.id === detailId
+          ? {
+              ...detail,
+              discounts: [...detail.discounts, createRetailDiscount(Date.now())],
+            }
+          : detail,
+      );
+      return synchronizeTotals({ ...previous, details });
+    });
+  }
+
+  function updateDiscount<K extends keyof RetailDiscountFormData>(
+    detailId: number,
+    discountId: number,
+    key: K,
+    value: RetailDiscountFormData[K],
+  ) {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
-        return { ...detail, discounts: [...detail.discounts, { id: Date.now(), discountName: "", discountAmount: 0 }] };
+        return {
+          ...detail,
+          discounts: detail.discounts.map((discount) =>
+            discount.id === discountId ? { ...discount, [key]: value } : discount,
+          ),
+        };
       });
-      return { ...prev, details };
+      return synchronizeTotals({ ...previous, details });
     });
-  };
+  }
 
-  const removeDiscount = (detailId: number, discountId: number) => {
-    setFormData((prev) => {
-      const details = prev.details.map((detail) => {
-        if (detail.id !== detailId) return detail;
-        const discounts = detail.discounts.filter(d => d.id !== discountId);
-        const totalDisc = discounts.reduce((s,d) => s + Number(d.discountAmount||0), 0);
-        const qty = Number(detail.quantity ?? 0);
-        const price = Number(detail.unitPrice ?? 0);
-        return { ...detail, discounts, lineTotal: (qty * price) - totalDisc };
-      });
-      const totalAmount = details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0) - Number(prev.discountAmount ?? 0);
-      return { ...prev, details, totalAmount };
+  function removeDiscount(detailId: number, discountId: number) {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const details = previous.details.map((detail) =>
+        detail.id === detailId
+          ? {
+              ...detail,
+              discounts: detail.discounts.filter((discount) => discount.id !== discountId),
+            }
+          : detail,
+      );
+      return synchronizeTotals({ ...previous, details });
     });
-  };
+  }
 
-  const updateDiscount = (detailId: number, discountId: number, key: string, value: any) => {
-    setFormData((prev) => {
-      const details = prev.details.map((detail) => {
-        if (detail.id !== detailId) return detail;
-        const discounts = detail.discounts.map(d => d.id === discountId ? { ...d, [key]: value } : d);
-        const totalDisc = discounts.reduce((s,d) => s + Number(d.discountAmount||0), 0);
-        const qty = Number(detail.quantity ?? 0);
-        const price = Number(detail.unitPrice ?? 0);
-        return { ...detail, discounts, lineTotal: (qty * price) - totalDisc };
-      });
-      const totalAmount = details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0) - Number(prev.discountAmount ?? 0);
-      return { ...prev, details, totalAmount };
-    });
-  };
+  function addPayment() {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => ({
+      ...previous,
+      payments: [...previous.payments, createRetailPayment(Date.now())],
+    }));
+  }
 
-  const updateGlobalDiscount = (value: number) => {
-    setFormData((prev) => {
-      const detailsTotal = prev.details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0);
-      return { ...prev, discountAmount: value, totalAmount: detailsTotal - value };
-    });
-  };
-
-  const updatePayment = <K extends keyof RetailTransactionPaymentFormData>(
+  function updatePayment<K extends keyof RetailTransactionPaymentFormData>(
     paymentId: number,
     key: K,
     value: RetailTransactionPaymentFormData[K],
-  ) => {
-    setFormData((prev) => {
-      const payments = prev.payments.map((p) => (p.id === paymentId ? { ...p, [key]: value } : p));
-      return { ...prev, payments };
+  ) {
+    if (key === "amount") setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const next = {
+        ...previous,
+        payments: previous.payments.map((payment) =>
+          payment.id === paymentId ? { ...payment, [key]: value } : payment,
+        ),
+      };
+      return key === "amount" ? synchronizeTotals(next) : next;
     });
-  };
+  }
 
-  const addDetail = () => setFormData((prev) => ({ ...prev, details: [...prev.details, createRetailDetail(Date.now())] }));
-  const removeDetail = (id: number) => setFormData((prev) => {
-    const details = prev.details.filter((d) => d.id !== id);
-    return { ...prev, details: details.length ? details : [createRetailDetail(1)] };
-  });
+  function removePayment(paymentId: number) {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const filtered = previous.payments.filter((payment) => payment.id !== paymentId);
+      return synchronizeTotals({
+        ...previous,
+        payments: filtered.length ? filtered : [createRetailPayment(Date.now())],
+      });
+    });
+  }
 
-  const addPayment = () => setFormData((prev) => ({ ...prev, payments: [...prev.payments, createRetailPayment(Date.now())] }));
-  const removePayment = (id: number) => setFormData((prev) => {
-    const payments = prev.payments.filter((p) => p.id !== id);
-    return { ...prev, payments: payments.length ? payments : [createRetailPayment(1)] };
-  });
+  function setFullPayment(paymentId: number) {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const previewTotal = calculateRetailSalesTotals(previous).total;
+      return synchronizeTotals({
+        ...previous,
+        payments: previous.payments.map((payment) =>
+          payment.id === paymentId ? { ...payment, amount: previewTotal } : payment,
+        ),
+      });
+    });
+  }
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isViewMode) return router.back();
-    saveRetailTransaction(formData);
-    router.push("/retail-pos/possales");
-  };
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isViewMode || saving) return;
 
-  const totalPayment = formData.payments.reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      if (isEditMode) {
+        await updateRetailSale(id || "", formData);
+      } else {
+        await createRetailSale(formData);
+      }
+
+      router.push("/retail-pos/possales");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to save POS sale:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to save POS sale.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 px-10 py-10 font-sans">
+        <div className="h-1 w-full overflow-hidden bg-slate-200">
+          <div className="h-full animate-linear-loading bg-blue-200" />
+        </div>
+        <div className="py-24 text-center text-sm font-medium text-slate-400">
+          Loading POS Sales data from the backend...
+        </div>
+      </div>
+    );
+  }
+
+  if (loadFailed && mode !== "create") {
+    return (
+      <div className="min-h-screen bg-slate-50 px-6 py-10 font-sans lg:px-10">
+        <div className="mx-auto max-w-4xl rounded-2xl border border-red-100 bg-white p-8 shadow-sm">
+          <h1 className="text-xl font-semibold text-slate-900">Unable to load POS Sale</h1>
+          <p className="mt-3 text-sm leading-6 text-red-600">{errorMessage}</p>
+          <button
+            type="button"
+            onClick={() => router.push("/retail-pos/possales")}
+            className="mt-6 flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white"
+          >
+            <Undo2 size={16} /> Back to POS Sales
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
-      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-        </div>
+    <form onSubmit={handleSubmit} className="min-h-screen bg-slate-50 px-6 pb-28 font-sans lg:px-10">
+      <div className="sticky top-0 z-10 mx-auto flex items-center justify-between bg-slate-50 py-8">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 hover:bg-slate-50">
+          <div className="rounded-xl bg-accent-blue p-3 text-white">
+            <ShoppingCart size={22} />
+          </div>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
+            <p className="text-xs font-medium text-slate-500">
+              {isViewMode
+                ? "Review a completed retail sales transaction."
+                : "Create and complete a retail sale using backend Product, Customer and Warehouse records."}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push("/retail-pos/possales")}
+            className="flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase text-slate-500 transition-colors hover:bg-white"
+          >
             <Undo2 size={16} /> Back
           </button>
           {!isViewMode && (
-            <button type="submit" className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white hover:bg-blue-700">
-              <Save size={16} /> Save
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Save size={16} /> {saving ? "Saving..." : isEditMode ? "Update Sale" : "Complete Sale"}
             </button>
           )}
         </div>
       </div>
 
-      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
-          <FormSection title="Transaction Header" fields={headerFields} formData={formData} disabled={isViewMode} onChange={updateForm} />
-          <ListSection title="Line Items" fields={lineFields} data={formData.details} disabled={isViewMode} onAdd={addDetail} onRemove={removeDetail} onChange={updateDetail} 
-             onDiscountAdd={addDiscount} onDiscountRemove={removeDiscount} onDiscountChange={updateDiscount} />
-          <ListSection title="Payments" fields={paymentFields} data={formData.payments} disabled={isViewMode} onAdd={addPayment} onRemove={removePayment} onChange={updatePayment} />
-        </div>
+      <div className="mx-auto max-w-7xl space-y-6">
+        {errorMessage && (
+          <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+            {errorMessage}
+          </div>
+        )}
 
-        <div className="space-y-6 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-            <h3 className="mb-6 text-sm font-bold uppercase text-slate-800">Summary</h3>
-            <div className="space-y-3 text-xs text-slate-500">
-              <div className="flex justify-between p-4 bg-slate-50 rounded-xl"><span className="font-bold">Subtotal</span><span className="font-bold text-slate-700">{formData.details.reduce((s,d)=>s+Number(d.lineTotal||0),0)}</span></div>
-              <div className="flex justify-between items-center p-4 bg-slate-50 rounded-xl">
-                 <span className="font-bold">Global Discount</span>
-                 <input type="number" value={formData.discountAmount ?? ""} onChange={(e) => updateGlobalDiscount(Number(e.target.value))} disabled={isViewMode} className="w-24 rounded-lg border border-slate-200 px-2 py-1 text-right text-sm outline-none" />
-              </div>
-              <div className="flex justify-between p-4 bg-slate-50 rounded-xl border border-slate-200"><span className="font-bold">Net Total</span><span className="font-black text-lg text-slate-900">{formData.totalAmount}</span></div>
-              <div className="flex justify-between p-4 bg-slate-50 rounded-xl mt-4"><span className="font-bold">Total Paid</span><span className="font-black text-slate-900">{totalPayment}</span></div>
-              <div className="flex justify-between p-4 bg-slate-50 rounded-xl border border-rose-100 text-rose-600"><span className="font-bold">Due</span><span className="font-black">{Math.max(0, formData.totalAmount - totalPayment)}</span></div>
+        {enabledProductCount === 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+            No active saleable inventory Product is available. Update Product master data and enable Saleable before creating a POS sale.
+          </div>
+        )}
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+          <div className="mb-7 flex items-center gap-3 border-b border-slate-100 pb-5">
+            <UserRound size={20} className="text-accent-blue" />
+            <div>
+              <h2 className="text-sm font-bold uppercase text-slate-800">Transaction Header</h2>
+              <p className="text-xs text-slate-500">Transaction number and final status are controlled by the backend.</p>
             </div>
           </div>
+
+          <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+            <Field label="Transaction No">
+              <input
+                value={formData.transactionNo}
+                placeholder="Auto Generated"
+                disabled
+                className="field-input"
+              />
+            </Field>
+
+            <Field label="Transaction Date" required>
+              <input
+                type="date"
+                value={formData.transactionDate}
+                disabled={isViewMode}
+                onChange={(event) => updateForm("transactionDate", event.target.value)}
+                className="field-input"
+              />
+            </Field>
+
+            <Field label="Customer" required>
+              <select
+                value={formData.customer}
+                disabled={isViewMode}
+                onChange={(event) => updateForm("customer", event.target.value)}
+                className="field-input"
+              >
+                {dependencies.customers.map((option) => (
+                  <option key={option.value} value={option.value} disabled={option.disabled}>
+                    {option.label}{option.meta ? ` — ${option.meta}` : ""}
+                  </option>
+                ))}
+              </select>
+            </Field>
+
+            <Field label="Warehouse" required>
+              <div className="relative">
+                <Warehouse className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
+                <select
+                  value={formData.warehouse}
+                  disabled={isViewMode}
+                  onChange={(event) => updateForm("warehouse", event.target.value)}
+                  className="field-input pl-10"
+                >
+                  <option value="">Select backend Warehouse...</option>
+                  {dependencies.warehouses.map((option) => (
+                    <option key={option.value} value={option.value} disabled={option.disabled}>
+                      {option.label}{option.meta ? ` — ${option.meta}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </Field>
+
+            {formData.customer === WALK_IN_CUSTOMER && (
+              <>
+                <Field label="Walk-in Customer Name">
+                  <input
+                    value={formData.walkInCustomerName}
+                    disabled={isViewMode}
+                    onChange={(event) => updateForm("walkInCustomerName", event.target.value)}
+                    placeholder="Customer name"
+                    className="field-input"
+                  />
+                </Field>
+                <Field label="Walk-in Customer Phone">
+                  <input
+                    value={formData.walkInCustomerPhone}
+                    disabled={isViewMode}
+                    onChange={(event) => updateForm("walkInCustomerPhone", event.target.value)}
+                    placeholder="Mobile number"
+                    className="field-input"
+                  />
+                </Field>
+              </>
+            )}
+
+            <Field label="Transaction Type">
+              <input value="SALES" disabled className="field-input" />
+            </Field>
+
+            <Field label="Status">
+              <input
+                value={mode === "create" ? "auto generated" : formData.status}
+                disabled
+                className="field-input"
+              />
+            </Field>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+          <div className="mb-7 flex items-center justify-between border-b border-slate-100 pb-5">
+            <div className="flex items-center gap-3">
+              <Package size={20} className="text-accent-blue" />
+              <div>
+                <h2 className="text-sm font-bold uppercase text-slate-800">Sales Items</h2>
+                <p className="text-xs text-slate-500">Only active, inventory and saleable Products can be selected.</p>
+              </div>
+            </div>
+            {!isViewMode && (
+              <button
+                type="button"
+                onClick={addDetail}
+                className="flex items-center gap-2 rounded-lg bg-blue-50 px-4 py-2 text-xs font-bold uppercase text-accent-blue hover:bg-blue-100"
+              >
+                <Plus size={15} /> Add Line
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-5">
+            {formData.details.map((detail, index) => (
+              <div key={detail.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
+                <div className="mb-5 flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase text-slate-500">Sales Line {index + 1}</span>
+                  {!isViewMode && formData.details.length > 1 && (
+                    <button
+                      type="button"
+                      onClick={() => removeDetail(detail.id)}
+                      className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                      aria-label={`Remove sales line ${index + 1}`}
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-5 md:grid-cols-4">
+                  <div className="md:col-span-2">
+                    <Field label="Product" required>
+                      <select
+                        value={detail.product}
+                        disabled={isViewMode}
+                        onChange={(event) => updateDetail(detail.id, "product", event.target.value)}
+                        className="field-input"
+                      >
+                        <option value="">Select backend Product...</option>
+                        {dependencies.products.map((option) => (
+                          <option key={option.value} value={option.value} disabled={option.disabled}>
+                            {option.label}{option.meta ? ` — ${option.meta}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+                  </div>
+
+                  <Field label="Quantity" required>
+                    <input
+                      type="number"
+                      min="0.000001"
+                      step="any"
+                      value={detail.quantity}
+                      disabled={isViewMode}
+                      onChange={(event) => updateDetail(detail.id, "quantity", Number(event.target.value))}
+                      className="field-input"
+                    />
+                  </Field>
+
+                  <Field label="Unit Price" required>
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      value={detail.unitPrice}
+                      disabled={isViewMode}
+                      onChange={(event) => updateDetail(detail.id, "unitPrice", Number(event.target.value))}
+                      className="field-input"
+                    />
+                  </Field>
+                </div>
+
+                <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
+                  <div className="mb-3 flex items-center justify-between">
+                    <span className="text-[11px] font-bold uppercase text-slate-500">Line Discounts</span>
+                    {!isViewMode && (
+                      <button
+                        type="button"
+                        onClick={() => addDiscount(detail.id)}
+                        className="text-[11px] font-bold uppercase text-accent-blue"
+                      >
+                        + Add Discount
+                      </button>
+                    )}
+                  </div>
+
+                  {detail.discounts.length === 0 ? (
+                    <p className="text-xs text-slate-400">No line discount.</p>
+                  ) : (
+                    <div className="space-y-3">
+                      {detail.discounts.map((discount) => (
+                        <div key={discount.id} className="grid grid-cols-1 gap-3 md:grid-cols-[1fr_180px_40px]">
+                          <input
+                            value={discount.discountName}
+                            disabled={isViewMode}
+                            onChange={(event) =>
+                              updateDiscount(detail.id, discount.id, "discountName", event.target.value)
+                            }
+                            placeholder="Discount name"
+                            className="field-input"
+                          />
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={discount.discountAmount}
+                            disabled={isViewMode}
+                            onChange={(event) =>
+                              updateDiscount(detail.id, discount.id, "discountAmount", Number(event.target.value))
+                            }
+                            placeholder="Amount"
+                            className="field-input"
+                          />
+                          {!isViewMode && (
+                            <button
+                              type="button"
+                              onClick={() => removeDiscount(detail.id, discount.id)}
+                              className="flex items-center justify-center rounded-lg text-red-500 hover:bg-red-50"
+                              aria-label="Remove discount"
+                            >
+                              <X size={16} />
+                            </button>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="mt-4 flex justify-end">
+                  <div className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm">
+                    Line Total: {formatCurrency(financialPreviewMode ? calculateRetailLineTotal(detail) : detail.lineTotal)}
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm lg:col-span-2">
+            <div className="mb-7 flex items-center justify-between border-b border-slate-100 pb-5">
+              <div className="flex items-center gap-3">
+                <CreditCard size={20} className="text-accent-blue" />
+                <div>
+                  <h2 className="text-sm font-bold uppercase text-slate-800">Payments</h2>
+                  <p className="text-xs text-slate-500">Payment total must equal the completed sale total.</p>
+                </div>
+              </div>
+              {!isViewMode && (
+                <button
+                  type="button"
+                  onClick={addPayment}
+                  className="flex items-center gap-2 rounded-lg bg-blue-50 px-4 py-2 text-xs font-bold uppercase text-accent-blue hover:bg-blue-100"
+                >
+                  <Plus size={15} /> Add Payment
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {formData.payments.map((payment, index) => (
+                <div key={payment.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
+                  <div className="mb-4 flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-slate-500">Payment {index + 1}</span>
+                    {!isViewMode && formData.payments.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removePayment(payment.id)}
+                        className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                        aria-label={`Remove payment ${index + 1}`}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <Field label="Payment Mode" required>
+                      <select
+                        value={payment.paymentMode}
+                        disabled={isViewMode}
+                        onChange={(event) => updatePayment(payment.id, "paymentMode", event.target.value)}
+                        className="field-input"
+                      >
+                        {retailPaymentModeOptions.map((option) => (
+                          <option key={option.value} value={option.value}>{option.label}</option>
+                        ))}
+                      </select>
+                    </Field>
+
+                    <Field label="Amount" required>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={payment.amount}
+                          disabled={isViewMode}
+                          onChange={(event) => updatePayment(payment.id, "amount", Number(event.target.value))}
+                          className="field-input"
+                        />
+                        {!isViewMode && (
+                          <button
+                            type="button"
+                            onClick={() => setFullPayment(payment.id)}
+                            className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-[10px] font-bold uppercase text-slate-600 hover:bg-slate-50"
+                          >
+                            Full Amount
+                          </button>
+                        )}
+                      </div>
+                    </Field>
+
+                    <Field label="Reference Number">
+                      <input
+                        value={payment.referenceNumber}
+                        disabled={isViewMode}
+                        onChange={(event) => updatePayment(payment.id, "referenceNumber", event.target.value)}
+                        placeholder="Card/MFS reference"
+                        className="field-input"
+                      />
+                    </Field>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <aside className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+            <h2 className="mb-6 text-sm font-bold uppercase text-slate-800">Sales Summary</h2>
+            <div className="space-y-4 text-sm">
+              <SummaryRow label="Subtotal" value={formatCurrency(totals.subtotal)} />
+              <div>
+                <label className="mb-2 block text-xs font-bold uppercase text-slate-500">Global Discount</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="0.01"
+                  value={formData.discountAmount}
+                  disabled={isViewMode}
+                  onChange={(event) => updateForm("discountAmount", Number(event.target.value))}
+                  className="field-input text-right"
+                />
+              </div>
+              <div className="border-t border-slate-200 pt-4">
+                <SummaryRow label="Net Total" value={formatCurrency(totals.total)} strong />
+              </div>
+              <SummaryRow label="Paid" value={formatCurrency(totals.paid)} />
+              <SummaryRow
+                label="Balance"
+                value={formatCurrency(totals.due)}
+                danger={totals.due > 0.009}
+              />
+            </div>
+          </aside>
         </div>
       </div>
+
+      <style jsx>{`
+        :global(.field-input) {
+          width: 100%;
+          border-radius: 0.75rem;
+          border: 1px solid rgb(226 232 240);
+          background: white;
+          padding: 0.7rem 0.9rem;
+          font-size: 0.875rem;
+          color: rgb(15 23 42);
+          outline: none;
+          transition: border-color 150ms ease, box-shadow 150ms ease;
+        }
+        :global(.field-input:focus) {
+          border-color: rgb(37 99 235);
+          box-shadow: 0 0 0 3px rgb(219 234 254 / 0.7);
+        }
+        :global(.field-input:disabled) {
+          cursor: not-allowed;
+          background: rgb(248 250 252);
+          color: rgb(100 116 139);
+        }
+      `}</style>
     </form>
   );
 }
 
-function FormSection({ title, fields, formData, disabled, onChange }: any) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
-      <h3 className="mb-6 text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
-      <div className="grid grid-cols-2 gap-6">
-        {fields.map((field: any) => {
-           if ((field.key === "walkInCustomerName" || field.key === "walkInCustomerPhone") && formData.customer !== "1") return null;
-           return (
-              <Field key={field.key} field={field} value={formData[field.key]} disabled={disabled} onChange={(v: any) => onChange(field.key, v)} />
-           );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function ListSection({ title, fields, data, disabled, onAdd, onRemove, onChange, onDiscountAdd, onDiscountRemove, onDiscountChange }: any) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
-      <div className="mb-6 flex justify-between items-center">
-        <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
-        {!disabled && <button type="button" onClick={onAdd} className="bg-accent-blue text-white px-3 py-1.5 rounded text-xs font-bold uppercase"><Plus size={14} className="inline mr-1" />Add</button>}
-      </div>
-      <div className="space-y-4">
-        {data.map((item: any, idx: number) => (
-          <div key={item.id} className="p-4 bg-slate-50 rounded-xl">
-            <div className="flex justify-between mb-4 text-xs font-bold uppercase text-slate-500">
-              <span>Item #{idx + 1}</span>
-              {!disabled && data.length > 1 && <button type="button" onClick={() => onRemove(item.id)} className="text-red-500"><Trash2 size={16} /></button>}
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              {fields.map((f: any) => <Field key={f.key} field={f} value={item[f.key]} disabled={disabled} onChange={(v: any) => onChange(item.id, f.key, v)} />)}
-            </div>
-            {title === "Line Items" && (
-               <div className="mt-4 pt-4 border-t border-slate-200">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-[10px] font-bold uppercase text-slate-500">Discounts</span>
-                    {!disabled && <button type="button" onClick={() => onDiscountAdd(item.id)} className="text-accent-blue text-[10px] font-bold uppercase">+ Add Discount</button>}
-                  </div>
-                  {item.discounts?.map((disc: any) => (
-                    <div key={disc.id} className="flex gap-2 items-center mb-2">
-                       <input disabled={disabled} placeholder="Discount Name (e.g. Coupon)" value={disc.discountName} onChange={(e) => onDiscountChange(item.id, disc.id, "discountName", e.target.value)} className="w-1/2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs outline-none" />
-                       <input disabled={disabled} type="number" placeholder="Amount" value={disc.discountAmount ?? ""} onChange={(e) => onDiscountChange(item.id, disc.id, "discountAmount", Number(e.target.value))} className="w-1/3 rounded-lg border border-slate-200 px-3 py-1.5 text-xs outline-none" />
-                       {!disabled && <button type="button" onClick={() => onDiscountRemove(item.id, disc.id)} className="text-red-500 p-1"><X size={14} /></button>}
-                    </div>
-                  ))}
-               </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Field({ field, value, disabled, onChange }: any) {
-  const inputClasses = "w-full rounded-xl border border-slate-200 px-4 py-2 text-sm disabled:bg-slate-50";
+function Field({
+  label,
+  required = false,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
   return (
     <div>
-      <label className="block mb-1 text-[11px] font-bold uppercase text-slate-500">{field.label}</label>
-      {field.type === "select" ? (
-        <select disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
-          <option value="">Select...</option>
-          {field.options?.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-      ) : (
-        <input type={field.type} disabled={disabled} value={value ?? ""} onChange={(e) => onChange(field.type === "number" ? Number(e.target.value) : e.target.value)} className={inputClasses} />
-      )}
+      <label className="mb-2 block text-[11px] font-bold uppercase text-slate-500">
+        {label}{required ? <span className="text-red-500"> *</span> : null}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function SummaryRow({
+  label,
+  value,
+  strong = false,
+  danger = false,
+}: {
+  label: string;
+  value: string;
+  strong?: boolean;
+  danger?: boolean;
+}) {
+  return (
+    <div className={`flex items-center justify-between rounded-xl px-4 py-3 ${strong ? "bg-slate-900 text-white" : "bg-slate-50"}`}>
+      <span className={`font-semibold ${strong ? "text-white" : "text-slate-500"}`}>{label}</span>
+      <span className={`${strong ? "text-lg font-black text-white" : "font-bold"} ${danger ? "text-red-600" : "text-slate-900"}`}>
+        {value}
+      </span>
     </div>
   );
 }

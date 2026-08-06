@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Plus, Save, Trash2, Undo2, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2, X } from "lucide-react";
 import type {
   DeliveryDetailFormData,
   DeliveryFieldConfig,
@@ -11,6 +11,7 @@ import type {
 } from "@/types/sales/delivery";
 import {
   buildDeliveryPayload,
+  confirmDelivery,
   createDelivery,
   createDeliveryDetail,
   emptyDeliveryFormData,
@@ -32,12 +33,14 @@ type SelectOptionsState = {
   warehouses: DeliverySelectOption[];
   products: DeliverySelectOption[];
   salesOrders: DeliverySelectOption[];
+  returnSalesOrders: DeliverySelectOption[];
   salesOrderDetails: DeliverySelectOption[];
   batches: DeliverySelectOption[];
 };
 
 const deliveryStatusOptions: DeliverySelectOption[] = [
   { value: "DRAFT", label: "Draft" },
+  { value: "CONFIRMED", label: "Confirmed" },
   { value: "SHIPPED", label: "Shipped" },
   { value: "DELIVERED", label: "Delivered" },
   { value: "CANCELLED", label: "Cancelled" },
@@ -65,10 +68,14 @@ function getProductDisplayName(detail: DeliveryDetailFormData, products: Deliver
 }
 
 function validateDeliverySerialNumbers(formData: DeliveryFormData, products: DeliverySelectOption[]) {
+  const isInboundReturn = String(formData.deliveryType).toUpperCase() === "INBOUND_RETURN";
+
   for (const [index, detail] of formData.details.entries()) {
     if (!detail.product) continue;
 
     const quantity = Number(detail.quantity ?? 0);
+    if (isInboundReturn && quantity <= 0) continue;
+
     const serialNumbers = getUniqueSerialNumbers(detail.serialNumbers);
     const serialTracked = isLineSerialTracked(detail, products);
 
@@ -87,14 +94,119 @@ function validateDeliverySerialNumbers(formData: DeliveryFormData, products: Del
   return "";
 }
 
+
+function isConfirmedDeliveryStatus(status: string) {
+  return ["CONFIRMED", "DELIVERED", "SHIPPED", "COMPLETED", "POSTED"].includes(
+    String(status || "").toUpperCase(),
+  );
+}
+
+function validateInboundReturnDelivery(formData: DeliveryFormData) {
+  if (String(formData.deliveryType).toUpperCase() !== "INBOUND_RETURN") return "";
+  if (!formData.salesOrder) return "Select a confirmed Return Sales Order.";
+
+  let hasPositiveQuantity = false;
+
+  for (const [index, detail] of formData.details.entries()) {
+    if (!detail.product) continue;
+
+    const quantity = Number(detail.quantity ?? 0);
+    const sourceQuantity = Number(detail.sourceQuantity ?? 0);
+
+    if (!Number.isFinite(quantity) || quantity < 0) {
+      return `Line #${index + 1} received quantity cannot be negative.`;
+    }
+
+    if (quantity === 0) continue;
+    hasPositiveQuantity = true;
+
+    if (sourceQuantity > 0 && quantity > sourceQuantity) {
+      return `Line #${index + 1} received quantity cannot exceed Return Order quantity (${sourceQuantity}).`;
+    }
+  }
+
+  return hasPositiveQuantity
+    ? ""
+    : "Enter a positive received quantity for at least one return line.";
+}
+
+type InboundReturnDeliveryContext = {
+  delivery: DeliveryFormData;
+  returnOrderOption?: DeliverySelectOption;
+};
+
+async function hydrateInboundReturnDelivery(
+  delivery: DeliveryFormData,
+): Promise<InboundReturnDeliveryContext> {
+  if (
+    String(delivery.deliveryType).toUpperCase() !== "INBOUND_RETURN" ||
+    !delivery.salesOrder
+  ) {
+    return { delivery };
+  }
+
+  const returnOrder = await getSalesOrder(delivery.salesOrder);
+  const returnDetailsById = new Map(
+    returnOrder.details
+      .filter((detail) => detail.apiId !== undefined && detail.apiId !== "")
+      .map((detail) => [String(detail.apiId), detail]),
+  );
+  const returnDetailsByProduct = new Map(
+    returnOrder.details.map((detail) => [String(detail.product), detail]),
+  );
+
+  return {
+    delivery: {
+      ...delivery,
+      customer: delivery.customer || returnOrder.customer,
+      warehouse: delivery.warehouse || returnOrder.warehouse,
+      details: delivery.details.map((detail) => {
+        const sourceDetail =
+          returnDetailsById.get(String(detail.salesOrderDetail || "")) ||
+          returnDetailsByProduct.get(String(detail.product || ""));
+
+        return {
+          ...detail,
+          sourceQuantity: Number(sourceDetail?.quantity ?? detail.sourceQuantity ?? 0),
+          productName: detail.productName || sourceDetail?.productName,
+        };
+      }),
+    },
+    returnOrderOption: {
+      value: String(delivery.salesOrder),
+      label: returnOrder.orderNo || String(delivery.salesOrder),
+      meta: [returnOrder.customer, returnOrder.status].filter(Boolean).join(" · "),
+      orderType: String(returnOrder.orderType),
+      status: String(returnOrder.status),
+    },
+  };
+}
+
 const emptySelectOptions: SelectOptionsState = {
   customers: [],
   warehouses: [],
   products: [],
   salesOrders: [],
+  returnSalesOrders: [],
   salesOrderDetails: [],
   batches: [],
 };
+
+function mergeDeliveryOptions(
+  primary: DeliverySelectOption[],
+  preserved: DeliverySelectOption[],
+) {
+  const merged = [...primary];
+  const existingValues = new Set(primary.map((option) => String(option.value)));
+
+  preserved.forEach((option) => {
+    if (!existingValues.has(String(option.value))) {
+      merged.push(option);
+    }
+  });
+
+  return merged;
+}
 
 export default function DeliveryNoteForm({ mode = "create", id = null }: DeliveryNoteFormProps) {
   const router = useRouter();
@@ -105,31 +217,67 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const isInboundReturn = String(formData.deliveryType).toUpperCase() === "INBOUND_RETURN";
+  const canConfirmInboundReturn =
+    Boolean(id) &&
+    (isEditMode || isViewMode) &&
+    isInboundReturn &&
+    !isConfirmedDeliveryStatus(String(formData.status));
 
   const pageTitle = useMemo(() => {
-    if (isViewMode) return "View Delivery Note";
-    if (isEditMode) return "Edit Delivery Note";
-    return "Create New Delivery Note";
-  }, [isEditMode, isViewMode]);
+    if (isViewMode) return isInboundReturn ? "View Inbound Return Delivery" : "View Delivery Note";
+    if (isEditMode) return isInboundReturn ? "Edit Inbound Return Delivery" : "Edit Delivery Note";
+    return isInboundReturn ? "Create Inbound Return Delivery" : "Create New Delivery Note";
+  }, [isEditMode, isInboundReturn, isViewMode]);
 
-  const headerFields = useMemo<DeliveryFieldConfig[]>(() => [
-    { key: "deliveryNo", label: "Delivery No", type: "text", colSpan: "full" },
-    { key: "deliveryDate", label: "Delivery Date", type: "date" },
-    { key: "status", label: "Status", type: "select", options: deliveryStatusOptions },
-    { key: "salesOrder", label: "Sales Order", type: "select", options: selectOptions.salesOrders },
-    { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
-    { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
-    { key: "deliveryType", label: "Delivery Type", type: "select", options: deliveryTypeOptions },
-    { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
-  ], [selectOptions.customers, selectOptions.salesOrders, selectOptions.warehouses]);
+  const headerFields = useMemo<DeliveryFieldConfig[]>(() => {
+    const salesOrderOptions = isInboundReturn
+      ? selectOptions.returnSalesOrders
+      : selectOptions.salesOrders;
 
-  const detailFields = useMemo<DeliveryFieldConfig[]>(() => [
-    { key: "product", label: "Product", type: "select", options: selectOptions.products },
-    { key: "quantity", label: "Quantity", type: "number" },
-    { key: "invoicedQuantity", label: "Invoiced Quantity", type: "number" },
-    { key: "unitCost", label: "Unit Cost", type: "number" },
-    { key: "batch", label: "Batch", type: "select", options: selectOptions.batches },
-  ], [selectOptions.batches, selectOptions.products]);
+    return [
+      { key: "deliveryNo", label: "Delivery No", type: "text", colSpan: "full" },
+      { key: "deliveryDate", label: "Delivery Date", type: "date" },
+      { key: "status", label: "Status", type: "select", options: deliveryStatusOptions, readOnly: isInboundReturn },
+      {
+        key: "salesOrder",
+        label: isInboundReturn ? "Confirmed Return Sales Order" : "Sales Order",
+        type: "select",
+        options: salesOrderOptions,
+      },
+      { key: "customer", label: "Customer", type: "select", options: selectOptions.customers, readOnly: isInboundReturn },
+      { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses, readOnly: isInboundReturn },
+      { key: "deliveryType", label: "Delivery Type", type: "select", options: deliveryTypeOptions },
+      { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
+    ];
+  }, [
+    isInboundReturn,
+    selectOptions.customers,
+    selectOptions.returnSalesOrders,
+    selectOptions.salesOrders,
+    selectOptions.warehouses,
+  ]);
+
+  const detailFields = useMemo<DeliveryFieldConfig[]>(() => {
+    if (isInboundReturn) {
+      return [
+        { key: "product", label: "Product", type: "select", options: selectOptions.products, readOnly: true },
+        { key: "sourceQuantity", label: "Return Order Quantity", type: "number", readOnly: true },
+        { key: "quantity", label: "Received Quantity", type: "number" },
+        { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
+        { key: "batch", label: "Batch", type: "select", options: selectOptions.batches },
+      ];
+    }
+
+    return [
+      { key: "product", label: "Product", type: "select", options: selectOptions.products },
+      { key: "quantity", label: "Quantity", type: "number" },
+      { key: "invoicedQuantity", label: "Invoiced Quantity", type: "number" },
+      { key: "unitCost", label: "Unit Cost", type: "number" },
+      { key: "batch", label: "Batch", type: "select", options: selectOptions.batches },
+    ];
+  }, [isInboundReturn, selectOptions.batches, selectOptions.products]);
 
   useEffect(() => {
     let cancelled = false;
@@ -137,7 +285,19 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     async function loadDependencies() {
       try {
         const options = await fetchDeliveryDependencyOptions();
-        if (!cancelled) setSelectOptions(options);
+        if (!cancelled) {
+          setSelectOptions((previous) => ({
+            ...options,
+            returnSalesOrders: mergeDeliveryOptions(
+              options.returnSalesOrders,
+              previous.returnSalesOrders,
+            ),
+            salesOrderDetails: mergeDeliveryOptions(
+              options.salesOrderDetails,
+              previous.salesOrderDetails,
+            ),
+          }));
+        }
       } catch (error) {
         console.error("Failed to load delivery dropdowns:", error);
         if (!cancelled) {
@@ -167,7 +327,37 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         setLoading(true);
         setErrorMessage("");
         const delivery = await getDelivery(id);
-        if (!cancelled) setFormData(delivery);
+        let context: InboundReturnDeliveryContext = { delivery };
+
+        try {
+          context = await hydrateInboundReturnDelivery(delivery);
+        } catch (sourceError) {
+          console.error("Failed to load Return Sales Order context:", sourceError);
+        }
+
+        if (!cancelled) {
+          if (context.returnOrderOption) {
+            setSelectOptions((previous) => {
+              if (
+                previous.returnSalesOrders.some(
+                  (option) => option.value === context.returnOrderOption?.value,
+                )
+              ) {
+                return previous;
+              }
+
+              return {
+                ...previous,
+                returnSalesOrders: [
+                  ...previous.returnSalesOrders,
+                  context.returnOrderOption as DeliverySelectOption,
+                ],
+              };
+            });
+          }
+
+          setFormData(context.delivery);
+        }
       } catch (error) {
         console.error("Failed to load delivery:", error);
         if (!cancelled) {
@@ -185,18 +375,40 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     };
   }, [id, isEditMode, isViewMode]);
 
-  const applySalesOrderToDelivery = async (salesOrderId: string) => {
+  const applySalesOrderToDelivery = async (
+    salesOrderId: string,
+    deliveryType: DeliveryFormData["deliveryType"],
+  ) => {
     const selectedSalesOrderId = salesOrderId.trim();
     if (!selectedSalesOrderId) return;
 
     try {
+      setErrorMessage("");
+      setSuccessMessage("");
       const salesOrder = await getSalesOrder(selectedSalesOrderId);
+      const isSelectedInboundReturn =
+        String(deliveryType).toUpperCase() === "INBOUND_RETURN";
+
+      if (isSelectedInboundReturn) {
+        if (String(salesOrder.orderType).toUpperCase() !== "RETURN") {
+          setErrorMessage("Select a Return Sales Order for an Inbound Return Delivery.");
+          return;
+        }
+
+        if (String(salesOrder.status).toUpperCase() !== "CONFIRMED") {
+          setErrorMessage("The selected Return Sales Order must be confirmed before delivery.");
+          return;
+        }
+      }
+
       const sourceDetails = salesOrder.details.filter(isMeaningfulDeliveryOrderDetail);
       const orderDetails = sourceDetails.map((detail, index) => {
         const orderedQuantity = Number(detail.quantity ?? 0);
         const shippedQuantity = Number(detail.shippedQuantity ?? 0);
         const remainingQuantity = Math.max(orderedQuantity - shippedQuantity, 0);
-        const deliveryQuantity = remainingQuantity || orderedQuantity;
+        const deliveryQuantity = isSelectedInboundReturn
+          ? orderedQuantity
+          : remainingQuantity || orderedQuantity;
         const unitCost = Number(detail.unitPrice ?? 0);
         const productOption = getProductOption(detail.product, selectOptions.products);
 
@@ -206,6 +418,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           product: detail.product,
           productName: detail.productName || productOption?.label,
           productSerialTracked: Boolean(detail.productSerialTracked || productOption?.serialTracked),
+          sourceQuantity: orderedQuantity,
           quantity: deliveryQuantity,
           invoicedQuantity: 0,
           unitCost,
@@ -218,15 +431,17 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         setErrorMessage(
           "Selected sales order has no line details from backend. Please check GET /api/sales-orders/{id} returns details.",
         );
-      } else {
-        setErrorMessage("");
       }
 
-      const orderDetailOptions = sourceDetails.map((detail, index) => ({
-        value: String(detail.apiId ?? ""),
-        label: `${salesOrder.orderNo || "Sales Order"} / ${detail.productName || `Line ${index + 1}`}`,
-        meta: `Qty: ${Number(detail.quantity ?? 0)}`,
-      })).filter((option) => option.value);
+      const orderDetailOptions = sourceDetails
+        .map((detail, index) => ({
+          value: String(detail.apiId ?? ""),
+          label: `${salesOrder.orderNo || "Sales Order"} / ${detail.productName || `Line ${index + 1}`}`,
+          meta: `Qty: ${Number(detail.quantity ?? 0)}`,
+          orderType: String(salesOrder.orderType),
+          status: String(salesOrder.status),
+        }))
+        .filter((option) => option.value);
 
       if (orderDetailOptions.length) {
         setSelectOptions((previous) => {
@@ -243,6 +458,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
 
         return {
           ...previous,
+          status: isSelectedInboundReturn ? "DRAFT" : previous.status,
           customer: salesOrder.customer || previous.customer,
           warehouse: salesOrder.warehouse || previous.warehouse,
           details: orderDetails.length ? orderDetails : [createDeliveryDetail(Date.now())],
@@ -255,10 +471,37 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   };
 
   const updateForm = <K extends keyof DeliveryFormData>(key: K, value: DeliveryFormData[K]) => {
+    setSuccessMessage("");
+
+    if (key === "deliveryType") {
+      setErrorMessage("");
+      setFormData((previous) => ({
+        ...previous,
+        deliveryType: value as DeliveryFormData["deliveryType"],
+        status: "DRAFT",
+        salesOrder: "",
+        customer: "",
+        warehouse: "",
+        details: [createDeliveryDetail(Date.now())],
+      }));
+      return;
+    }
+
     setFormData((previous) => ({ ...previous, [key]: value }));
 
     if (key === "salesOrder") {
-      void applySalesOrderToDelivery(String(value ?? ""));
+      const selectedValue = String(value ?? "");
+      if (!selectedValue) {
+        setFormData((previous) => ({
+          ...previous,
+          customer: "",
+          warehouse: "",
+          details: [createDeliveryDetail(Date.now())],
+        }));
+        return;
+      }
+
+      void applySalesOrderToDelivery(selectedValue, formData.deliveryType);
     }
   };
 
@@ -293,6 +536,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   };
 
   const addDetail = () => {
+    if (isInboundReturn) return;
     setFormData((previous) => ({
       ...previous,
       details: [...previous.details, createDeliveryDetail(Date.now())],
@@ -300,6 +544,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   };
 
   const removeDetail = (detailId: number) => {
+    if (isInboundReturn) return;
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
       return {
@@ -330,6 +575,12 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         })),
       };
 
+      const inboundReturnValidationError = validateInboundReturnDelivery(normalizedFormData);
+      if (inboundReturnValidationError) {
+        setErrorMessage(inboundReturnValidationError);
+        return;
+      }
+
       const serialValidationError = validateDeliverySerialNumbers(normalizedFormData, selectOptions.products);
       if (serialValidationError) {
         setErrorMessage(serialValidationError);
@@ -348,6 +599,34 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     } catch (error) {
       console.error("Failed to save delivery:", error);
       setErrorMessage(error instanceof Error ? error.message : "Failed to save delivery.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleConfirmInboundReturn = async () => {
+    if (!id || !isInboundReturn || isConfirmedDeliveryStatus(String(formData.status))) return;
+
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      setSuccessMessage("");
+      await confirmDelivery(id);
+      const refreshedDelivery = await getDelivery(id);
+      let context: InboundReturnDeliveryContext = { delivery: refreshedDelivery };
+
+      try {
+        context = await hydrateInboundReturnDelivery(refreshedDelivery);
+      } catch (sourceError) {
+        console.error("Failed to reload Return Sales Order context:", sourceError);
+      }
+
+      setFormData(context.delivery);
+      setSuccessMessage("Inbound Return Delivery confirmed successfully.");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to confirm delivery:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to confirm delivery.");
     } finally {
       setSaving(false);
     }
@@ -373,7 +652,11 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-          <p className="text-xs font-medium text-slate-500">Prepare delivery document from sales order lines.</p>
+          <p className="text-xs font-medium text-slate-500">
+            {isInboundReturn
+              ? "Receive returned items against a confirmed Return Sales Order."
+              : "Prepare delivery document from sales order lines."}
+          </p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -385,6 +668,18 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
           </button>
+
+          {canConfirmInboundReturn && (
+            <button
+              type="button"
+              onClick={handleConfirmInboundReturn}
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              <CheckCircle2 size={16} />
+              {saving ? "Confirming..." : "Confirm Return Delivery"}
+            </button>
+          )}
 
           {!isViewMode && (
             <button
@@ -405,6 +700,12 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         </div>
       )}
 
+      {successMessage && (
+        <div className="mb-6 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {successMessage}
+        </div>
+      )}
+
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
           <DeliveryFormSection
@@ -417,12 +718,17 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           />
 
           <DeliveryDetailSection
-            title="Delivery Lines"
-            description="Delivered products to sales order lines, batches, and serial numbers."
+            title={isInboundReturn ? "Inbound Return Lines" : "Delivery Lines"}
+            description={
+              isInboundReturn
+                ? "Returned products from the selected Return Sales Order. Enter only the received quantity, batch, and serial numbers."
+                : "Delivered products to sales order lines, batches, and serial numbers."
+            }
             fields={detailFields}
             details={formData.details}
             productOptions={selectOptions.products}
             disabled={isViewMode || saving}
+            allowLineManagement={!isInboundReturn}
             onAdd={addDetail}
             onRemove={removeDetail}
             onChange={updateDetail}
@@ -439,7 +745,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
             <div className="space-y-3">
               <SummaryRow label="Status" value={formData.status} />
               <SummaryRow label="Delivery Type" value={formData.deliveryType} />
-              <SummaryRow label="Sales Order" value={formData.salesOrder || "—"} />
+              <SummaryRow label={isInboundReturn ? "Return Sales Order" : "Sales Order"} value={formData.salesOrder || "—"} />
               <SummaryRow label="Lines" value={String(formData.details.length)} />
             </div>
           </div>
@@ -482,7 +788,7 @@ function DeliveryFormSection<T extends object>({
             key={field.key}
             field={field}
             value={formData[field.key as keyof T]}
-            disabled={disabled}
+            disabled={disabled || Boolean(field.readOnly)}
             onChange={(value) => onChange(field.key as keyof T, value as T[keyof T])}
           />
         ))}
@@ -501,6 +807,7 @@ function DeliveryDetailSection({
   onRemove,
   onChange,
   productOptions,
+  allowLineManagement,
 }: {
   title: string;
   description: string;
@@ -508,6 +815,7 @@ function DeliveryDetailSection({
   details: DeliveryDetailFormData[];
   productOptions: DeliverySelectOption[];
   disabled: boolean;
+  allowLineManagement: boolean;
   onAdd: () => void;
   onRemove: (detailId: number) => void;
   onChange: <K extends keyof DeliveryDetailFormData>(
@@ -529,7 +837,7 @@ function DeliveryDetailSection({
           </div>
         </div>
 
-        {!disabled && (
+        {!disabled && allowLineManagement && (
           <button
             type="button"
             onClick={onAdd}
@@ -546,7 +854,7 @@ function DeliveryDetailSection({
             <div className="mb-5 flex items-center justify-between">
               <span className="text-xs font-black uppercase tracking-widest text-slate-500">Line #{index + 1}</span>
 
-              {!disabled && details.length > 1 && (
+              {!disabled && allowLineManagement && details.length > 1 && (
                 <button
                   type="button"
                   onClick={() => onRemove(detail.id)}
@@ -563,7 +871,7 @@ function DeliveryDetailSection({
                   key={field.key}
                   field={field}
                   value={detail[field.key as keyof DeliveryDetailFormData]}
-                  disabled={disabled}
+                  disabled={disabled || Boolean(field.readOnly)}
                   onChange={(value) =>
                     onChange(
                       detail.id,

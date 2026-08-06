@@ -1,116 +1,261 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Check, Loader2, Factory } from "lucide-react";
-import { DataTable, type Column } from "@/components/ui/DataTable";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { CheckCircle2, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { getMockOrders, completeProduction, ManufacturingOrderFormData, fetchFinishedGoods } from "@/services/production/production-service";
+import { DataTable, type Column } from "@/components/ui/DataTable";
+import type { ManufacturingOrderRecord } from "@/types/production/manufacturing-order";
+import {
+  calculateRemainingQuantity,
+  fetchCompletableManufacturingOrders,
+} from "@/services/production/production-completion-service";
 
-export default function ProductionExecutionPage() {
-  const [data, setData] = useState<ManufacturingOrderFormData[]>([]);
-  const [selectedOrder, setSelectedOrder] = useState<ManufacturingOrderFormData | null>(null);
-  const [completeQty, setCompleteQty] = useState<number>(0);
-  const [fgOptions, setFgOptions] = useState<{value: string, label: string}[]>([]);
+const ITEMS_PER_PAGE = 10;
 
-  const loadData = () => {
-    setData(getMockOrders().filter(o => o.status === "IN_PROGRESS"));
-  };
+function getStatusVariant(status: string) {
+  return status === "IN_PROGRESS" ? "blue" : "neutral";
+}
 
-  useEffect(() => {
-    loadData();
-    fetchFinishedGoods().then(setFgOptions);
+function matchesSearch(record: ManufacturingOrderRecord, searchTerm: string) {
+  const normalizedSearch = searchTerm.trim().toLowerCase();
+  if (!normalizedSearch) return true;
+
+  return [
+    record.orderNo,
+    record.orderDate,
+    record.finishedGoodName,
+    record.finishedGoodSku,
+    record.bomLabel,
+    record.productionWarehouseName,
+    record.productionWarehouseCode,
+    record.status,
+  ].some((value) => String(value || "").toLowerCase().includes(normalizedSearch));
+}
+
+export default function ProductionCompletionPage() {
+  const router = useRouter();
+  const [data, setData] = useState<ManufacturingOrderRecord[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const loadRecords = useCallback(async () => {
+    try {
+      setLoading(true);
+      setErrorMessage("");
+
+      const result = await fetchCompletableManufacturingOrders();
+      setData(result.data);
+    } catch (error) {
+      console.error("Failed to load Production Completion orders:", error);
+      setData([]);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to load Manufacturing Orders for Production Completion.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  const handleComplete = () => {
-    if (selectedOrder) {
-      completeProduction(selectedOrder.id!, completeQty);
-      setSelectedOrder(null);
-      loadData();
-    }
-  };
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
 
-  const columns: Column<ManufacturingOrderFormData>[] = [
-    { header: "Order No", key: "orderNo", render: (record) => <span className="font-bold text-slate-900">{record.orderNo}</span> },
-    { header: "Finished Good", key: "finishedGoodId", render: (record) => <span className="font-semibold text-indigo-700">{fgOptions.find(fg => fg.value === record.finishedGoodId)?.label || record.finishedGoodId}</span> },
-    { header: "Planned Qty", key: "plannedQuantity", render: (record) => <span className="text-slate-600 font-medium">{record.plannedQuantity}</span> },
-    { header: "Produced Qty", key: "producedQuantity", render: (record) => <span className="text-green-600 font-bold">{record.producedQuantity}</span> },
-    { header: "Status", key: "status", render: (record) => <Badge variant="blue">{record.status}</Badge> },
-    { 
-      header: "Action", 
-      key: "id", 
-      render: (record) => (
-        <button 
-          onClick={() => { setSelectedOrder(record); setCompleteQty(record.plannedQuantity - record.producedQuantity); }}
-          className="flex items-center gap-1 text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded-lg"
-        >
-          <Check size={14} /> Complete
-        </button>
-      ) 
-    },
-  ];
+  const filteredData = useMemo(
+    () => data.filter((record) => matchesSearch(record, searchTerm)),
+    [data, searchTerm],
+  );
+
+  const totalPages = Math.max(1, Math.ceil(filteredData.length / ITEMS_PER_PAGE));
+
+  useEffect(() => {
+    if (currentPage > totalPages) setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  const paginatedData = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    return filteredData.slice(start, start + ITEMS_PER_PAGE);
+  }, [currentPage, filteredData]);
+
+  const columns = useMemo<Column<ManufacturingOrderRecord>[]>(
+    () => [
+      {
+        header: "Order No",
+        key: "orderNo",
+        render: (record) => (
+          <div className="flex flex-col">
+            <span className="font-semibold leading-tight text-slate-900">
+              {record.orderNo || `Order #${record.id}`}
+            </span>
+            <span className="text-[11px] text-slate-500">
+              {record.orderDate || "—"}
+            </span>
+          </div>
+        ),
+      },
+      {
+        header: "Finished Good",
+        key: "finishedGoodName",
+        render: (record) => (
+          <div className="flex flex-col">
+            <span className="font-semibold text-indigo-700">
+              {record.finishedGoodName || "Product name unavailable"}
+            </span>
+            {record.finishedGoodSku && (
+              <span className="text-[11px] text-slate-500">
+                {record.finishedGoodSku}
+              </span>
+            )}
+          </div>
+        ),
+      },
+      {
+        header: "BOM",
+        key: "bomLabel",
+        render: (record) => (
+          <div className="flex flex-col">
+            <span className="font-semibold text-slate-700">
+              {record.bomLabel || "BOM name unavailable"}
+            </span>
+            {record.bomCode && (
+              <span className="text-[11px] text-slate-500">{record.bomCode}</span>
+            )}
+          </div>
+        ),
+      },
+      {
+        header: "Warehouse",
+        key: "productionWarehouseName",
+        render: (record) => (
+          <div className="flex flex-col">
+            <span className="font-medium text-slate-700">
+              {record.productionWarehouseName || "Warehouse name unavailable"}
+            </span>
+            {record.productionWarehouseCode && (
+              <span className="text-[11px] text-slate-500">
+                {record.productionWarehouseCode}
+              </span>
+            )}
+          </div>
+        ),
+      },
+      {
+        header: "Planned Qty",
+        key: "plannedQuantity",
+        render: (record) => (
+          <span className="font-medium text-slate-600">
+            {record.plannedQuantity ?? "—"}
+          </span>
+        ),
+      },
+      {
+        header: "Produced Qty",
+        key: "producedQuantity",
+        render: (record) => (
+          <span className="font-bold text-green-600">
+            {record.producedQuantity ?? "—"}
+          </span>
+        ),
+      },
+      {
+        header: "Remaining",
+        key: "remainingQuantity",
+        render: (record) => (
+          <span className="font-bold text-slate-700">
+            {calculateRemainingQuantity(record)}
+          </span>
+        ),
+      },
+      {
+        header: "Status",
+        key: "status",
+        render: (record) => (
+          <Badge variant={getStatusVariant(record.status)}>{record.status}</Badge>
+        ),
+      },
+      {
+        header: "Action",
+        key: "completeAction",
+        render: (record) => (
+          <button
+            type="button"
+            onClick={() => router.push(`/manufacturing/production/${record.id}`)}
+            className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold uppercase text-white transition-colors hover:bg-indigo-700"
+          >
+            <CheckCircle2 size={14} /> Complete
+          </button>
+        ),
+      },
+    ],
+    [router],
+  );
 
   return (
-    <div className="min-h-screen bg-slate-50 p-10 font-sans">
+    <div className="min-h-screen bg-white p-10 font-sans">
       <div className="mb-10 flex items-center justify-between">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Production Floor Execution</h1>
-          <p className="text-xs font-medium text-slate-500">Monitor active work orders and record completed production.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            Production Completion
+          </h1>
+          <p className="text-xs font-medium text-slate-500">
+            Record production completion for eligible Manufacturing Orders.
+          </p>
         </div>
-        <div className="p-3 bg-indigo-100 text-indigo-600 rounded-2xl"><Factory size={24} /></div>
       </div>
 
-      <div className="bg-white p-6 rounded-2xl shadow-sm border border-slate-100">
-        <h2 className="text-lg font-bold text-slate-800 mb-4">Active Production Runs</h2>
-        {data.length === 0 ? (
-          <div className="text-center py-10">
-            <Loader2 className="animate-spin mx-auto text-slate-300 mb-3" size={32} />
-            <p className="text-slate-500 font-medium">No active production orders on the floor.</p>
-          </div>
-        ) : (
-          <DataTable
-            columns={columns}
-            data={data}
-            currentPage={1}
-            totalPages={1}
-            onPageChange={() => {}}
-            totalItems={data.length}
-            itemsPerPage={10}
-          />
-        )}
+      <div className="relative mb-6">
+        <Search
+          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+          size={18}
+        />
+        <input
+          type="text"
+          value={searchTerm}
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+            setSearchTerm(event.target.value);
+            setCurrentPage(1);
+          }}
+          placeholder="Search by order, product, BOM or warehouse..."
+          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-indigo-400"
+        />
       </div>
 
-      {selectedOrder && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm">
-          <div className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
-            <h3 className="mb-2 text-xl font-black text-slate-900">Complete Production</h3>
-            <p className="text-sm font-medium text-slate-500 mb-6">Record produced quantity for {selectedOrder.orderNo}</p>
-            
-            <div className="mb-6">
-              <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">Produced Quantity</label>
-              <input 
-                type="number"
-                value={completeQty}
-                onChange={(e) => setCompleteQty(Number(e.target.value))}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-lg font-bold outline-none focus:border-emerald-400 focus:ring-4 focus:ring-emerald-400/10"
-              />
-            </div>
+      {errorMessage && (
+        <div className="mb-6 flex items-center justify-between gap-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          <span>{errorMessage}</span>
+          <button
+            type="button"
+            onClick={loadRecords}
+            className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold uppercase text-red-600 hover:bg-red-50"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
-            <div className="flex gap-3">
-              <button 
-                onClick={() => setSelectedOrder(null)}
-                className="flex-1 rounded-xl bg-slate-100 py-3 font-bold text-slate-600 hover:bg-slate-200 transition-colors"
-              >
-                Cancel
-              </button>
-              <button 
-                onClick={handleComplete}
-                className="flex-1 rounded-xl bg-emerald-600 py-3 font-bold text-white hover:bg-emerald-700 shadow-lg shadow-emerald-600/20 transition-all"
-              >
-                Confirm Completion
-              </button>
-            </div>
+      {loading ? (
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Synchronizing with server...
           </div>
         </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={paginatedData}
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={filteredData.length}
+          itemsPerPage={ITEMS_PER_PAGE}
+        />
       )}
     </div>
   );

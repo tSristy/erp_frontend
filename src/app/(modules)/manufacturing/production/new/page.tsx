@@ -1,5 +1,5 @@
-import ProductionForm from "@/components/forms/manufacturing/ProductionForm";
+import { redirect } from "next/navigation";
 
 export default function ProductionNewPage() {
-  return <ProductionForm mode="create" id={null} />;
+  redirect("/manufacturing/production");
 }

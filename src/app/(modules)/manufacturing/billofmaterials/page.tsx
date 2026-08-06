@@ -1,125 +1,136 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
-
-import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Badge } from "@/components/ui/Badge";
-
+import { DataTable, type Column } from "@/components/ui/DataTable";
+import type { BillOfMaterialRecord } from "@/types/production/bill-of-material";
 import {
-  BillOfMaterialDTO,
-  fetchBoms,
-  fetchFinishedGoods,
-} from "@/services/production/production-service";
+  deleteBillOfMaterial,
+  fetchBillOfMaterials,
+} from "@/services/production/bill-of-material-service";
+
+const columns: Column<BillOfMaterialRecord>[] = [
+  {
+    header: "BOM ID",
+    key: "id",
+    render: (record) => (
+      <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span>
+    ),
+  },
+  {
+    header: "Finished Good",
+    key: "finishedGoodName",
+    render: (record) => (
+      <div className="flex flex-col">
+        <span className="font-semibold leading-tight text-slate-900">
+          {record.finishedGoodName || "Product name unavailable"}
+        </span>
+        {record.finishedGoodSku && (
+          <span className="text-[11px] text-slate-500">{record.finishedGoodSku}</span>
+        )}
+      </div>
+    ),
+  },
+  {
+    header: "Base Qty",
+    key: "baseQuantity",
+    render: (record) => <span className="font-medium text-slate-600">{record.baseQuantity ?? "—"}</span>,
+  },
+  {
+    header: "Components",
+    key: "itemCount",
+    render: (record) => <span className="font-medium text-slate-600">{record.itemCount ?? "—"}</span>,
+  },
+  {
+    header: "Status",
+    key: "active",
+    render: (record) => (
+      <Badge variant={record.active ? "success" : "neutral"}>
+        {record.active ? "Active" : "Inactive"}
+      </Badge>
+    ),
+  },
+];
 
 export default function BillOfMaterialsPage() {
   const router = useRouter();
-
-  const [searchTerm, setSearchTerm] = useState("");
+  const [data, setData] = useState<BillOfMaterialRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
-  const [data, setData] = useState<BillOfMaterialDTO[]>([]);
-  const [fgOptions, setFgOptions] = useState<
-    { value: string; label: string }[]
-  >([]);
+  const itemsPerPage = 10;
+  const permissions = [
+    "manufacturing-create",
+    "manufacturing-edit",
+    "manufacturing-view",
+    "manufacturing-delete",
+  ];
+  const canCreate = permissions.includes("manufacturing-create");
+  const canEdit = permissions.includes("manufacturing-edit");
+  const canDelete = permissions.includes("manufacturing-delete");
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadRecords = useCallback(async () => {
     try {
       setLoading(true);
+      setErrorMessage("");
 
-      const [boms, finishedGoods] = await Promise.all([
-        fetchBoms(),
-        fetchFinishedGoods(),
-      ]);
+      const result = await fetchBillOfMaterials({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: searchTerm,
+      });
 
-      setData(boms);
-      setFgOptions(finishedGoods);
+      setData(result.data);
+      setTotalItems(result.total);
     } catch (error) {
-      console.error("Failed to load BOMs", error);
+      console.error("Failed to load Bill of Materials:", error);
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to load Bill of Materials.",
+      );
     } finally {
       setLoading(false);
     }
+  }, [currentPage, searchTerm]);
+
+  useEffect(() => {
+    loadRecords();
+  }, [loadRecords]);
+
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
+    if (mode === "create") {
+      router.push("/manufacturing/billofmaterials/new");
+      return;
+    }
+
+    if (!id) return;
+
+    router.push(
+      `/manufacturing/billofmaterials/${id}${mode === "view" ? "?mode=view" : ""}`,
+    );
   };
 
-  const filteredData = useMemo(() => {
-    if (!searchTerm.trim()) return data;
+  const handleDelete = async (record: BillOfMaterialRecord) => {
+    const displayName = record.finishedGoodName || `BOM #${record.id}`;
+    if (!window.confirm(`Delete ${displayName}?`)) return;
 
-    const search = searchTerm.toLowerCase();
-
-    return data.filter((bom) => {
-      const fgName =
-        fgOptions.find(
-          (fg) => fg.value === bom.finishedGoodId
-        )?.label || "";
-
-      return (
-        String(bom.id || "")
-          .toLowerCase()
-          .includes(search) ||
-        fgName.toLowerCase().includes(search) ||
-        bom.finishedGoodId
-          .toLowerCase()
-          .includes(search)
+    try {
+      setErrorMessage("");
+      await deleteBillOfMaterial(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete Bill of Material:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to delete Bill of Material.",
       );
-    });
-  }, [data, fgOptions, searchTerm]);
-
-  const columns: Column<BillOfMaterialDTO>[] = [
-    {
-      header: "ID",
-      key: "id",
-      render: (record) => (
-        <span className="font-mono text-xs font-semibold text-slate-500">
-          #{record.id}
-        </span>
-      ),
-    },
-
-    {
-      header: "Finished Good",
-      key: "finishedGoodId",
-      render: (record) => (
-        <span className="font-semibold text-slate-900">
-          {fgOptions.find(
-            (fg) => fg.value === record.finishedGoodId
-          )?.label || record.finishedGoodId}
-        </span>
-      ),
-    },
-
-    {
-      header: "Base Qty",
-      key: "baseQuantity",
-      render: (record) => (
-        <span className="text-slate-600">
-          {record.baseQuantity}
-        </span>
-      ),
-    },
-
-    {
-      header: "Status",
-      key: "active",
-      render: (record) => (
-        <Badge
-          variant={
-            record.active
-              ? "success"
-              : "neutral"
-          }
-        >
-          {record.active
-            ? "Active"
-            : "Inactive"}
-        </Badge>
-      ),
-    },
-  ];
+    }
+  };
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -128,23 +139,21 @@ export default function BillOfMaterialsPage() {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
             Bill of Materials
           </h1>
-
           <p className="text-xs font-medium text-slate-500">
-            Manage components required to build products.
+            Manage finished-good recipes and their required raw materials.
           </p>
         </div>
 
-        <button
-          onClick={() =>
-            router.push(
-              "/manufacturing/billofmaterials/manage?mode=create"
-            )
-          }
-          className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-indigo-700"
-        >
-          <Plus size={16} strokeWidth={3} />
-          Create New BOM
-        </button>
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => goToManage("create")}
+            className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-indigo-700"
+          >
+            <Plus size={16} strokeWidth={3} />
+            Create New BOM
+          </button>
+        )}
       </div>
 
       <div className="relative mb-6">
@@ -152,42 +161,47 @@ export default function BillOfMaterialsPage() {
           className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
           size={18}
         />
-
         <input
           type="text"
           value={searchTerm}
-          onChange={(e) =>
-            setSearchTerm(e.target.value)
-          }
-          placeholder="Search BOMs..."
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-slate-400"
+          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
+            setSearchTerm(event.target.value);
+            setCurrentPage(1);
+          }}
+          placeholder="Search by BOM, product name or SKU..."
+          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-indigo-400"
         />
       </div>
 
-      <DataTable
-        columns={columns}
-        data={filteredData}
-        loading={loading}
-        currentPage={1}
-        totalPages={1}
-        totalItems={filteredData.length}
-        itemsPerPage={10}
-        onPageChange={() => {}}
-        onEdit={(record) => {
-          if (!record.id) return;
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
-          router.push(
-            `/manufacturing/billofmaterials/manage?mode=edit&id=${record.id}`
-          );
-        }}
-        onView={(record) => {
-          if (!record.id) return;
-
-          router.push(
-            `/manufacturing/billofmaterials/manage?mode=view&id=${record.id}`
-          );
-        }}
-      />
+      {loading ? (
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Synchronizing with server...
+          </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={data}
+          currentPage={currentPage}
+          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+          onPageChange={setCurrentPage}
+          totalItems={totalItems}
+          itemsPerPage={itemsPerPage}
+          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onView={(record) => goToManage("view", record.id)}
+          onDelete={canDelete ? handleDelete : undefined}
+        />
+      )}
     </div>
   );
 }

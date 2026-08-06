@@ -2,328 +2,801 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Plus, Save, Trash2, Undo2, AlertCircle, X } from "lucide-react";
-import type { RetailTransactionFormData, RetailTransactionDetailFormData, RetailTransactionPaymentFormData, RetailFieldConfig } from "@/types/retail-pos/retail";
-import { emptyRetailFormData, findRetailFormData, saveRetailTransaction, getMockTransactions, createRetailDetail, createRetailPayment, retailSelectOptions, validateReturnQuantity } from "@/services/retail-pos/retail-service";
+import {
+  CreditCard,
+  PackageCheck,
+  Plus,
+  RotateCcw,
+  Save,
+  Trash2,
+  Undo2,
+  UserRound,
+  Warehouse,
+} from "lucide-react";
+import type {
+  RetailReturnDependencies,
+  RetailTransactionDetailFormData,
+  RetailTransactionFormData,
+  RetailTransactionPaymentFormData,
+} from "@/types/retail-pos/retail-transaction";
+import {
+  WALK_IN_CUSTOMER,
+  createRetailPayment,
+  createRetailReturn,
+  createRetailReturnFromSale,
+  emptyRetailReturnFormData,
+  fetchRetailReturnDependencies,
+  getRetailReturnById,
+  getRetailSaleReferenceById,
+  hydrateRetailReturnFromReference,
+  retailPaymentModeOptions,
+  updateRetailReturn,
+} from "@/services/retail-pos/retail-transaction-service";
 
 type ManageMode = "create" | "edit" | "view";
 
-const statusOptions = [
-  { value: "PENDING", label: "Pending" },
-  { value: "COMPLETED", label: "Completed" },
-  { value: "VOIDED", label: "Voided" },
-];
+type PosreturnFormProps = {
+  mode: ManageMode;
+  id: string | null;
+};
 
-const headerFields: RetailFieldConfig[] = [
-  { key: "transactionNo", label: "Return No", type: "text" },
-  { key: "transactionDate", label: "Return Date", type: "date" },
-  { key: "referenceTransactionId", label: "Reference POS Sale", type: "select", options: retailSelectOptions.referenceTransactions },
-  { key: "customer", label: "Customer", type: "select", options: retailSelectOptions.customers },
-  { key: "walkInCustomerName", label: "Walk-in Name", type: "text" },
-  { key: "walkInCustomerPhone", label: "Walk-in Phone", type: "text" },
-  { key: "warehouse", label: "Return Warehouse", type: "select", options: retailSelectOptions.warehouses },
-  { key: "status", label: "Status", type: "select", options: statusOptions },
-];
+const emptyDependencies: RetailReturnDependencies = {
+  referenceSales: [],
+};
 
-const lineFields: RetailFieldConfig[] = [
-  { key: "product", label: "Product", type: "select", options: retailSelectOptions.products },
-  { key: "quantity", label: "Return Qty", type: "number" },
-  { key: "unitPrice", label: "Unit Price", type: "number" },
-  { key: "lineTotal", label: "Refund Line Total", type: "number" },
-];
+function cloneEmptyFormData(): RetailTransactionFormData {
+  return {
+    ...emptyRetailReturnFormData,
+    details: [],
+    payments: [createRetailPayment(1)],
+  };
+}
 
-const paymentFields: RetailFieldConfig[] = [
-  { key: "paymentMode", label: "Refund Mode", type: "select", options: retailSelectOptions.paymentModes },
-  { key: "amount", label: "Refund Amount", type: "number" },
-  { key: "referenceNumber", label: "Ref Number (Card/MFS)", type: "text" },
-];
+function synchronizeReturnTotals(
+  formData: RetailTransactionFormData,
+): RetailTransactionFormData {
+  const details = formData.details.map((detail) => ({
+    ...detail,
+    lineTotal:
+      Math.max(0, Number(detail.quantity) || 0) *
+      Math.max(0, Number(detail.unitPrice) || 0),
+  }));
+  const totalAmount = details.reduce(
+    (sum, detail) => sum + Number(detail.lineTotal || 0),
+    0,
+  );
 
-export default function PosReturnManagePage() {
+  return {
+    ...formData,
+    details,
+    totalAmount,
+    discountAmount: 0,
+  };
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-BD", {
+    style: "currency",
+    currency: "BDT",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(Number.isFinite(value) ? value : 0);
+}
+
+export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const mode = (searchParams.get("mode") ?? "create") as ManageMode;
-  const id = searchParams.get("id");
-
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState<RetailTransactionFormData>(emptyRetailFormData("RETURN"));
-  const [error, setError] = useState<string | null>(null);
+  const [formData, setFormData] = useState<RetailTransactionFormData>(
+    cloneEmptyFormData(),
+  );
+  const [dependencies, setDependencies] = useState<RetailReturnDependencies>(
+    emptyDependencies,
+  );
+  const [loading, setLoading] = useState(true);
+  const [loadingReference, setLoadingReference] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    if (mode === "create") {
-      setFormData(emptyRetailFormData("RETURN"));
-      return;
+    let cancelled = false;
+
+    async function loadForm() {
+      try {
+        setLoading(true);
+        setErrorMessage("");
+
+        const dependenciesPromise = fetchRetailReturnDependencies();
+        const recordPromise = mode === "create"
+          ? Promise.resolve(cloneEmptyFormData())
+          : getRetailReturnById(id || "");
+
+        const [loadedDependencies, loadedRecord] = await Promise.all([
+          dependenciesPromise,
+          recordPromise,
+        ]);
+
+        if (cancelled) return;
+        setDependencies(loadedDependencies);
+
+        let hydratedRecord = loadedRecord;
+        if (mode !== "create" && loadedRecord.referenceTransactionId) {
+          try {
+            const referenceSale = await getRetailSaleReferenceById(
+              loadedRecord.referenceTransactionId,
+            );
+            hydratedRecord = hydrateRetailReturnFromReference(
+              loadedRecord,
+              referenceSale,
+            );
+          } catch (referenceError) {
+            console.error(referenceError);
+            setErrorMessage(
+              referenceError instanceof Error
+                ? referenceError.message
+                : "Failed to load the original POS Sale.",
+            );
+          }
+        }
+
+        if (!cancelled) {
+          setFormData(synchronizeReturnTotals(hydratedRecord));
+        }
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Failed to load the POS Return form.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
     }
-    setFormData(findRetailFormData(id));
+
+    loadForm();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View POS Return";
     if (isEditMode) return "Edit POS Return";
-    return "Create New POS Return";
+    return "Create POS Return";
   }, [isEditMode, isViewMode]);
 
-  const updateForm = <K extends keyof RetailTransactionFormData>(key: K, value: RetailTransactionFormData[K]) => {
-    if (key === "referenceTransactionId" && value) {
-       const salesData = getMockTransactions().find(t => t.transactionNo === value);
-       if (salesData) {
-         setFormData((prev) => ({
-           ...prev,
-           [key]: value,
-           customer: salesData.customer,
-           walkInCustomerName: salesData.walkInCustomerName,
-           walkInCustomerPhone: salesData.walkInCustomerPhone,
-           warehouse: salesData.warehouse,
-           discountAmount: salesData.discountAmount,
-           details: salesData.details.map(d => ({ ...d, id: Date.now() + Math.random() })),
-           payments: salesData.payments.map(p => ({ ...p, id: Date.now() + Math.random() })),
-           totalAmount: salesData.totalAmount
-         }));
-         return;
-       }
+  const refundPaid = formData.payments.reduce(
+    (sum, payment) => sum + Math.max(0, Number(payment.amount) || 0),
+    0,
+  );
+  const refundBalance = Math.abs(formData.totalAmount - refundPaid);
+  const enabledReferenceCount = dependencies.referenceSales.filter(
+    (option) => !option.disabled,
+  ).length;
+
+  async function selectReferenceSale(referenceId: string) {
+    if (!referenceId) {
+      setFormData(cloneEmptyFormData());
+      return;
     }
-    setFormData((prev) => ({ ...prev, [key]: value }));
-  };
 
-  const updateDetail = <K extends keyof RetailTransactionDetailFormData>(
-    detailId: number,
-    key: K,
-    value: RetailTransactionDetailFormData[K],
-  ) => {
-    setFormData((prev) => {
-      const details = prev.details.map((detail) => {
-        if (detail.id !== detailId) return detail;
-        const updated = { ...detail, [key]: value };
-        if (key === "quantity" || key === "unitPrice") {
-          const qty = Number(updated.quantity ?? 0);
-          const price = Number(updated.unitPrice ?? 0);
-          const totalDisc = updated.discounts?.reduce((s,d)=>s+Number(d.discountAmount||0),0) || 0;
-          return { ...updated, lineTotal: (qty * price) - totalDisc };
-        }
-        return updated;
-      });
+    try {
+      setLoadingReference(true);
+      setErrorMessage("");
+      const sale = await getRetailSaleReferenceById(referenceId);
+      const returnData = createRetailReturnFromSale(sale);
+      setFormData(synchronizeReturnTotals(returnData));
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to load the selected POS Sale.",
+      );
+    } finally {
+      setLoadingReference(false);
+    }
+  }
 
-      const totalAmount = details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0) - Number(prev.discountAmount ?? 0);
-      return { ...prev, details, totalAmount };
-    });
-  };
+  function updateDetailQuantity(detailId: number, quantity: number) {
+    setFormData((previous) =>
+      synchronizeReturnTotals({
+        ...previous,
+        details: previous.details.map((detail) =>
+          detail.id === detailId ? { ...detail, quantity } : detail,
+        ),
+      }),
+    );
+  }
 
-  const addDiscount = (detailId: number) => {
-    setFormData((prev) => {
-      const details = prev.details.map((detail) => {
-        if (detail.id !== detailId) return detail;
-        const currentDiscounts = detail.discounts || [];
-        return { ...detail, discounts: [...currentDiscounts, { id: Date.now(), discountName: "", discountAmount: 0 }] };
-      });
-      return { ...prev, details };
-    });
-  };
+  function addPayment() {
+    setFormData((previous) => ({
+      ...previous,
+      payments: [...previous.payments, createRetailPayment(Date.now())],
+    }));
+  }
 
-  const removeDiscount = (detailId: number, discountId: number) => {
-    setFormData((prev) => {
-      const details = prev.details.map((detail) => {
-        if (detail.id !== detailId) return detail;
-        const discounts = (detail.discounts || []).filter(d => d.id !== discountId);
-        const totalDisc = discounts.reduce((s,d) => s + Number(d.discountAmount||0), 0);
-        const qty = Number(detail.quantity ?? 0);
-        const price = Number(detail.unitPrice ?? 0);
-        return { ...detail, discounts, lineTotal: (qty * price) - totalDisc };
-      });
-      const totalAmount = details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0) - Number(prev.discountAmount ?? 0);
-      return { ...prev, details, totalAmount };
-    });
-  };
-
-  const updateDiscount = (detailId: number, discountId: number, key: string, value: any) => {
-    setFormData((prev) => {
-      const details = prev.details.map((detail) => {
-        if (detail.id !== detailId) return detail;
-        const discounts = (detail.discounts || []).map(d => d.id === discountId ? { ...d, [key]: value } : d);
-        const totalDisc = discounts.reduce((s,d) => s + Number(d.discountAmount||0), 0);
-        const qty = Number(detail.quantity ?? 0);
-        const price = Number(detail.unitPrice ?? 0);
-        return { ...detail, discounts, lineTotal: (qty * price) - totalDisc };
-      });
-      const totalAmount = details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0) - Number(prev.discountAmount ?? 0);
-      return { ...prev, details, totalAmount };
-    });
-  };
-
-  const updateGlobalDiscount = (value: number) => {
-    setFormData((prev) => {
-      const detailsTotal = prev.details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0);
-      return { ...prev, discountAmount: value, totalAmount: detailsTotal - value };
-    });
-  };
-
-  const updatePayment = <K extends keyof RetailTransactionPaymentFormData>(
+  function updatePayment<K extends keyof RetailTransactionPaymentFormData>(
     paymentId: number,
     key: K,
     value: RetailTransactionPaymentFormData[K],
-  ) => {
-    setFormData((prev) => {
-      const payments = prev.payments.map((p) => (p.id === paymentId ? { ...p, [key]: value } : p));
-      return { ...prev, payments };
+  ) {
+    setFormData((previous) => ({
+      ...previous,
+      payments: previous.payments.map((payment) =>
+        payment.id === paymentId ? { ...payment, [key]: value } : payment,
+      ),
+    }));
+  }
+
+  function removePayment(paymentId: number) {
+    setFormData((previous) => {
+      const filtered = previous.payments.filter(
+        (payment) => payment.id !== paymentId,
+      );
+      return {
+        ...previous,
+        payments: filtered.length
+          ? filtered
+          : [createRetailPayment(Date.now())],
+      };
     });
-  };
+  }
 
-  const addDetail = () => setFormData((prev) => ({ ...prev, details: [...prev.details, createRetailDetail(Date.now())] }));
-  const removeDetail = (id: number) => setFormData((prev) => {
-    const details = prev.details.filter((d) => d.id !== id);
-    return { ...prev, details: details.length ? details : [createRetailDetail(1)] };
-  });
+  function setFullRefund(paymentId: number) {
+    setFormData((previous) => ({
+      ...previous,
+      payments: previous.payments.map((payment) =>
+        payment.id === paymentId
+          ? { ...payment, amount: previous.totalAmount }
+          : payment,
+      ),
+    }));
+  }
 
-  const addPayment = () => setFormData((prev) => ({ ...prev, payments: [...prev.payments, createRetailPayment(Date.now())] }));
-  const removePayment = (id: number) => setFormData((prev) => {
-    const payments = prev.payments.filter((p) => p.id !== id);
-    return { ...prev, payments: payments.length ? payments : [createRetailPayment(1)] };
-  });
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (isViewMode || saving) return;
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isViewMode) return router.back();
+    try {
+      setSaving(true);
+      setErrorMessage("");
 
-    // Validate quantities against reference order
-    if (formData.referenceTransactionId) {
-      const validationError = validateReturnQuantity(formData.referenceTransactionId, formData.details);
-      if (validationError) {
-        setError(validationError);
-        return;
+      if (isEditMode) {
+        await updateRetailReturn(id || "", formData);
+      } else {
+        await createRetailReturn(formData);
       }
-    } else {
-        setError("You must select a reference POS Sale to perform a return.");
-        return;
+
+      router.push("/retail-pos/posreturn");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to save POS return:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to save POS return.",
+      );
+    } finally {
+      setSaving(false);
     }
+  }
 
-    setError(null);
-    saveRetailTransaction(formData);
-    router.push("/retail-pos/posreturn");
-  };
-
-  const totalPayment = formData.payments.reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 px-10 py-10 font-sans">
+        <div className="h-1 w-full overflow-hidden bg-slate-200">
+          <div className="h-full animate-linear-loading bg-red-200" />
+        </div>
+        <div className="py-24 text-center text-sm font-medium text-slate-400">
+          Loading POS Return data from the backend...
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
-      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-        </div>
+    <form
+      onSubmit={handleSubmit}
+      className="min-h-screen bg-slate-50 px-6 pb-28 font-sans lg:px-10"
+    >
+      <div className="sticky top-0 z-10 mx-auto flex items-center justify-between bg-slate-50 py-8">
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 hover:bg-slate-50">
+          <div className="rounded-xl bg-red-600 p-3 text-white">
+            <RotateCcw size={22} />
+          </div>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+              {pageTitle}
+            </h1>
+            <p className="text-xs font-medium text-slate-500">
+              {isViewMode
+                ? "Review a completed retail return transaction."
+                : "Create a return from a real POS Sale and its backend detail IDs."}
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push("/retail-pos/posreturn")}
+            className="flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold uppercase text-slate-500 transition-colors hover:bg-white"
+          >
             <Undo2 size={16} /> Back
           </button>
           {!isViewMode && (
-            <button type="submit" className="flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2 text-xs font-bold uppercase text-white hover:bg-red-700">
-              <Save size={16} /> Save Return
+            <button
+              type="submit"
+              disabled={saving || loadingReference}
+              className="flex items-center gap-2 rounded-lg bg-red-600 px-5 py-2.5 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Save size={16} />
+              {saving ? "Saving..." : isEditMode ? "Update Return" : "Complete Return"}
             </button>
           )}
         </div>
       </div>
 
-      {error && (
-        <div className="mb-6 flex items-center gap-2 rounded-lg bg-red-50 p-4 text-sm font-semibold text-red-600 border border-red-100">
-          <AlertCircle size={18} />
-          {error}
-        </div>
-      )}
+      <div className="mx-auto max-w-7xl space-y-6">
+        {errorMessage && (
+          <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+            {errorMessage}
+          </div>
+        )}
 
-      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
-          <FormSection title="Return Header" fields={headerFields} formData={formData} disabled={isViewMode} onChange={updateForm} />
-          <ListSection title="Returned Items" fields={lineFields} data={formData.details} disabled={isViewMode} onAdd={addDetail} onRemove={removeDetail} onChange={updateDetail} 
-            onDiscountAdd={addDiscount} onDiscountRemove={removeDiscount} onDiscountChange={updateDiscount} />
-          <ListSection title="Refunds Issued" fields={paymentFields} data={formData.payments} disabled={isViewMode} onAdd={addPayment} onRemove={removePayment} onChange={updatePayment} />
-        </div>
+        {mode === "create" && enabledReferenceCount === 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+            No eligible POS Sales transaction is available for return. Complete a POS Sale first.
+          </div>
+        )}
 
-        <div className="space-y-6 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
-            <h3 className="mb-6 text-sm font-bold uppercase text-slate-800">Return Summary</h3>
-            <div className="space-y-3 text-xs text-slate-500">
-              <div className="flex justify-between p-4 bg-slate-50 rounded-xl"><span className="font-bold">Refund Subtotal</span><span className="font-bold text-slate-700">{formData.details.reduce((s,d)=>s+Number(d.lineTotal||0),0)}</span></div>
-              <div className="flex justify-between items-center p-4 bg-slate-50 rounded-xl">
-                 <span className="font-bold">Global Discount</span>
-                 <input type="number" value={formData.discountAmount ?? ""} onChange={(e) => updateGlobalDiscount(Number(e.target.value))} disabled={isViewMode} className="w-24 rounded-lg border border-slate-200 px-2 py-1 text-right text-sm outline-none" />
-              </div>
-              <div className="flex justify-between p-4 bg-slate-50 rounded-xl border border-slate-200"><span className="font-bold">Total Refund Due</span><span className="font-black text-lg text-red-600">{formData.totalAmount}</span></div>
-              <div className="flex justify-between p-4 bg-slate-50 rounded-xl mt-4"><span className="font-bold">Total Refund Issued</span><span className="font-black text-red-600">{totalPayment}</span></div>
+        <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+          <div className="mb-7 flex items-center gap-3 border-b border-slate-100 pb-5">
+            <PackageCheck size={20} className="text-red-600" />
+            <div>
+              <h2 className="text-sm font-bold uppercase text-slate-800">
+                Return Information
+              </h2>
+              <p className="text-xs text-slate-500">
+                The original sale controls the customer, warehouse, products and refundable values.
+              </p>
             </div>
           </div>
+
+          <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
+            <Field label="Return No">
+              <input
+                value={formData.transactionNo || "Generated by backend"}
+                disabled
+                className="field-input"
+              />
+            </Field>
+
+            <Field label="Return Date" required>
+              <input
+                type="date"
+                value={formData.transactionDate}
+                disabled={isViewMode}
+                onChange={(event) =>
+                  setFormData((previous) => ({
+                    ...previous,
+                    transactionDate: event.target.value,
+                  }))
+                }
+                className="field-input"
+              />
+            </Field>
+
+            <div className="md:col-span-2">
+              <Field label="Reference POS Sale" required>
+                <select
+                  value={formData.referenceTransactionId || ""}
+                  disabled={isViewMode || isEditMode || loadingReference}
+                  onChange={(event) => selectReferenceSale(event.target.value)}
+                  className="field-input"
+                >
+                  <option value="">
+                    {loadingReference ? "Loading selected sale..." : "Select completed POS Sale"}
+                  </option>
+                  {dependencies.referenceSales.map((option) => (
+                    <option
+                      key={option.value}
+                      value={option.value}
+                      disabled={option.disabled}
+                    >
+                      {option.label}{option.meta ? ` · ${option.meta}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+            </div>
+          </div>
+
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-2">
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
+              <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase text-slate-500">
+                <UserRound size={16} /> Customer
+              </div>
+              <p className="font-semibold text-slate-900">
+                {formData.customerName ||
+                  formData.walkInCustomerName ||
+                  (formData.customer !== WALK_IN_CUSTOMER && formData.customer
+                    ? `Customer ID ${formData.customer}`
+                    : "Walk-in Customer")}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {[
+                  formData.customerCode ? `Code: ${formData.customerCode}` : "",
+                  formData.customer !== WALK_IN_CUSTOMER && formData.customer
+                    ? `Customer ID: ${formData.customer}`
+                    : "",
+                  formData.walkInCustomerPhone
+                    ? `Phone: ${formData.walkInCustomerPhone}`
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Walk-in customer"}
+              </p>
+            </div>
+
+            <div className="rounded-xl border border-slate-200 bg-slate-50 p-5">
+              <div className="mb-3 flex items-center gap-2 text-xs font-bold uppercase text-slate-500">
+                <Warehouse size={16} /> Return Warehouse
+              </div>
+              <p className="font-semibold text-slate-900">
+                {formData.warehouseName ||
+                  (formData.warehouse
+                    ? `Warehouse ID ${formData.warehouse}`
+                    : "Warehouse unavailable")}
+              </p>
+              <p className="mt-1 text-xs text-slate-500">
+                {[
+                  formData.warehouseCode
+                    ? `Code: ${formData.warehouseCode}`
+                    : "",
+                  formData.warehouse
+                    ? `Warehouse ID: ${formData.warehouse}`
+                    : "",
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Warehouse reference unavailable"}
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+          <div className="mb-7 flex items-center justify-between border-b border-slate-100 pb-5">
+            <div>
+              <h2 className="text-sm font-bold uppercase text-slate-800">
+                Return Items
+              </h2>
+              <p className="text-xs text-slate-500">
+                Enter return quantities only against the original backend sale details.
+              </p>
+            </div>
+            <span className="rounded-lg bg-red-50 px-3 py-2 text-xs font-bold text-red-600">
+              {formData.details.filter((detail) => Number(detail.quantity) > 0).length} selected
+            </span>
+          </div>
+
+          {formData.details.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 px-6 py-14 text-center text-sm text-slate-500">
+              Select a reference POS Sale to load its original items.
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {formData.details.map((detail, index) => (
+                <ReturnLine
+                  key={detail.id}
+                  detail={detail}
+                  index={index}
+                  disabled={isViewMode}
+                  onQuantityChange={(quantity) =>
+                    updateDetailQuantity(detail.id, quantity)
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </section>
+
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm lg:col-span-2">
+            <div className="mb-7 flex items-center justify-between border-b border-slate-100 pb-5">
+              <div className="flex items-center gap-3">
+                <CreditCard size={20} className="text-red-600" />
+                <div>
+                  <h2 className="text-sm font-bold uppercase text-slate-800">
+                    Refund Payments
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Refund payment total must equal the POS Return total.
+                  </p>
+                </div>
+              </div>
+              {!isViewMode && (
+                <button
+                  type="button"
+                  onClick={addPayment}
+                  className="flex items-center gap-2 rounded-lg bg-red-50 px-4 py-2 text-xs font-bold uppercase text-red-600 hover:bg-red-100"
+                >
+                  <Plus size={15} /> Add Refund
+                </button>
+              )}
+            </div>
+
+            <div className="space-y-4">
+              {formData.payments.map((payment, index) => (
+                <div
+                  key={payment.id}
+                  className="rounded-xl border border-slate-200 bg-slate-50/60 p-5"
+                >
+                  <div className="mb-4 flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-slate-500">
+                      Refund {index + 1}
+                    </span>
+                    {!isViewMode && formData.payments.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removePayment(payment.id)}
+                        className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                        aria-label={`Remove refund ${index + 1}`}
+                      >
+                        <Trash2 size={16} />
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                    <Field label="Refund Mode" required>
+                      <select
+                        value={payment.paymentMode}
+                        disabled={isViewMode}
+                        onChange={(event) =>
+                          updatePayment(payment.id, "paymentMode", event.target.value)
+                        }
+                        className="field-input"
+                      >
+                        {retailPaymentModeOptions.map((option) => (
+                          <option key={option.value} value={option.value}>
+                            {option.label}
+                          </option>
+                        ))}
+                      </select>
+                    </Field>
+
+                    <Field label="Refund Amount" required>
+                      <div className="flex gap-2">
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={payment.amount}
+                          disabled={isViewMode}
+                          onChange={(event) =>
+                            updatePayment(
+                              payment.id,
+                              "amount",
+                              Number(event.target.value),
+                            )
+                          }
+                          className="field-input"
+                        />
+                        {!isViewMode && (
+                          <button
+                            type="button"
+                            onClick={() => setFullRefund(payment.id)}
+                            className="whitespace-nowrap rounded-lg border border-slate-200 bg-white px-3 text-[10px] font-bold uppercase text-slate-600 hover:bg-slate-50"
+                          >
+                            Full Refund
+                          </button>
+                        )}
+                      </div>
+                    </Field>
+
+                    <Field label="Reference Number">
+                      <input
+                        value={payment.referenceNumber}
+                        disabled={isViewMode}
+                        onChange={(event) =>
+                          updatePayment(
+                            payment.id,
+                            "referenceNumber",
+                            event.target.value,
+                          )
+                        }
+                        placeholder="Card/MFS reference"
+                        className="field-input"
+                      />
+                    </Field>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          <aside className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+            <h2 className="mb-6 text-sm font-bold uppercase text-slate-800">
+              Return Summary
+            </h2>
+            <div className="space-y-4 text-sm">
+              <SummaryRow
+                label="Return Total"
+                value={formatCurrency(formData.totalAmount)}
+                strong
+              />
+              <SummaryRow label="Refunded" value={formatCurrency(refundPaid)} />
+              <SummaryRow
+                label="Balance"
+                value={formatCurrency(refundBalance)}
+                danger={refundBalance > 0.009}
+              />
+            </div>
+          </aside>
         </div>
       </div>
+
+      <style jsx>{`
+        :global(.field-input) {
+          width: 100%;
+          border-radius: 0.75rem;
+          border: 1px solid rgb(226 232 240);
+          background: white;
+          padding: 0.7rem 0.9rem;
+          font-size: 0.875rem;
+          color: rgb(15 23 42);
+          outline: none;
+          transition: border-color 150ms ease, box-shadow 150ms ease;
+        }
+        :global(.field-input:focus) {
+          border-color: rgb(220 38 38);
+          box-shadow: 0 0 0 3px rgb(254 226 226 / 0.8);
+        }
+        :global(.field-input:disabled) {
+          cursor: not-allowed;
+          background: rgb(248 250 252);
+          color: rgb(100 116 139);
+        }
+      `}</style>
     </form>
   );
 }
 
-function FormSection({ title, fields, formData, disabled, onChange }: any) {
+function ReturnLine({
+  detail,
+  index,
+  disabled,
+  onQuantityChange,
+}: {
+  detail: RetailTransactionDetailFormData;
+  index: number;
+  disabled: boolean;
+  onQuantityChange: (quantity: number) => void;
+}) {
+  const availableQuantity =
+    detail.availableQuantity ?? detail.soldQuantity ?? 0;
+  const overLimit = Number(detail.quantity) > availableQuantity;
+
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
-      <h3 className="mb-6 text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
-      <div className="grid grid-cols-2 gap-6">
-        {fields.map((field: any) => {
-           if ((field.key === "walkInCustomerName" || field.key === "walkInCustomerPhone") && formData.customer !== "1") return null;
-           return (
-              <Field key={field.key} field={field} value={formData[field.key]} disabled={disabled} onChange={(v: any) => onChange(field.key, v)} />
-           );
-        })}
+    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
+      <div className="mb-4 flex items-center justify-between">
+        <div>
+          <p className="text-sm font-bold text-slate-900">
+            {detail.productName || `Original Sale Item ${index + 1}`}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {[detail.productSku, `Detail ID ${detail.sourceDetailId ?? "unavailable"}`]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </div>
+        <span className="rounded-lg bg-white px-3 py-2 text-xs font-bold text-slate-700 shadow-sm">
+          {formatCurrency(detail.lineTotal)}
+        </span>
       </div>
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-5">
+        <ReadOnlyValue label="Sold Qty" value={String(detail.soldQuantity ?? 0)} />
+        <ReadOnlyValue
+          label="Already Returned"
+          value={String(detail.alreadyReturnedQuantity ?? 0)}
+        />
+        <ReadOnlyValue
+          label="Available Qty"
+          value={String(availableQuantity)}
+        />
+        <Field label="Return Qty">
+          <input
+            type="number"
+            min="0"
+            max={availableQuantity || undefined}
+            step="0.000001"
+            value={detail.quantity}
+            disabled={disabled}
+            onChange={(event) => onQuantityChange(Number(event.target.value))}
+            className={`field-input ${overLimit ? "border-red-400" : ""}`}
+          />
+        </Field>
+        <ReadOnlyValue
+          label="Refund Unit Value"
+          value={formatCurrency(detail.unitPrice)}
+        />
+      </div>
+
+      {overLimit && (
+        <p className="mt-3 text-xs font-semibold text-red-600">
+          Return quantity cannot exceed {availableQuantity}.
+        </p>
+      )}
     </div>
   );
 }
 
-function ListSection({ title, fields, data, disabled, onAdd, onRemove, onChange, onDiscountAdd, onDiscountRemove, onDiscountChange }: any) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
-      <div className="mb-6 flex justify-between items-center">
-        <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
-        {!disabled && <button type="button" onClick={onAdd} className="bg-slate-800 text-white px-3 py-1.5 rounded text-xs font-bold uppercase"><Plus size={14} className="inline mr-1" />Add</button>}
-      </div>
-      <div className="space-y-4">
-        {data.map((item: any, idx: number) => (
-          <div key={item.id} className="p-4 bg-slate-50 rounded-xl">
-            <div className="flex justify-between mb-4 text-xs font-bold uppercase text-slate-500">
-              <span>Item #{idx + 1}</span>
-              {!disabled && data.length > 1 && <button type="button" onClick={() => onRemove(item.id)} className="text-red-500"><Trash2 size={16} /></button>}
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              {fields.map((f: any) => <Field key={f.key} field={f} value={item[f.key]} disabled={disabled} onChange={(v: any) => onChange(item.id, f.key, v)} />)}
-            </div>
-            {title === "Returned Items" && (
-               <div className="mt-4 pt-4 border-t border-slate-200">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-[10px] font-bold uppercase text-slate-500">Refund Discounts</span>
-                    {!disabled && <button type="button" onClick={() => onDiscountAdd(item.id)} className="text-accent-blue text-[10px] font-bold uppercase">+ Add Discount</button>}
-                  </div>
-                  {item.discounts?.map((disc: any) => (
-                    <div key={disc.id} className="flex gap-2 items-center mb-2">
-                       <input disabled={disabled} placeholder="Discount Name (e.g. Coupon)" value={disc.discountName} onChange={(e) => onDiscountChange(item.id, disc.id, "discountName", e.target.value)} className="w-1/2 rounded-lg border border-slate-200 px-3 py-1.5 text-xs outline-none" />
-                       <input disabled={disabled} type="number" placeholder="Amount" value={disc.discountAmount ?? ""} onChange={(e) => onDiscountChange(item.id, disc.id, "discountAmount", Number(e.target.value))} className="w-1/3 rounded-lg border border-slate-200 px-3 py-1.5 text-xs outline-none" />
-                       {!disabled && <button type="button" onClick={() => onDiscountRemove(item.id, disc.id)} className="text-red-500 p-1"><X size={14} /></button>}
-                    </div>
-                  ))}
-               </div>
-            )}
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Field({ field, value, disabled, onChange }: any) {
-  const inputClasses = "w-full rounded-xl border border-slate-200 px-4 py-2 text-sm disabled:bg-slate-50";
+function ReadOnlyValue({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <label className="block mb-1 text-[11px] font-bold uppercase text-slate-500">{field.label}</label>
-      {field.type === "select" ? (
-        <select disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
-          <option value="">Select...</option>
-          {field.options?.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
-      ) : (
-        <input type={field.type} disabled={disabled} value={value ?? ""} onChange={(e) => onChange(field.type === "number" ? Number(e.target.value) : e.target.value)} className={inputClasses} />
-      )}
+      <label className="mb-2 block text-[11px] font-bold uppercase text-slate-500">
+        {label}
+      </label>
+      <div className="field-input bg-slate-50 text-slate-600">{value}</div>
+    </div>
+  );
+}
+
+function Field({
+  label,
+  required = false,
+  children,
+}: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label className="mb-2 block text-[11px] font-bold uppercase text-slate-500">
+        {label}
+        {required ? <span className="text-red-500"> *</span> : null}
+      </label>
+      {children}
+    </div>
+  );
+}
+
+function SummaryRow({
+  label,
+  value,
+  strong = false,
+  danger = false,
+}: {
+  label: string;
+  value: string;
+  strong?: boolean;
+  danger?: boolean;
+}) {
+  return (
+    <div
+      className={`flex items-center justify-between rounded-xl px-4 py-3 ${
+        strong ? "bg-slate-900 text-white" : "bg-slate-50"
+      }`}
+    >
+      <span
+        className={`font-semibold ${strong ? "text-white" : "text-slate-500"}`}
+      >
+        {label}
+      </span>
+      <span
+        className={`${strong ? "text-lg font-black text-white" : "font-bold"} ${
+          danger ? "text-red-600" : "text-slate-900"
+        }`}
+      >
+        {value}
+      </span>
     </div>
   );
 }

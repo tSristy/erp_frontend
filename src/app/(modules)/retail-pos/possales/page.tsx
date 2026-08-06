@@ -2,49 +2,75 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
+import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { RetailTransactionFormData } from "@/types/retail-pos/retail";
-import { getMockTransactions, retailSelectOptions } from "@/services/retail-pos/retail-service";
+import type { RetailTransactionRecord } from "@/types/retail-pos/retail-transaction";
+import {
+  deleteRetailTransaction,
+  fetchRetailSales,
+} from "@/services/retail-pos/retail-transaction-service";
 
-const columns: Column<RetailTransactionFormData>[] = [
+const columns: Column<RetailTransactionRecord>[] = [
   {
     header: "Transaction No",
     key: "transactionNo",
     render: (record) => (
       <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.transactionNo)}</span>
-        <span className="text-[11px] text-slate-500">{formatValue(record.transactionDate)}</span>
+        <span className="font-semibold leading-tight text-slate-900">
+          {formatValue(record.transactionNo)}
+        </span>
+        <span className="text-[11px] text-slate-500">
+          {formatDate(record.transactionDate)}
+        </span>
       </div>
     ),
   },
   {
     header: "Customer",
-    key: "customer",
-    render: (record) => {
-      const customerName = retailSelectOptions.customers.find(c => c.value === record.customer)?.label || record.customer;
-      const walkInInfo = record.walkInCustomerName ? ` (${record.walkInCustomerName})` : "";
-      return <span className="text-slate-500">{formatValue(customerName === "Walk-in Customer" ? customerName + walkInInfo : customerName)}</span>;
-    },
+    key: "customerName",
+    render: (record) => (
+      <span className="text-slate-600">{formatValue(record.customerName)}</span>
+    ),
   },
   {
     header: "Warehouse",
-    key: "warehouse",
-    render: (record) => {
-      const warehouseName = retailSelectOptions.warehouses.find(w => w.value === record.warehouse)?.label || record.warehouse;
-      return <span className="text-slate-500">{formatValue(warehouseName)}</span>;
-    },
+    key: "warehouseName",
+    render: (record) => (
+      <span className="text-slate-600">{formatValue(record.warehouseName)}</span>
+    ),
+  },
+  {
+    header: "Items",
+    key: "itemCount",
+    render: (record) => (
+      <span className="font-semibold text-slate-700">{record.itemCount}</span>
+    ),
   },
   {
     header: "Status",
     key: "status",
-    render: (record) => <Badge variant={getStatusVariant(String(record.status))}>{formatValue(record.status)}</Badge>,
+    render: (record) => (
+      <Badge variant={getStatusVariant(String(record.status))}>
+        {formatValue(record.status)}
+      </Badge>
+    ),
+  },
+  {
+    header: "Paid",
+    key: "paidAmount",
+    render: (record) => (
+      <span className="text-slate-600">{formatCurrency(record.paidAmount)}</span>
+    ),
   },
   {
     header: "Total",
     key: "totalAmount",
-    render: (record) => <span className="font-semibold text-slate-700">{formatCurrency(record.totalAmount)}</span>,
+    render: (record) => (
+      <span className="font-semibold text-slate-900">
+        {formatCurrency(record.totalAmount)}
+      </span>
+    ),
   },
 ];
 
@@ -53,58 +79,122 @@ function formatValue(value: string | number | boolean | undefined) {
   return String(value ?? "—").replaceAll("_", " ");
 }
 
-function formatCurrency(value: number | undefined) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "BDT", maximumFractionDigits: 0 }).format(value ?? 0);
+function formatDate(value: string) {
+  if (!value) return "—";
+  return value.includes("T") ? value.slice(0, 10) : value;
+}
+
+function formatCurrency(value: number) {
+  return new Intl.NumberFormat("en-BD", {
+    style: "currency",
+    currency: "BDT",
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(value);
 }
 
 function getStatusVariant(status: string) {
-  if (status === "COMPLETED") return "success";
-  if (status === "PENDING") return "blue";
-  if (status === "VOIDED") return "error";
+  if (["COMPLETED", "POSTED", "PAID"].includes(status)) return "success";
+  if (["PENDING", "DRAFT"].includes(status)) return "blue";
+  if (["VOIDED", "CANCELLED", "FAILED"].includes(status)) return "error";
   return "neutral";
 }
 
 export default function PosSalesPage() {
   const router = useRouter();
-  const [data, setData] = useState<RetailTransactionFormData[]>([]);
+  const [data, setData] = useState<RetailTransactionRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const itemsPerPage = 10;
-  // Temporary mock permissions
-  const canCreate = true;
-  const canEdit = true;
-  const canDelete = true;
+  const permissions = ["retail-pos-create", "retail-pos-edit", "retail-pos-view", "retail-pos-delete"];
+  const canCreate = permissions.includes("retail-pos-create");
+  const canEdit = permissions.includes("retail-pos-edit");
+  const canDelete = permissions.includes("retail-pos-delete");
 
   useEffect(() => {
-    setTimeout(() => {
-      const allData = getMockTransactions();
-      setData(allData);
-      setTotalItems(allData.length);
-      setLoading(false);
-    }, 200);
-  }, [currentPage, searchTerm]);
+    let cancelled = false;
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
-    const params = new URLSearchParams({ mode });
-    if (id) params.set("id", String(id));
-    router.push("/retail-pos/possales/manage?" + params.toString());
-  };
+    async function loadRecords() {
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const result = await fetchRetailSales({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
+
+        if (!cancelled) {
+          setData(result.data);
+          setTotalItems(result.total);
+        }
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) {
+          setData([]);
+          setTotalItems(0);
+          setErrorMessage(
+            error instanceof Error ? error.message : "Failed to fetch POS Sales transactions.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadRecords();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, searchTerm, reloadKey]);
+
+
+  function openTransaction(record: RetailTransactionRecord, mode: "edit" | "view") {
+    router.push(
+      mode === "view"
+        ? `/retail-pos/possales/${record.id}?mode=view`
+        : `/retail-pos/possales/${record.id}`,
+    );
+  }
+
+  async function handleDelete(record: RetailTransactionRecord) {
+    const confirmed = window.confirm(
+      `Delete POS Sale ${record.transactionNo || record.id}?`,
+    );
+    if (!confirmed) return;
+
+    try {
+      setErrorMessage("");
+      await deleteRetailTransaction(record.id);
+      setReloadKey((previous) => previous + 1);
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to delete POS Sale.",
+      );
+    }
+  }
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
       <div className="mb-10 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">POS Sales</h1>
-          <p className="text-xs font-medium text-slate-500">Manage retail sales transactions.</p>
+          <p className="text-xs font-medium text-slate-500">
+            Create and manage completed retail sales transactions from the backend.
+          </p>
         </div>
 
         {canCreate && (
           <button
             type="button"
-            onClick={() => goToManage("create")}
+            onClick={() => router.push("/retail-pos/possales/new")}
             className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
           >
             <Plus size={16} strokeWidth={3} />
@@ -113,8 +203,18 @@ export default function PosSalesPage() {
         )}
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
+
       <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+        <Search
+          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+          size={18}
+        />
         <input
           type="text"
           value={searchTerm}
@@ -122,7 +222,7 @@ export default function PosSalesPage() {
             setSearchTerm(event.target.value);
             setCurrentPage(1);
           }}
-          placeholder="Search POS transactions..."
+          placeholder="Search by transaction, customer or warehouse..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
         />
       </div>
@@ -131,6 +231,9 @@ export default function PosSalesPage() {
         <div className="py-5">
           <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
             <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Synchronizing POS Sales with the backend...
           </div>
         </div>
       ) : (
@@ -142,9 +245,9 @@ export default function PosSalesPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToManage("view", record.id)}
+          onEdit={canEdit ? (record) => openTransaction(record, "edit") : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          onView={(record) => openTransaction(record, "view")}
         />
       )}
     </div>

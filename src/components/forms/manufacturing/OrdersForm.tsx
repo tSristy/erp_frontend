@@ -2,133 +2,542 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Save, Undo2, Factory } from "lucide-react";
-import { 
-  emptyManufacturingFormData, 
-  findManufacturingFormData, 
-  productionSelectOptions,
-  fetchFinishedGoods,
-  fetchBomsDropdown,
-  fetchWarehouses
-} from "@/services/production/production-service";
-import type { ManufacturingOrderFormData } from "@/services/production/production-service";
+import { Factory, Save, Undo2 } from "lucide-react";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
+import type {
+  ManufacturingBomOption,
+  ManufacturingOrderFormData,
+} from "@/types/production/manufacturing-order";
+import {
+  buildManufacturingOrderPayload,
+  createEmptyManufacturingOrderFormData,
+  createManufacturingOrder,
+  fetchManufacturingOrderDependencies,
+  getManufacturingOrderById,
+  updateManufacturingOrder,
+} from "@/services/production/manufacturing-order-service";
 
 type ManageMode = "create" | "edit" | "view";
 
-export default function ManufacturingManagePage() {
+type OrdersFormProps = {
+  mode?: ManageMode;
+  id?: string | null;
+};
+
+function optionText(option: InventorySelectOption) {
+  return option.meta ? `${option.label} (${option.meta})` : option.label;
+}
+
+function includeSelectedOption(
+  options: InventorySelectOption[],
+  value: string,
+  label?: string,
+  meta?: string,
+) {
+  if (!value || options.some((option) => option.value === value)) return options;
+
+  return [
+    ...options,
+    {
+      value,
+      label: label || `Record #${value}`,
+      meta,
+    },
+  ];
+}
+
+function includeSelectedBomOption(
+  options: ManufacturingBomOption[],
+  formData: ManufacturingOrderFormData,
+) {
+  if (!formData.bomId || options.some((option) => option.value === formData.bomId)) {
+    return options;
+  }
+
+  return [
+    ...options,
+    {
+      value: formData.bomId,
+      label: formData.bomLabel || "BOM name unavailable",
+      meta: formData.bomCode || `BOM ID ${formData.bomId}`,
+      bomCode: formData.bomCode || `BOM ID ${formData.bomId}`,
+      finishedGoodId: formData.finishedGoodId,
+      finishedGoodName: formData.finishedGoodName,
+      finishedGoodSku: formData.finishedGoodSku,
+    },
+  ];
+}
+
+export default function OrdersForm({ mode = "create", id = null }: OrdersFormProps) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-
-  const mode = (searchParams.get("mode") ?? "create") as ManageMode;
-  const id = searchParams.get("id");
-
   const isViewMode = mode === "view";
-  const [formData, setFormData] = useState<ManufacturingOrderFormData>(emptyManufacturingFormData());
+  const isEditMode = mode === "edit";
 
-  const [fgOptions, setFgOptions] = useState<{value: string, label: string}[]>([]);
-  const [bomOptions, setBomOptions] = useState<{value: string, label: string}[]>([]);
-  const [whOptions, setWhOptions] = useState<{value: string, label: string}[]>([]);
-
-  useEffect(() => {
-    fetchFinishedGoods().then(setFgOptions);
-    fetchBomsDropdown().then(setBomOptions);
-    fetchWarehouses().then(setWhOptions);
-
-    if (mode === "create") {
-      setFormData(emptyManufacturingFormData());
-      return;
-    }
-    setFormData(findManufacturingFormData(id));
-  }, [id, mode]);
+  const [formData, setFormData] = useState<ManufacturingOrderFormData>(
+    createEmptyManufacturingOrderFormData,
+  );
+  const [finishedGoodOptions, setFinishedGoodOptions] = useState<InventorySelectOption[]>([]);
+  const [bomOptions, setBomOptions] = useState<ManufacturingBomOption[]>([]);
+  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const pageTitle = useMemo(() => {
-    if (isViewMode) return "View Production Order";
-    if (mode === "edit") return "Edit Production Order";
-    return "Create Kitchen Production Order";
-  }, [mode, isViewMode]);
+    if (isViewMode) return "View Manufacturing Order";
+    if (isEditMode) return "Edit Manufacturing Order";
+    return "Create Manufacturing Order";
+  }, [isEditMode, isViewMode]);
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (isViewMode) return router.back();
-    console.log("Saving Manufacturing Order:", formData);
-    router.push("/manufacturing/orders");
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadForm() {
+      try {
+        setLoading(true);
+        setLoadFailed(false);
+        setErrorMessage("");
+
+        const orderRequest =
+          id && (isEditMode || isViewMode)
+            ? getManufacturingOrderById(id)
+            : Promise.resolve(createEmptyManufacturingOrderFormData());
+
+        const [dependencies, order] = await Promise.all([
+          fetchManufacturingOrderDependencies(),
+          orderRequest,
+        ]);
+
+        if (cancelled) return;
+
+        setFinishedGoodOptions(dependencies.finishedGoods);
+        setBomOptions(dependencies.boms);
+        setWarehouseOptions(dependencies.warehouses);
+        setFormData(order);
+      } catch (error) {
+        console.error("Failed to load Manufacturing Order form:", error);
+
+        if (!cancelled) {
+          setLoadFailed(true);
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Failed to load Manufacturing Order data.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadForm();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode, reloadKey]);
+
+  const displayedFinishedGoods = useMemo(
+    () =>
+      includeSelectedOption(
+        finishedGoodOptions,
+        formData.finishedGoodId,
+        formData.finishedGoodName || `Product #${formData.finishedGoodId}`,
+        formData.finishedGoodSku,
+      ),
+    [finishedGoodOptions, formData.finishedGoodId, formData.finishedGoodName, formData.finishedGoodSku],
+  );
+
+  const allDisplayedBoms = useMemo(
+    () => includeSelectedBomOption(bomOptions, formData),
+    [bomOptions, formData],
+  );
+
+  const displayedBoms = useMemo(() => {
+    if (!formData.finishedGoodId) return allDisplayedBoms;
+
+    const filtered = allDisplayedBoms.filter(
+      (option) =>
+        !option.finishedGoodId || option.finishedGoodId === formData.finishedGoodId,
+    );
+
+    if (
+      formData.bomId &&
+      !filtered.some((option) => option.value === formData.bomId)
+    ) {
+      const selected = allDisplayedBoms.find((option) => option.value === formData.bomId);
+      return selected ? [...filtered, selected] : filtered;
+    }
+
+    return filtered;
+  }, [allDisplayedBoms, formData.bomId, formData.finishedGoodId]);
+
+  const displayedWarehouses = useMemo(
+    () =>
+      includeSelectedOption(
+        warehouseOptions,
+        formData.productionWarehouseId,
+        formData.productionWarehouseName || `Warehouse #${formData.productionWarehouseId}`,
+        formData.productionWarehouseCode,
+      ),
+    [
+      warehouseOptions,
+      formData.productionWarehouseId,
+      formData.productionWarehouseName,
+      formData.productionWarehouseCode,
+    ],
+  );
+
+  const updateForm = <K extends keyof ManufacturingOrderFormData>(
+    key: K,
+    value: ManufacturingOrderFormData[K],
+  ) => {
+    setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
-  const updateForm = (key: keyof ManufacturingOrderFormData, value: any) => {
-    setFormData(prev => ({ ...prev, [key]: value }));
+  const handleFinishedGoodChange = (finishedGoodId: string) => {
+    setFormData((previous) => {
+      const selectedBom = bomOptions.find((option) => option.value === previous.bomId);
+      const shouldClearBom =
+        Boolean(previous.bomId) &&
+        Boolean(selectedBom?.finishedGoodId) &&
+        selectedBom?.finishedGoodId !== finishedGoodId;
+
+      return {
+        ...previous,
+        finishedGoodId,
+        bomId: shouldClearBom ? "" : previous.bomId,
+        bomLabel: shouldClearBom ? "" : previous.bomLabel,
+        bomCode: shouldClearBom ? "" : previous.bomCode,
+      };
+    });
   };
+
+  const handleBomChange = (bomId: string) => {
+    const selectedBom = bomOptions.find((option) => option.value === bomId);
+
+    setFormData((previous) => ({
+      ...previous,
+      bomId,
+      bomLabel: selectedBom?.label || "",
+      bomCode: selectedBom?.bomCode || "",
+      finishedGoodId: selectedBom?.finishedGoodId || previous.finishedGoodId,
+      finishedGoodName: selectedBom?.finishedGoodName || previous.finishedGoodName,
+      finishedGoodSku: selectedBom?.finishedGoodSku || previous.finishedGoodSku,
+    }));
+  };
+
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+
+    if (isViewMode) {
+      router.back();
+      return;
+    }
+
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      const selectedBom = allDisplayedBoms.find(
+        (option) => option.value === formData.bomId,
+      );
+
+      if (
+        selectedBom?.finishedGoodId &&
+        selectedBom.finishedGoodId !== formData.finishedGoodId
+      ) {
+        throw new Error(
+          "The selected BOM belongs to a different Finished Good. Select the matching Finished Good or BOM.",
+        );
+      }
+
+      const payload = buildManufacturingOrderPayload(formData);
+
+      if (isEditMode && id) {
+        await updateManufacturingOrder(id, payload);
+      } else {
+        await createManufacturingOrder(payload);
+      }
+
+      router.push("/manufacturing/orders");
+      router.refresh();
+    } catch (error) {
+      console.error(
+        isEditMode
+          ? "Failed to update Manufacturing Order:"
+          : "Failed to create Manufacturing Order:",
+        error,
+      );
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update Manufacturing Order."
+            : "Failed to create Manufacturing Order.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-slate-50 p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading Manufacturing Order...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
-    <form onSubmit={handleSubmit} className="min-h-screen bg-slate-50 px-10 pb-36 font-sans">
+    <form
+      onSubmit={handleSubmit}
+      className="min-h-screen bg-slate-50 px-10 pb-36 font-sans"
+    >
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-slate-50 py-10">
         <div className="flex items-center gap-3">
-          <div className="bg-indigo-600 p-2 rounded-lg text-white">
+          <div className="rounded-lg bg-indigo-600 p-2 text-white">
             <Factory size={24} />
           </div>
           <div>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">{pageTitle}</h1>
-            <p className="text-xs font-medium text-slate-500">Produce FG and SFG</p>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+              {pageTitle}
+            </h1>
+            <p className="text-xs font-medium text-slate-500">
+              Produce finished goods using a backend Bill of Materials
+            </p>
           </div>
         </div>
+
         <div className="flex items-center gap-3">
-          <button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 hover:bg-slate-200 transition-colors">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-colors hover:bg-slate-200"
+          >
             <Undo2 size={16} /> Back
           </button>
+
           {!isViewMode && (
-            <button type="submit" className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-xs font-bold uppercase text-white hover:bg-indigo-700 transition-colors">
-              <Save size={16} /> Save Order
+            <button
+              type="submit"
+              disabled={saving || loadFailed}
+              className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-xs font-bold uppercase text-white transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <Save size={16} />
+              {saving ? "Saving..." : isEditMode ? "Update Order" : "Save Order"}
             </button>
           )}
         </div>
       </div>
 
       <div className="mx-auto max-w-4xl space-y-6">
-        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-          <h3 className="mb-6 text-sm font-bold uppercase tracking-tight text-indigo-900">Production Details</h3>
-          <div className="grid grid-cols-2 gap-6">
-            <Field label="Order No" value={formData.orderNo} disabled={isViewMode} onChange={(v: any) => updateForm("orderNo", v)} />
-            <Field label="Order Date" type="date" value={formData.orderDate} disabled={isViewMode} onChange={(v: any) => updateForm("orderDate", v)} />
-            <SelectField label="Finished Good / SFG" value={formData.finishedGoodId} options={fgOptions} disabled={isViewMode} onChange={(v: any) => updateForm("finishedGoodId", v)} />
-            <SelectField label="Recipe (BOM)" value={formData.bomId} options={bomOptions} disabled={isViewMode} onChange={(v: any) => updateForm("bomId", v)} />
-            <SelectField label="Production Kitchen" value={formData.productionWarehouseId} options={whOptions} disabled={isViewMode} onChange={(v: any) => updateForm("productionWarehouseId", v)} />
-            <SelectField label="Status" value={formData.status} options={productionSelectOptions.status} disabled={isViewMode} onChange={(v: any) => updateForm("status", v)} />
-            <Field label="Planned Quantity" type="number" value={formData.plannedQuantity} disabled={isViewMode} onChange={(v: any) => updateForm("plannedQuantity", v)} />
-            <Field label="Actual Produced Quantity" type="number" value={formData.producedQuantity} disabled={isViewMode} onChange={(v: any) => updateForm("producedQuantity", v)} />
+        {errorMessage && (
+          <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+            <div className="flex items-center justify-between gap-4">
+              <span>{errorMessage}</span>
+              {loadFailed && (
+                <button
+                  type="button"
+                  onClick={() => setReloadKey((value) => value + 1)}
+                  className="shrink-0 rounded-lg border border-red-200 bg-white px-3 py-1.5 text-xs font-bold uppercase text-red-600 hover:bg-red-50"
+                >
+                  Retry
+                </button>
+              )}
+            </div>
           </div>
+        )}
+
+        {!loadFailed && !finishedGoodOptions.length && (
+          <div className="rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+            Product API returned no FINISHED_GOOD records with valid backend IDs.
+          </div>
+        )}
+
+        {!loadFailed && !bomOptions.length && (
+          <div className="rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+            Bill of Materials API returned no BOM records. Create and test a BOM before creating a Manufacturing Order.
+          </div>
+        )}
+
+        {!loadFailed && !warehouseOptions.length && (
+          <div className="rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+            Warehouse API returned no warehouse records with valid backend IDs.
+          </div>
+        )}
+
+        <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
+          <h3 className="mb-6 text-sm font-bold uppercase tracking-tight text-indigo-900">
+            Production Details
+          </h3>
+
+          <fieldset disabled={isViewMode || saving || loadFailed}>
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <Field
+                label="Order No"
+                value={formData.orderNo}
+                required
+                onChange={(value) => updateForm("orderNo", value)}
+              />
+
+              <Field
+                label="Order Date"
+                type="date"
+                value={formData.orderDate}
+                required
+                onChange={(value) => updateForm("orderDate", value)}
+              />
+
+              <SelectField
+                label="Finished Good / SFG"
+                value={formData.finishedGoodId}
+                options={displayedFinishedGoods}
+                required
+                onChange={handleFinishedGoodChange}
+              />
+
+              <SelectField
+                label="Bill of Materials"
+                value={formData.bomId}
+                options={displayedBoms}
+                required
+                onChange={handleBomChange}
+              />
+
+              <SelectField
+                label="Production Warehouse"
+                value={formData.productionWarehouseId}
+                options={displayedWarehouses}
+                required
+                onChange={(value) => updateForm("productionWarehouseId", value)}
+              />
+
+              <Field
+                label="Planned Quantity"
+                type="number"
+                value={formData.plannedQuantity}
+                required
+                min="0.000001"
+                step="any"
+                onChange={(value) => updateForm("plannedQuantity", value)}
+              />
+
+              <Field
+                label="Status"
+                value={formData.status}
+                disabled
+                onChange={() => undefined}
+              />
+
+              <Field
+                label="Produced Quantity"
+                type="number"
+                value={formData.producedQuantity}
+                disabled
+                onChange={() => undefined}
+              />
+            </div>
+          </fieldset>
         </div>
 
         {formData.status === "COMPLETED" && (
-           <div className="rounded-2xl border border-green-200 bg-green-50 p-6 shadow-sm flex items-start gap-4">
-              <div className="text-green-600 font-bold mt-1">✔</div>
-              <div>
-                 <h4 className="text-sm font-bold text-green-900">Production Completed</h4>
-                 <p className="text-xs text-green-800 mt-1">
-                   Raw materials have been automatically deducted from inventory, and {formData.producedQuantity} units of {fgOptions.find(f => f.value === formData.finishedGoodId)?.label || "the product"} have been added to {whOptions.find(w => w.value === formData.productionWarehouseId)?.label}.
-                 </p>
-              </div>
-           </div>
+          <div className="flex items-start gap-4 rounded-2xl border border-green-200 bg-green-50 p-6 shadow-sm">
+            <div className="mt-1 font-bold text-green-600">✔</div>
+            <div>
+              <h4 className="text-sm font-bold text-green-900">Production Completed</h4>
+              <p className="mt-1 text-xs text-green-800">
+                This order has produced {formData.producedQuantity || "0"} unit(s). Completion is handled by the dedicated Production Completion action.
+              </p>
+            </div>
+          </div>
         )}
       </div>
     </form>
   );
 }
 
-function Field({ label, value, disabled, onChange, type = "text" }: any) {
+type FieldProps = {
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: "text" | "date" | "number";
+  disabled?: boolean;
+  required?: boolean;
+  min?: string;
+  step?: string;
+};
+
+function Field({
+  label,
+  value,
+  onChange,
+  type = "text",
+  disabled = false,
+  required = false,
+  min,
+  step,
+}: FieldProps) {
   return (
     <div>
-      <label className="block mb-1 text-[11px] font-bold uppercase text-slate-500">{label}</label>
-      <input type={type} disabled={disabled} value={value || ""} onChange={(e) => onChange(type === "number" ? Number(e.target.value) : e.target.value)} className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm disabled:bg-slate-50 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none" />
+      <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+      <input
+        type={type}
+        disabled={disabled}
+        required={required}
+        min={min}
+        step={step}
+        value={value || ""}
+        onChange={(event: React.ChangeEvent<HTMLInputElement>) => onChange(event.target.value)}
+        className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+      />
     </div>
   );
 }
 
-function SelectField({ label, value, options, disabled, onChange }: any) {
+type SelectFieldProps = {
+  label: string;
+  value: string;
+  options: InventorySelectOption[];
+  onChange: (value: string) => void;
+  required?: boolean;
+};
+
+function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+  required = false,
+}: SelectFieldProps) {
   return (
     <div>
-      <label className="block mb-1 text-[11px] font-bold uppercase text-slate-500">{label}</label>
-      <select disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm disabled:bg-slate-50 focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 outline-none">
+      <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+        {label} {required && <span className="text-red-500">*</span>}
+      </label>
+      <select
+        required={required}
+        value={value || ""}
+        onChange={(event: React.ChangeEvent<HTMLSelectElement>) => onChange(event.target.value)}
+        className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:cursor-not-allowed disabled:bg-slate-50"
+      >
         <option value="">Select...</option>
-        {options.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {optionText(option)}
+          </option>
+        ))}
       </select>
     </div>
   );
