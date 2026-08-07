@@ -151,7 +151,7 @@ const vendordetailListSeed: VendorDetailData[] = [{ id: 1, partner: "Techno Supp
 
 const businesspartnerListSeed: BusinessPartnerData[] = [{ id: 1, code: "BP-001", name: "Techno Supplies Ltd", partnerType: "COMPANY", mobile: "+8801711111111", active: true }, { id: 2, code: "BP-002", name: "Northwind Traders", partnerType: "COMPANY", mobile: "+8801722222222", active: true }];
 
-const productListSeed: ProductData[] = [{ id: 1, sku: "PRD-001", name: "Premium Rice 25kg", productType: "STOCK", baseUom: "KG", inventoryItem: true }, { id: 2, sku: "PRD-002", name: "Cooking Oil 5L", productType: "STOCK", baseUom: "LTR", inventoryItem: true }];
+const productListSeed: ProductData[] = [{ id: 1, sku: "PRD-001", name: "Premium Rice 25kg", productType: "STOCK", category: "FOOD", baseUom: "KG", inventoryItem: true }, { id: 2, sku: "PRD-002", name: "Cooking Oil 5L", productType: "STOCK", category: "FOOD", baseUom: "LTR", inventoryItem: true }];
 
 const purchaseorderListSeed: PurchaseOrderData[] = [{ id: 1, poNo: "PO-0001", poDate: "2026-05-13", vendor: "Techno Supplies Ltd", warehouse: "Main Warehouse", status: "Draft", totalAmount: "125000" }, { id: 2, poNo: "PO-0002", poDate: "2026-05-14", vendor: "Global Industrial Co", warehouse: "Dhaka Store", status: "Pending", totalAmount: "85000" }];
 
@@ -241,6 +241,7 @@ export const emptyProductFormData: ProductFormData = {
   sku: "",
   name: "",
   productType: "",
+  category: "",
   baseUom: "",
   costingMethod: "",
   serialTracked: false,

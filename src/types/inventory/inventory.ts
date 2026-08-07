@@ -211,6 +211,7 @@ export interface ProductData {
   sku: string | number;
   name: string | number;
   productType: string | number;
+  category: string | number;
   baseUom: string | number;
   inventoryItem: boolean;
 }
@@ -219,6 +220,7 @@ export interface ProductFormData {
   sku: string;
   name: string;
   productType: string;
+  category: string;
   baseUom: string;
   costingMethod: string;
   serialTracked: boolean;
