@@ -1,10 +1,10 @@
 "use client";
 
 import React, { useEffect, useState, useMemo } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Plus, Minus, Send, Trash2, CreditCard } from "lucide-react";
-import { restaurantSelectOptions, getMockRestaurantOrders, saveRestaurantOrder, emptyRestaurantFormData, getMockRestaurantProducts } from "@/services/restaurant-pos/restaurant-service";
-import type { RestaurantOrderFormData, RestaurantOrderDetailFormData } from "@/types/restaurant-pos/restaurant";
+import { restaurantSelectOptions, emptyRestaurantFormData } from "@/services/restaurant-pos/restaurant-service";
+import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
+import { api } from "@/utils/api.service";
 
 export default function TerminalPage() {
   const router = useRouter();
@@ -17,41 +17,53 @@ export default function TerminalPage() {
   const [showSettlement, setShowSettlement] = useState(false);
   const [tenderedAmount, setTenderedAmount] = useState<string>("");
 
+  const [products, setProducts] = useState<any[]>([]);
+
   useEffect(() => {
-    if (orderId) {
-      const existing = getMockRestaurantOrders().find(o => o.id === Number(orderId));
-      if (existing) {
-        setOrder(existing);
-      } else {
-        router.push("/restaurant-pos/tables");
+    const initData = async () => {
+      try {
+        const prodRes = await api.get("/api/products");
+        if (prodRes.success) {
+          setProducts(prodRes.data || []);
+        }
+
+        if (orderId) {
+          const ordRes = await api.get(`/api/pos/restaurant/orders/${orderId}`);
+          if (ordRes.success && ordRes.data) {
+            setOrder(ordRes.data);
+          } else {
+            router.push("/restaurant-pos/tables");
+          }
+        } else if (tableId) {
+          const newOrder = emptyRestaurantFormData();
+          newOrder.tableNumber = tableId;
+          newOrder.details = [];
+          setOrder(newOrder);
+        } else {
+          router.push("/restaurant-pos/tables");
+        }
+      } catch (error) {
+        console.error(error);
       }
-    } else if (tableId) {
-      // Start a new order
-      const newOrder = emptyRestaurantFormData();
-      newOrder.tableNumber = tableId;
-      newOrder.details = [];
-      setOrder(newOrder);
-    } else {
-      router.push("/restaurant-pos/tables");
-    }
+    };
+    initData();
   }, [tableId, orderId, router]);
 
   const categories = useMemo(() => {
-    const cats = new Set(getMockRestaurantProducts().map((p: any) => p.category));
+    const cats = new Set(products.map((p: any) => p.category?.name || "Uncategorized"));
     return ["All", ...Array.from(cats)];
-  }, []);
+  }, [products]);
 
   const filteredProducts = useMemo(() => {
-    const allProducts = getMockRestaurantProducts();
-    if (activeCategory === "All") return allProducts;
-    return allProducts.filter((p: any) => p.category === activeCategory);
-  }, [activeCategory]);
+    if (activeCategory === "All") return products;
+    return products.filter((p: any) => (p.category?.name || "Uncategorized") === activeCategory);
+  }, [products, activeCategory]);
 
   const handleAddItem = (product: any) => {
     if (!order) return;
     setOrder(prev => {
       if (!prev) return prev;
-      const existingLineIndex = prev.details.findIndex(d => d.product === product.value);
+      const existingLineIndex = prev.details.findIndex(d => (d as any).productId === product.id);
       const newDetails = [...prev.details];
       
       if (existingLineIndex >= 0) {
@@ -61,11 +73,11 @@ export default function TerminalPage() {
       } else {
         newDetails.push({
           id: Date.now() + Math.random(),
-          product: product.value,
+          productId: product.id,
           quantity: 1,
           unitPrice: product.price,
           lineTotal: product.price
-        });
+        } as any);
       }
 
       return {
@@ -97,31 +109,51 @@ export default function TerminalPage() {
     });
   };
 
-  const handleSendToKitchen = () => {
+  const handleSendToKitchen = async () => {
     if (!order) return;
-    const finalOrder = { ...order, status: "KOT_SENT" as any };
-    saveRestaurantOrder(finalOrder);
-    router.push("/restaurant-pos/tables");
+    try {
+      let currentOrder = order;
+      if (!currentOrder.id) {
+        const createRes = await api.post("/api/pos/restaurant/orders", order);
+        if (createRes.success) currentOrder = createRes.data;
+        else return;
+      }
+      const unsentDetailIds = currentOrder.details
+        .filter(d => !d.status || d.status === "PENDING")
+        .map(d => d.id);
+      if (unsentDetailIds.length > 0) {
+        await api.post(`/api/pos/restaurant/orders/${currentOrder.id}/kot`, unsentDetailIds);
+      }
+      router.push("/restaurant-pos/tables");
+    } catch (error) {
+      console.error(error);
+    }
   };
 
-  const handleSettlePayment = () => {
+  const handleSettlePayment = async () => {
     if (!order) return;
     const tendered = Number(tenderedAmount);
     if (tendered < order.totalAmount) {
       alert("Tendered amount is less than total!");
       return;
     }
-    const finalOrder = { 
-      ...order, 
-      status: "PAID" as any,
-      payments: [{ id: Date.now(), paymentMode: "CASH" as any, amount: order.totalAmount }]
-    };
-    saveRestaurantOrder(finalOrder);
-    setShowSettlement(false);
-    router.push("/restaurant-pos/tables");
+    
+    try {
+      let currentOrder = order;
+      if (!currentOrder.id) {
+        const createRes = await api.post("/api/pos/restaurant/orders", order);
+        if (createRes.success) currentOrder = createRes.data;
+        else return;
+      }
+      await api.post(`/api/pos/restaurant/orders/${currentOrder.id}/settle`);
+      setShowSettlement(false);
+      router.push("/restaurant-pos/tables");
+    } catch (error) {
+      console.error(error);
+    }
   };
 
-  const getProductName = (val: string) => getMockRestaurantProducts().find(p => p.value === val)?.label || val;
+  const getProductName = (val: string | number) => products.find(p => p.id === Number(val))?.name || val;
   const getTableName = (val: string) => restaurantSelectOptions.tables.find(t => t.value === val)?.label || val;
 
   if (!order) return <div className="p-10">Loading...</div>;
@@ -165,11 +197,11 @@ export default function TerminalPage() {
           <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
             {filteredProducts.map((p: any) => (
               <button
-                key={p.value}
+                key={p.id}
                 onClick={() => handleAddItem(p)}
                 className="group relative flex h-32 flex-col items-center justify-center rounded-3xl border-2 border-slate-100 bg-white p-4 transition-all hover:border-slate-300 hover:bg-slate-50 active:scale-95 shadow-sm"
               >
-                <span className="text-center font-bold text-slate-800 leading-tight mb-2">{p.label}</span>
+                <span className="text-center font-bold text-slate-800 leading-tight mb-2">{p.name}</span>
                 <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-600">৳{p.price}</span>
                 
                 {/* Micro animation overlay */}
@@ -202,7 +234,7 @@ export default function TerminalPage() {
             order.details.map(d => (
               <div key={d.id} className="flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-sm border border-slate-100">
                 <div className="flex justify-between items-start">
-                  <span className="font-bold text-slate-800 leading-tight">{getProductName(d.product)}</span>
+                  <span className="font-bold text-slate-800 leading-tight">{getProductName((d as any).productId)}</span>
                   <span className="font-bold text-slate-900">৳{d.lineTotal}</span>
                 </div>
                 <div className="flex items-center justify-between mt-2">

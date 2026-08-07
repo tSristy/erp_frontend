@@ -4,15 +4,20 @@ import React, { useEffect, useState } from "react";
 import { Check, Clock, ChefHat } from "lucide-react";
 import { getMockRestaurantOrders, saveRestaurantOrder, restaurantSelectOptions } from "@/services/restaurant-pos/restaurant-service";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
+import { api } from "@/utils/api.service";
 
 export default function KitchenDisplaySystemPage() {
   const [orders, setOrders] = useState<RestaurantOrderFormData[]>([]);
 
-  const loadOrders = () => {
-    const all = getMockRestaurantOrders();
-    // In KDS we only care about orders sent to kitchen but not yet served
-    const pending = all.filter(o => o.status === "KOT_SENT");
-    setOrders(pending);
+  const loadOrders = async () => {
+    try {
+      const response = await api.get("/api/pos/restaurant/kots/pending");
+      if (response.success) {
+        setOrders(response.data || []);
+      }
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   useEffect(() => {
@@ -22,10 +27,13 @@ export default function KitchenDisplaySystemPage() {
     return () => clearInterval(interval);
   }, []);
 
-  const handleMarkAsServed = (order: RestaurantOrderFormData) => {
-    const updated = { ...order, status: "SERVED" as any };
-    saveRestaurantOrder(updated);
-    loadOrders(); // Optimistic reload
+  const handleMarkAsServed = async (kot: any) => {
+    try {
+      await api.post(`/api/pos/restaurant/kots/${kot.id}/serve`);
+      loadOrders(); // Optimistic reload
+    } catch (e) {
+      console.error(e);
+    }
   };
 
   const getTableName = (val: string) => restaurantSelectOptions.tables.find(t => t.value === val)?.label || "Takeaway";
@@ -70,7 +78,7 @@ export default function KitchenDisplaySystemPage() {
                 </div>
                 <div className="flex items-center gap-1.5 text-orange-500 bg-white px-2 py-1 rounded-full shadow-sm">
                   <Clock size={14} />
-                  <span className="text-xs font-bold">Just now</span>
+                  <span className="text-xs font-bold">{new Date(order.sentTime).toLocaleTimeString()}</span>
                 </div>
               </div>
 
@@ -83,7 +91,7 @@ export default function KitchenDisplaySystemPage() {
                         {d.quantity}x
                       </div>
                       <div className="pt-1">
-                        <span className="font-bold text-slate-800 text-lg leading-tight block">{getProductName(d.product)}</span>
+                        <span className="font-bold text-slate-800 text-lg leading-tight block">{getProductName(d.productId)}</span>
                       </div>
                     </li>
                   ))}

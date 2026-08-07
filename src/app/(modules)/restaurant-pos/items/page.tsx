@@ -5,18 +5,18 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { getMockRestaurantProducts } from "@/services/restaurant-pos/restaurant-service";
+import { api } from "@/utils/api.service";
 
 const columns: Column<any>[] = [
   {
     header: "Item ID",
-    key: "value",
-    render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">{record.value}</span>,
+    key: "id",
+    render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">{record.id}</span>,
   },
   {
     header: "Item Name",
-    key: "label",
-    render: (record) => <span className="font-semibold text-slate-900">{record.label}</span>,
+    key: "name",
+    render: (record) => <span className="font-semibold text-slate-900">{record.name}</span>,
   },
   {
     header: "Category",
@@ -40,12 +40,22 @@ export default function MenuItemsPage() {
   const itemsPerPage = 10;
 
   useEffect(() => {
-    setTimeout(() => {
-      const products = getMockRestaurantProducts();
-      const filtered = products.filter(p => p.label.toLowerCase().includes(searchTerm.toLowerCase()));
-      setData(filtered);
-      setLoading(false);
-    }, 400);
+    const fetchProducts = async () => {
+      setLoading(true);
+      try {
+        const response = await api.get("/api/products");
+        if (response.success) {
+          const allProducts = response.data || [];
+          const filtered = allProducts.filter((p: any) => p.name?.toLowerCase().includes(searchTerm.toLowerCase()));
+          setData(filtered);
+        }
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchProducts();
   }, [searchTerm]);
 
   const goToManage = (mode: "create" | "edit", id?: string) => {
@@ -93,7 +103,7 @@ export default function MenuItemsPage() {
           onPageChange={setCurrentPage}
           totalItems={data.length}
           itemsPerPage={itemsPerPage}
-          onEdit={(record) => goToManage("edit", record.value)}
+          onEdit={(record) => goToManage("edit", record.id)}
         />
       )}
     </div>

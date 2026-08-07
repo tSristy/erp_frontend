@@ -1,19 +1,41 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
+import { api } from "@/utils/api.service";
 
 const columns: Column<any>[] = [
   { header: "ID", key: "id", render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span> },
-  { header: "Name", key: "name", render: (record) => <span className="font-semibold text-slate-900">{record.name}</span> },
+  { header: "Description", key: "issueDescription", render: (record) => <span className="font-semibold text-slate-900">{record.issueDescription}</span> },
   { header: "Status", key: "status", render: (record) => <span className="text-slate-600">{record.status}</span> },
 ];
 
 export default function ServicerequestsPage() {
   const router = useRouter();
   const [searchTerm, setSearchTerm] = useState("");
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchData = async () => {
+      setLoading(true);
+      try {
+        const response = await api.get("/api/v1/crm/service/service-requests");
+        if (response.success) {
+          setData(response.data || []);
+        } else {
+          console.error("Failed to fetch:", response.message);
+        }
+      } catch (error) {
+        console.error("Error fetching data:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchData();
+  }, []);
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -40,15 +62,19 @@ export default function ServicerequestsPage() {
         />
       </div>
 
-      <DataTable
-        columns={columns}
-        data={[]}
-        currentPage={1}
-        totalPages={1}
-        onPageChange={() => {}}
-        totalItems={0}
-        itemsPerPage={10}
-      />
+      {loading ? (
+        <div className="flex justify-center p-10"><div className="animate-spin h-6 w-6 border-2 border-indigo-600 border-t-transparent rounded-full"></div></div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={data}
+          currentPage={1}
+          totalPages={1}
+          onPageChange={() => {}}
+          totalItems={data.length}
+          itemsPerPage={10}
+        />
+      )}
     </div>
   );
 }

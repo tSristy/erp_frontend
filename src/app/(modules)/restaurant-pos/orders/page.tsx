@@ -6,7 +6,7 @@ import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
-import { findRestaurantFormData } from "@/services/restaurant-pos/restaurant-service";
+import { api } from "@/utils/api.service";
 
 const columns: Column<RestaurantOrderFormData>[] = [
   {
@@ -83,11 +83,26 @@ export default function RestaurantOrdersPage() {
   const canDelete = true;
 
   useEffect(() => {
-    setTimeout(() => {
-      setData([findRestaurantFormData("101"), {...findRestaurantFormData("102"), orderType: "PRE_ORDER", eventDateTime: "2026-12-31 20:00"}]);
-      setTotalItems(2);
-      setLoading(false);
-    }, 500);
+    const fetchOrders = async () => {
+      setLoading(true);
+      try {
+        const response = await api.get("/api/pos/restaurant/orders");
+        if (response.success) {
+          // Filter locally for search term
+          const allOrders = response.data || [];
+          const filtered = searchTerm 
+            ? allOrders.filter((o: any) => o.orderNo?.toLowerCase().includes(searchTerm.toLowerCase()))
+            : allOrders;
+          setData(filtered);
+          setTotalItems(filtered.length);
+        }
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchOrders();
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {

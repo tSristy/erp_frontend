@@ -2,8 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Users, AlertCircle, CheckCircle2, Clock } from "lucide-react";
-import { restaurantSelectOptions, getMockRestaurantOrders } from "@/services/restaurant-pos/restaurant-service";
+import { restaurantSelectOptions } from "@/services/restaurant-pos/restaurant-service";
+import { api } from "@/utils/api.service";
 
 export default function TablesPage() {
   const router = useRouter();
@@ -11,24 +11,30 @@ export default function TablesPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    // Simulate loading data
-    setTimeout(() => {
-      // In a real app, table status would be derived dynamically from open orders
-      // or managed by real-time websockets. Here we combine the base mock data
-      // with current open orders to reflect reality.
-      const currentOrders = getMockRestaurantOrders().filter(o => o.status === "OPEN" || o.status === "KOT_SENT" || o.status === "SERVED");
-      
-      const enrichedTables = restaurantSelectOptions.tables.map(table => {
-        const order = currentOrders.find(o => o.tableNumber === table.value);
-        if (order) {
-           return { ...table, status: "OCCUPIED", activeOrder: order };
+    const fetchOrdersAndTables = async () => {
+      try {
+        const response = await api.get("/api/pos/restaurant/orders");
+        if (response.success) {
+          const allOrders = response.data || [];
+          const currentOrders = allOrders.filter((o: any) => o.status === "NEW" || o.status === "KOT_SENT" || o.status === "SERVED");
+          
+          const enrichedTables = restaurantSelectOptions.tables.map(table => {
+            const order = currentOrders.find((o: any) => o.tableNumber === table.value);
+            if (order) {
+               return { ...table, status: "OCCUPIED", activeOrder: order };
+            }
+            return { ...table, status: "AVAILABLE", activeOrder: null };
+          });
+          
+          setTables(enrichedTables);
         }
-        return { ...table, status: "AVAILABLE", activeOrder: null };
-      });
-      
-      setTables(enrichedTables);
-      setLoading(false);
-    }, 400);
+      } catch (error) {
+        console.error(error);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchOrdersAndTables();
   }, []);
 
   const handleTableClick = (table: any) => {
