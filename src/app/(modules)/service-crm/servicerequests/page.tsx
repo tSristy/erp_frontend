@@ -6,10 +6,27 @@ import { Plus, Search } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { api } from "@/utils/api.service";
 
+import Link from "next/link";
+
 const columns: Column<any>[] = [
   { header: "ID", key: "id", render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span> },
-  { header: "Description", key: "issueDescription", render: (record) => <span className="font-semibold text-slate-900">{record.issueDescription}</span> },
-  { header: "Status", key: "status", render: (record) => <span className="text-slate-600">{record.status}</span> },
+  { header: "Customer ID", key: "customer", render: (record) => <span className="font-medium text-slate-700">{record.customer?.id || record.customerId || "N/A"}</span> },
+  { header: "Product ID", key: "product", render: (record) => <span className="font-medium text-slate-700">{record.registeredProduct?.id || record.registeredProductId || "N/A"}</span> },
+  { header: "Description", key: "issueDescription", render: (record) => <span className="font-semibold text-slate-900">{String(record.issueDescription || "").substring(0, 30)}...</span> },
+  { header: "Priority", key: "priority", render: (record) => (
+    <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${
+      record.priority === "CRITICAL" ? "bg-red-100 text-red-700" :
+      record.priority === "HIGH" ? "bg-orange-100 text-orange-700" :
+      "bg-slate-100 text-slate-700"
+    }`}>{record.priority}</span>
+  ) },
+  { header: "Status", key: "status", render: (record) => <span className="text-sm font-bold text-slate-700">{record.status}</span> },
+  { header: "Action", key: "action", render: (record) => (
+      <Link href={`/service-crm/servicerequests/manage?mode=edit&id=${record.id}`} className="text-indigo-600 hover:text-indigo-800 font-bold text-sm">
+        Edit
+      </Link>
+    ) 
+  },
 ];
 
 export default function ServicerequestsPage() {

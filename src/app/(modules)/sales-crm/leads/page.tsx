@@ -6,10 +6,35 @@ import { Plus, Search } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { api } from "@/utils/api.service";
 
+import Link from "next/link";
+
 const columns: Column<any>[] = [
   { header: "ID", key: "id", render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span> },
   { header: "First Name", key: "firstName", render: (record) => <span className="font-semibold text-slate-900">{record.firstName}</span> },
-  { header: "Status", key: "status", render: (record) => <span className="text-slate-600">{record.status}</span> },
+  { header: "Last Name", key: "lastName", render: (record) => <span className="font-semibold text-slate-900">{record.lastName}</span> },
+  { header: "Email", key: "email", render: (record) => <span className="text-slate-600">{record.email}</span> },
+  { header: "Phone", key: "phone", render: (record) => <span className="text-slate-600">{record.phone}</span> },
+  { header: "Company", key: "company", render: (record) => <span className="text-slate-600">{record.company}</span> },
+  { 
+    header: "Status", 
+    key: "status", 
+    render: (record) => (
+      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-800">
+        {record.status}
+      </span>
+    )
+  },
+  {
+    header: "Action",
+    key: "action",
+    render: (record) => (
+      <div className="flex items-center gap-3">
+        <Link href={`/sales-crm/leads/${record.id}`} className="text-indigo-600 hover:text-indigo-900 text-xs font-semibold">
+          Edit
+        </Link>
+      </div>
+    )
+  }
 ];
 
 export default function LeadsPage() {

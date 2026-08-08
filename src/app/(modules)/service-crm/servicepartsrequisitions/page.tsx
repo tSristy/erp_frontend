@@ -6,10 +6,19 @@ import { Plus, Search } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { api } from "@/utils/api.service";
 
+import Link from "next/link";
+
 const columns: Column<any>[] = [
   { header: "ID", key: "id", render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span> },
-  { header: "Requested By ID", key: "requestedById", render: (record) => <span className="font-semibold text-slate-900">{record.requestedById}</span> },
-  { header: "Status", key: "status", render: (record) => <span className="text-slate-600">{record.status}</span> },
+  { header: "Request ID", key: "request", render: (record) => <span className="font-medium text-slate-700">{record.serviceRequest?.id || record.serviceRequestId || "N/A"}</span> },
+  { header: "Requested By", key: "requestedBy", render: (record) => <span className="font-semibold text-slate-900">ID: {record.requestedById}</span> },
+  { header: "Status", key: "status", render: (record) => <span className="text-sm font-bold text-slate-700">{record.status}</span> },
+  { header: "Action", key: "action", render: (record) => (
+      <Link href={`/service-crm/servicepartsrequisitions/manage?mode=edit&id=${record.id}`} className="text-indigo-600 hover:text-indigo-800 font-bold text-sm">
+        Edit
+      </Link>
+    ) 
+  },
 ];
 
 export default function PartsrequisitionsPage() {

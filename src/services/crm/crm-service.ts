@@ -1,38 +1,103 @@
+import { api } from "@/utils/api.service";
+
 export interface LoyaltyProfileFormData {
-  id: number;
-  customerId: string;
-  customerName: string;
-  totalPointsEarned: number;
-  currentPointsBalance: number;
+  id?: number | string;
+  customerId: string | number | null;
+  totalPointsEarned: number | string;
+  currentPointsBalance: number | string;
+  loyaltyTier: string;
 }
 
 export interface LoyaltyLedgerFormData {
-  id: number;
-  profileId: number;
+  id?: number | string;
+  profileId: number | string | null;
   transactionDate: string;
   transactionType: "EARNED" | "REDEEMED";
-  points: number;
+  points: number | string;
   referenceTransactionNo: string;
 }
 
-export const crmMockData = {
-  profiles: [
-    { id: 1, customerId: "C-001", customerName: "Jane Smith (VIP)", totalPointsEarned: 1500, currentPointsBalance: 1200 },
-    { id: 2, customerId: "C-002", customerName: "John Doe", totalPointsEarned: 300, currentPointsBalance: 300 },
-    { id: 3, customerId: "C-003", customerName: "Alice Johnson", totalPointsEarned: 450, currentPointsBalance: 0 },
-  ],
-  ledgers: [
-    { id: 101, profileId: 1, transactionDate: "2026-06-01", transactionType: "EARNED", points: 500, referenceTransactionNo: "ORD-101" },
-    { id: 102, profileId: 1, transactionDate: "2026-06-03", transactionType: "EARNED", points: 1000, referenceTransactionNo: "ORD-105" },
-    { id: 103, profileId: 1, transactionDate: "2026-06-04", transactionType: "REDEEMED", points: 300, referenceTransactionNo: "ORD-108" },
-    { id: 104, profileId: 2, transactionDate: "2026-06-02", transactionType: "EARNED", points: 300, referenceTransactionNo: "ORD-102" },
-  ] as LoyaltyLedgerFormData[]
+const LOYALTY_PROFILES_BASE_PATH = "/api/crm/loyalty/profiles";
+
+export const createLoyaltyProfile = async (data: LoyaltyProfileFormData): Promise<LoyaltyProfileFormData> => {
+  const result = await api.post(LOYALTY_PROFILES_BASE_PATH, data);
+  if (!result.success) throw new Error(result.message || "Failed to create loyalty profile");
+  return result.data;
 };
 
-export const findLoyaltyProfile = (id: number): LoyaltyProfileFormData | undefined => {
-  return crmMockData.profiles.find(p => p.id === id);
+export const updateLoyaltyProfile = async (id: string | number, data: LoyaltyProfileFormData): Promise<LoyaltyProfileFormData> => {
+  const result = await api.put(`${LOYALTY_PROFILES_BASE_PATH}/${encodeURIComponent(String(id))}`, data);
+  if (!result.success) throw new Error(result.message || "Failed to update loyalty profile");
+  return result.data;
 };
 
-export const findLoyaltyLedgers = (profileId: number): LoyaltyLedgerFormData[] => {
-  return crmMockData.ledgers.filter(l => l.profileId === profileId);
+export interface LeadFormData {
+  id?: string | number;
+  firstName: string;
+  lastName: string;
+  email: string;
+  phone: string;
+  company: string;
+  source: string;
+  status: string;
+}
+
+export interface OpportunityFormData {
+  id?: string | number;
+  name: string;
+  leadId: string | number | null;
+  customerId: string | number | null;
+  amount: number | string;
+  expectedCloseDate: string;
+  stage: string;
+}
+
+export interface InteractionFormData {
+  id?: string | number;
+  opportunityId: string | number | null;
+  leadId: string | number | null;
+  interactionDate: string;
+  type: string;
+  notes: string;
+}
+
+const LEADS_BASE_PATH = "/api/v1/crm/sales/leads";
+
+export const createLead = async (data: LeadFormData): Promise<LeadFormData> => {
+  const result = await api.post(LEADS_BASE_PATH, data);
+  if (!result.success) throw new Error(result.message || "Failed to create lead");
+  return result.data;
+};
+
+export const updateLead = async (id: string | number, data: LeadFormData): Promise<LeadFormData> => {
+  const result = await api.put(`${LEADS_BASE_PATH}/${encodeURIComponent(String(id))}`, data);
+  if (!result.success) throw new Error(result.message || "Failed to update lead");
+  return result.data;
+};
+
+const OPPORTUNITIES_BASE_PATH = "/api/v1/crm/sales/opportunities";
+const INTERACTIONS_BASE_PATH = "/api/v1/crm/sales/interactions";
+
+export const createOpportunity = async (data: OpportunityFormData): Promise<OpportunityFormData> => {
+  const result = await api.post(OPPORTUNITIES_BASE_PATH, data);
+  if (!result.success) throw new Error(result.message || "Failed to create opportunity");
+  return result.data;
+};
+
+export const updateOpportunity = async (id: string | number, data: OpportunityFormData): Promise<OpportunityFormData> => {
+  const result = await api.put(`${OPPORTUNITIES_BASE_PATH}/${encodeURIComponent(String(id))}`, data);
+  if (!result.success) throw new Error(result.message || "Failed to update opportunity");
+  return result.data;
+};
+
+export const createInteraction = async (data: InteractionFormData): Promise<InteractionFormData> => {
+  const result = await api.post(INTERACTIONS_BASE_PATH, data);
+  if (!result.success) throw new Error(result.message || "Failed to create interaction");
+  return result.data;
+};
+
+export const updateInteraction = async (id: string | number, data: InteractionFormData): Promise<InteractionFormData> => {
+  const result = await api.put(`${INTERACTIONS_BASE_PATH}/${encodeURIComponent(String(id))}`, data);
+  if (!result.success) throw new Error(result.message || "Failed to update interaction");
+  return result.data;
 };

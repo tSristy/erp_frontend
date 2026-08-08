@@ -6,10 +6,25 @@ import { Plus, Search } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { api } from "@/utils/api.service";
 
+import Link from "next/link";
+
 const columns: Column<any>[] = [
   { header: "ID", key: "id", render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span> },
+  { header: "Lead ID", key: "lead", render: (record) => <span className="text-slate-600">{record.lead?.id || record.leadId || '-'}</span> },
+  { header: "Opportunity ID", key: "opportunity", render: (record) => <span className="text-slate-600">{record.opportunity?.id || record.opportunityId || '-'}</span> },
   { header: "Type", key: "type", render: (record) => <span className="font-semibold text-slate-900">{record.type}</span> },
-  { header: "Date", key: "interactionDate", render: (record) => <span className="text-slate-600">{new Date(record.interactionDate).toLocaleDateString()}</span> },
+  { header: "Date", key: "interactionDate", render: (record) => <span className="text-slate-600">{record.interactionDate ? new Date(record.interactionDate).toLocaleString() : '-'}</span> },
+  {
+    header: "Action",
+    key: "action",
+    render: (record) => (
+      <div className="flex items-center gap-3">
+        <Link href={`/sales-crm/interactions/${record.id}`} className="text-indigo-600 hover:text-indigo-900 text-xs font-semibold">
+          Edit
+        </Link>
+      </div>
+    )
+  }
 ];
 
 export default function InteractionsPage() {
