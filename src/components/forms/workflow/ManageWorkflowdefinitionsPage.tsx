@@ -1,0 +1,403 @@
+"use client";
+
+import React, { useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, Save, Loader2, Plus, Trash2 } from "lucide-react";
+import { 
+  createWorkflowDefinition, 
+  updateWorkflowDefinition, 
+  fetchWorkflowDefinition,
+  WorkflowDefinitionFormData,
+  WorkflowStepFormData,
+  WorkflowRuleFormData
+} from "@/services/workflow/workflow-service";
+
+export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id?: string | null }) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const searchMode = searchParams.get("mode");
+  const mode = searchMode || props.mode || "create";
+  
+  const effectiveId = (props.id === "manage" || props.id === "new") ? null : props.id;
+
+  const [formData, setFormData] = useState<WorkflowDefinitionFormData>({
+    code: "",
+    name: "",
+    module: "",
+    entityName: "",
+    active: true,
+    version: 1,
+    parallelAllowed: false,
+    autoApprove: false,
+    allowReject: true,
+    allowSendBack: true,
+    steps: [],
+    rules: []
+  });
+  
+  const [loading, setLoading] = useState(mode === "edit");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [error, setError] = useState("");
+  const [activeTab, setActiveTab] = useState<"general" | "steps" | "rules">("general");
+
+  useEffect(() => {
+    if (mode === "edit" && effectiveId) {
+      fetchWorkflowDefinition(effectiveId)
+        .then(data => {
+          setFormData(data);
+        })
+        .catch(err => {
+          console.error(err);
+          setError("Failed to load workflow definition");
+        })
+        .finally(() => setLoading(false));
+    }
+  }, [mode, effectiveId]);
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
+    const { name, value, type } = e.target;
+    if (type === "checkbox") {
+      setFormData({ ...formData, [name]: (e.target as HTMLInputElement).checked });
+    } else {
+      setFormData({ ...formData, [name]: value });
+    }
+  };
+
+  // --- STEPS MANAGEMENT ---
+  const handleAddStep = () => {
+    const newStepNo = formData.steps.length > 0 
+      ? Math.max(...formData.steps.map(s => s.stepNo)) + 1 
+      : 1;
+
+    setFormData({
+      ...formData,
+      steps: [
+        ...formData.steps,
+        {
+          stepNo: newStepNo,
+          name: `Step ${newStepNo}`,
+          approvalType: "ROLE",
+          mandatory: true,
+          parallelApproval: false,
+          finalStep: false
+        }
+      ]
+    });
+  };
+
+  const handleRemoveStep = (index: number) => {
+    const newSteps = [...formData.steps];
+    newSteps.splice(index, 1);
+    setFormData({ ...formData, steps: newSteps });
+  };
+
+  const handleStepChange = (index: number, field: keyof WorkflowStepFormData, value: any) => {
+    const newSteps = [...formData.steps];
+    const step: any = { ...newSteps[index], [field]: value };
+    newSteps[index] = step;
+    setFormData({ ...formData, steps: newSteps });
+  };
+
+  // --- RULES MANAGEMENT ---
+  const handleAddRule = () => {
+    setFormData({
+      ...formData,
+      rules: [
+        ...formData.rules,
+        {
+          fieldName: "amount",
+          operator: ">",
+          value1: "0",
+          priority: 1
+        }
+      ]
+    });
+  };
+
+  const handleRemoveRule = (index: number) => {
+    const newRules = [...formData.rules];
+    newRules.splice(index, 1);
+    setFormData({ ...formData, rules: newRules });
+  };
+
+  const handleRuleChange = (index: number, field: keyof WorkflowRuleFormData, value: any) => {
+    const newRules = [...formData.rules];
+    const rule: any = { ...newRules[index], [field]: value };
+    newRules[index] = rule;
+    setFormData({ ...formData, rules: newRules });
+  };
+
+  // --- SAVE ---
+  const handleSave = async () => {
+    if (!formData.code || !formData.name) {
+      setError("Code and Name are required");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setError("");
+
+    try {
+      if (mode === "edit" && effectiveId) {
+        await updateWorkflowDefinition(effectiveId, formData);
+      } else {
+        await createWorkflowDefinition(formData);
+      }
+      
+      router.back();
+    } catch (err: any) {
+      console.error(err);
+      setError(err.message || "Failed to save. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  if (loading) {
+    return <div className="flex h-screen items-center justify-center bg-slate-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 p-10 font-sans">
+      <div className="mx-auto max-w-5xl rounded-2xl bg-white p-8 shadow-sm border border-slate-100">
+        <div className="mb-8 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <button onClick={() => router.back()} className="rounded-full p-2 hover:bg-slate-100 text-slate-500 transition-colors">
+              <ArrowLeft size={20} />
+            </button>
+            <h1 className="text-xl font-bold tracking-tight text-slate-900">
+              {mode === "create" ? "Create Workflow" : "Edit Workflow"}
+            </h1>
+          </div>
+          <button
+            onClick={handleSave}
+            disabled={isSubmitting}
+            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white transition-all hover:bg-indigo-700 shadow-md shadow-indigo-600/10 disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {isSubmitting ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
+            {isSubmitting ? "Saving..." : "Save"}
+          </button>
+        </div>
+
+        {error && (
+          <div className="mb-6 rounded-lg bg-red-50 p-4 text-sm text-red-600 border border-red-100">
+            {error}
+          </div>
+        )}
+
+        <div className="mb-8 border-b border-slate-200">
+          <nav className="-mb-px flex space-x-8">
+            {["general", "steps", "rules"].map((tab) => (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab as any)}
+                className={`whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium ${
+                  activeTab === tab
+                    ? "border-indigo-500 text-indigo-600"
+                    : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
+                }`}
+              >
+                {tab.charAt(0).toUpperCase() + tab.slice(1)}
+              </button>
+            ))}
+          </nav>
+        </div>
+
+        {activeTab === "general" && (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            <div>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Code</label>
+              <input
+                type="text"
+                name="code"
+                value={formData.code}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
+                placeholder="e.g. PO_APPROVAL"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Name</label>
+              <input
+                type="text"
+                name="name"
+                value={formData.name}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
+                placeholder="e.g. Purchase Order Approval"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Module</label>
+              <input
+                type="text"
+                name="module"
+                value={formData.module}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
+                placeholder="e.g. Procurement"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Entity Name</label>
+              <input
+                type="text"
+                name="entityName"
+                value={formData.entityName}
+                onChange={handleChange}
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
+                placeholder="e.g. PurchaseOrder"
+              />
+            </div>
+            
+            <div className="col-span-1 md:col-span-2 lg:col-span-3 grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
+              <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
+                <input type="checkbox" name="active" checked={formData.active} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
+                <span className="text-sm font-semibold text-slate-700">Active</span>
+              </label>
+              <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
+                <input type="checkbox" name="autoApprove" checked={formData.autoApprove} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
+                <span className="text-sm font-semibold text-slate-700">Auto Approve</span>
+              </label>
+              <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
+                <input type="checkbox" name="allowReject" checked={formData.allowReject} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
+                <span className="text-sm font-semibold text-slate-700">Allow Reject</span>
+              </label>
+              <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
+                <input type="checkbox" name="allowSendBack" checked={formData.allowSendBack} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
+                <span className="text-sm font-semibold text-slate-700">Allow Send Back</span>
+              </label>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "steps" && (
+          <div>
+            <div className="flex justify-end mb-4">
+              <button onClick={handleAddStep} className="flex items-center gap-2 text-sm font-bold text-indigo-600 hover:text-indigo-800 transition-colors">
+                <Plus size={16} /> Add Step
+              </button>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-sm whitespace-nowrap">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Step No</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Name</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Type</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Role/User ID</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs text-center">Final</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {formData.steps.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">No steps defined. Click "Add Step".</td>
+                    </tr>
+                  ) : formData.steps.map((row, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50/50">
+                      <td className="px-4 py-3">
+                        <input type="number" value={row.stepNo} onChange={(e) => handleStepChange(idx, 'stepNo', parseInt(e.target.value))} className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <input type="text" value={row.name} onChange={(e) => handleStepChange(idx, 'name', e.target.value)} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <select value={row.approvalType} onChange={(e) => handleStepChange(idx, 'approvalType', e.target.value)} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                          <option value="ROLE">Role</option>
+                          <option value="USER">User</option>
+                          <option value="DYNAMIC">Dynamic</option>
+                        </select>
+                      </td>
+                      <td className="px-4 py-3">
+                        {row.approvalType === 'ROLE' && (
+                          <input type="number" placeholder="Role ID" value={row.roleId || ''} onChange={(e) => handleStepChange(idx, 'roleId', parseInt(e.target.value))} className="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        )}
+                        {row.approvalType === 'USER' && (
+                          <input type="number" placeholder="User ID" value={row.userId || ''} onChange={(e) => handleStepChange(idx, 'userId', parseInt(e.target.value))} className="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        )}
+                        {row.approvalType === 'DYNAMIC' && <span className="text-slate-400 italic">Determined at runtime</span>}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <input type="checkbox" checked={row.finalStep} onChange={(e) => handleStepChange(idx, 'finalStep', e.target.checked)} className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <button onClick={() => handleRemoveStep(idx)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"><Trash2 size={16} /></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {activeTab === "rules" && (
+          <div>
+            <div className="flex justify-end mb-4">
+              <button onClick={handleAddRule} className="flex items-center gap-2 text-sm font-bold text-indigo-600 hover:text-indigo-800 transition-colors">
+                <Plus size={16} /> Add Rule
+              </button>
+            </div>
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-sm whitespace-nowrap">
+                <thead className="bg-slate-50 text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Priority</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Step No Target</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Field</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Operator</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Value</th>
+                    <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {formData.rules.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-4 py-8 text-center text-slate-500">No rules defined. Workflow will execute sequentially.</td>
+                    </tr>
+                  ) : formData.rules.map((row, idx) => (
+                    <tr key={idx} className="hover:bg-slate-50/50">
+                      <td className="px-4 py-3">
+                        <input type="number" value={row.priority} onChange={(e) => handleRuleChange(idx, 'priority', parseInt(e.target.value))} className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <select value={row.stepId || ""} onChange={(e) => handleRuleChange(idx, 'stepId', parseInt(e.target.value))} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                          <option value="">Select Step...</option>
+                          {formData.steps.map(s => (
+                            <option key={s.stepNo} value={s.stepNo}>Step {s.stepNo} - {s.name}</option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-4 py-3">
+                        <input type="text" value={row.fieldName} onChange={(e) => handleRuleChange(idx, 'fieldName', e.target.value)} placeholder="e.g. amount" className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <select value={row.operator} onChange={(e) => handleRuleChange(idx, 'operator', e.target.value)} className="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                          <option value=">">&gt;</option>
+                          <option value="<">&lt;</option>
+                          <option value=">=">&gt;=</option>
+                          <option value="<=">&lt;=</option>
+                          <option value="==">==</option>
+                          <option value="!=">!=</option>
+                        </select>
+                      </td>
+                      <td className="px-4 py-3">
+                        <input type="text" value={row.value1} onChange={(e) => handleRuleChange(idx, 'value1', e.target.value)} placeholder="e.g. 50000" className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                      </td>
+                      <td className="px-4 py-3">
+                        <button onClick={() => handleRemoveRule(idx)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"><Trash2 size={16} /></button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+      </div>
+    </div>
+  );
+}
