@@ -27,6 +27,15 @@ export default function BankAccountListPage() {
     }
   };
 
+  const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
+    if (mode === "create") {
+      router.push(`/finance/bank-account/new`);
+    } else if (item && item.id) {
+      const modeQuery = mode === "view" ? "?mode=view" : "";
+      router.push(`/finance/bank-account/${item.id}${modeQuery}`);
+    }
+  };
+
   const handleDelete = async (id: number) => {
     if (confirm("Are you sure you want to delete this bank account?")) {
       try {
@@ -56,7 +65,7 @@ export default function BankAccountListPage() {
         </div>
 
         <Link
-          href="/finance/bank-account/manage"
+          href="/finance/bank-account/new"
           className="flex items-center justify-center gap-2 rounded-lg bg-accent-blue px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-accent-blue/20 transition-all hover:bg-blue-700"
         >
           <Plus size={18} />
@@ -136,7 +145,7 @@ export default function BankAccountListPage() {
                     <td className="px-6 py-4 text-right">
                       <div className="flex items-center justify-end gap-2 opacity-0 transition-opacity group-hover:opacity-100">
                         <Link
-                          href={`/finance/bank-account/manage?mode=edit&id=${record.id}`}
+                          href={`/finance/bank-account/${record.id}`}
                           className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-white hover:text-accent-blue hover:shadow-sm hover:shadow-slate-200"
                         >
                           <Edit size={16} />

@@ -21,7 +21,7 @@ const columns: Column<any>[] = [
   {
     header: "Category",
     key: "category",
-    render: (record) => <Badge variant="blue">{record.category}</Badge>,
+    render: (record) => <Badge variant="blue">{record.category?.name || "Uncategorized"}</Badge>,
   },
   {
     header: "Price (৳)",
@@ -59,9 +59,11 @@ export default function MenuItemsPage() {
   }, [searchTerm]);
 
   const goToManage = (mode: "create" | "edit", id?: string) => {
-    const params = new URLSearchParams({ mode });
-    if (id) params.set("id", id);
-    router.push("/restaurant-pos/items/manage?" + params.toString());
+    if (mode === "create") {
+      router.push("/restaurant-pos/items/new");
+    } else if (id) {
+      router.push(`/restaurant-pos/items/${id}`);
+    }
   };
 
   return (

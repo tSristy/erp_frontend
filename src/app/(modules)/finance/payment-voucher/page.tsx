@@ -62,7 +62,8 @@ export default function PaymentVoucherPage() {
     if (mode === "create") {
       router.push(`/finance/payment-voucher/new`);
     } else if (item && item.id) {
-      router.push(`/finance/payment-voucher/${item.id}?mode=${mode}`);
+      const modeQuery = mode === "view" ? "?mode=view" : "";
+      router.push(`/finance/payment-voucher/${item.id}${modeQuery}`);
     }
   };
 

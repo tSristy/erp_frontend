@@ -14,11 +14,10 @@ const simpleInputClasses =
 const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
-function ManageContent() {
+import type { FinanceFormMode } from "@/types/finance/finance";
+
+export default function ProfitCenterForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const mode = searchParams.get("mode") ?? "create";
-  const id = searchParams.get("id");
   const isView = mode === "view";
 
   const [formData, setFormData] = useState<ProfitCenterRecord>({
@@ -226,10 +225,4 @@ function ManageContent() {
   );
 }
 
-export default function ManagePage() {
-  return (
-    <Suspense fallback={<div className="p-10 text-sm text-slate-400">Loading form...</div>}>
-      <ManageContent />
-    </Suspense>
-  );
-}
+

@@ -16,12 +16,10 @@ const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+import type { FinanceFormMode } from "@/types/finance/finance";
 
-function ManageContent() {
+export default function BankAccountForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const mode = searchParams.get("mode") ?? "create";
-  const id = searchParams.get("id");
   const isView = mode === "view";
 
   const [formData, setFormData] = useState<BankAccountRecord>({
@@ -284,10 +282,4 @@ function ManageContent() {
   );
 }
 
-export default function ManagePage() {
-  return (
-    <Suspense fallback={<div className="p-10 text-sm text-slate-400">Loading form...</div>}>
-      <ManageContent />
-    </Suspense>
-  );
-}
+

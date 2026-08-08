@@ -288,7 +288,7 @@ function JournalEntryManageForm({
         await createJournalEntry(payload);
       }
 
-      router.push("/finance/journalentry");
+      router.push("/finance/journal-voucher");
       router.refresh();
     } catch (error) {
       console.error(

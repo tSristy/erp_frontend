@@ -62,7 +62,8 @@ export default function PaymentReceiptPage() {
     if (mode === "create") {
       router.push(`/finance/payment-receipt/new`);
     } else if (item && item.id) {
-      router.push(`/finance/payment-receipt/${item.id}?mode=${mode}`);
+      const modeQuery = mode === "view" ? "?mode=view" : "";
+      router.push(`/finance/payment-receipt/${item.id}${modeQuery}`);
     }
   };
 

@@ -5,15 +5,38 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Save } from "lucide-react";
 import { getMockRestaurantProducts, saveRestaurantProduct } from "@/services/restaurant-pos/restaurant-service";
 
-export default function ManageMenuItemPage() {
+import { api } from "@/utils/api.service";
+
+export default function ManageMenuItemPage({ mode = "create", id = null }: { mode?: string, id?: string | null }) {
   const router = useRouter();
   
-  const [formData, setFormData] = useState<any>({ value: "", label: "", price: 0, category: "Mains" });
+  const [formData, setFormData] = useState<any>({ value: "", label: "", price: 0, category: "" });
+  const [originalProduct, setOriginalProduct] = useState<any>(null);
+  const [categories, setCategories] = useState<any[]>([]);
+
+  useEffect(() => {
+    api.get("/api/categories").then(res => {
+      if (res.success && res.data) {
+        setCategories(res.data);
+      }
+    });
+  }, []);
 
   useEffect(() => {
     if (mode === "edit" && id) {
-      const existing = getMockRestaurantProducts().find(p => p.value === id);
-      if (existing) setFormData(existing);
+      api.get(`/api/products/${id}`).then(res => {
+        if (res.success && res.data) {
+           setOriginalProduct(res.data);
+           setFormData({
+             id: res.data.id,
+             sku: res.data.sku,
+             code: res.data.code,
+             label: res.data.name,
+             price: res.data.price,
+             category: res.data.category?.id || "",
+           });
+        }
+      });
     }
   }, [mode, id]);
 
@@ -21,9 +44,27 @@ export default function ManageMenuItemPage() {
     setFormData((prev: any) => ({ ...prev, [key]: val }));
   };
 
-  const handleSave = () => {
-    saveRestaurantProduct({ ...formData, price: Number(formData.price) });
-    router.push("/restaurant-pos/items");
+  const handleSave = async () => {
+    try {
+      let payload: any = {
+        name: formData.label,
+        sku: formData.sku || `MENU-${Date.now()}`,
+        code: formData.code || `MENU-${Date.now()}`,
+        price: Number(formData.price),
+        category: formData.category ? { id: Number(formData.category) } : null,
+        productType: "GOODS",
+        inventoryItem: false,
+        saleable: true,
+        active: true
+      };
+      if (mode === "edit" && id) {
+        payload = { ...originalProduct, ...payload };
+        await api.put(`/api/products/${id}`, payload);
+      } else {
+        await api.post(`/api/products`, payload);
+      }
+      router.push("/restaurant-pos/items");
+    } catch (e) { console.error(e); }
   };
 
   return (
@@ -51,7 +92,7 @@ export default function ManageMenuItemPage() {
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Item Name</label>
             <input
               type="text"
-              value={formData.label}
+              value={formData.label || ""}
               onChange={(e) => handleChange("label", e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-slate-400"
               placeholder="e.g. Classic Cheeseburger"
@@ -61,16 +102,14 @@ export default function ManageMenuItemPage() {
           <div>
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Category</label>
             <select
-              value={formData.category}
+              value={formData.category || ""}
               onChange={(e) => handleChange("category", e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-slate-400"
             >
-              <option value="Starters">Starters</option>
-              <option value="Mains">Mains</option>
-              <option value="Pizza">Pizza</option>
-              <option value="Pasta">Pasta</option>
-              <option value="Drinks">Drinks</option>
-              <option value="Desserts">Desserts</option>
+              <option value="">Select a category</option>
+              {categories.map(c => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
             </select>
           </div>
 
@@ -78,7 +117,7 @@ export default function ManageMenuItemPage() {
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Price (৳)</label>
             <input
               type="number"
-              value={formData.price}
+              value={formData.price ?? 0}
               onChange={(e) => handleChange("price", e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-slate-400"
             />

@@ -105,11 +105,12 @@ export default function ProfitCenterPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: ProfitCenterRecord) => {
-    const params = new URLSearchParams({ mode });
-    if (item) {
-      params.set("id", String(item.id));
+    if (mode === "create") {
+      router.push(`/finance/profit-center/new`);
+    } else if (item && item.id) {
+      const modeQuery = mode === "view" ? "?mode=view" : "";
+      router.push(`/finance/profit-center/${item.id}${modeQuery}`);
     }
-    router.push(`/finance/profit-center/manage?${params.toString()}`);
   };
 
   return (

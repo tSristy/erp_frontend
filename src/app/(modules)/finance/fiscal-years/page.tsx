@@ -1,104 +1,160 @@
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
-import { FiscalYearService, FiscalYearDTO } from '@/services/finance/fiscal-year.service';
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
+import { DataTable, type Column } from "@/components/ui/DataTable";
+import { Badge } from "@/components/ui/Badge";
+import type { FiscalYearData } from "@/types/finance/finance";
+import { fetchFiscalYears } from "@/services/finance/finance-service";
 
-export default function FiscalYearsPage() {
+const columns: Column<FiscalYearData>[] = [
+  {
+    header: "Fiscal Year",
+    key: "yearCode",
+    render: (record) => (
+      <div className="flex flex-col">
+        <span className="font-semibold leading-tight text-slate-900">{record.yearCode}</span>
+        <span className="text-[11px] text-slate-500">{record.startDate} to {record.endDate}</span>
+      </div>
+    ),
+  },
+  { header: "Periods", key: "totalPeriods", className: "font-semibold text-slate-700" },
+  { header: "Active", key: "active", render: (record) => <Badge variant={record.active ? "success" : "neutral"}>{record.active ? "Active" : "Inactive"}</Badge> },
+  { header: "Closed", key: "closed", render: (record) => <Badge variant={record.closed ? "warning" : "blue"}>{record.closed ? "Closed" : "Open"}</Badge> },
+];
+
+export default function FiscalyearPage() {
   const router = useRouter();
-  const [years, setYears] = useState<FiscalYearDTO[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState<FiscalYearData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
 
-  const fetchYears = async () => {
-    try {
-      setLoading(true);
-      const data = await FiscalYearService.getAll();
-      setYears(data);
-    } catch (error) {
-      console.error("Failed to fetch fiscal years", error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const itemsPerPage = 10;
+  const permissions = ["finance-create", "finance-edit", "finance-view", "finance-delete"];
+  const canCreate = permissions.includes("finance-create");
+  const canEdit = permissions.includes("finance-edit");
+  const canDelete = permissions.includes("finance-delete");
 
   useEffect(() => {
-    fetchYears();
-  }, []);
+    let cancelled = false;
 
-  const handleDelete = async (id: number) => {
-    if (confirm("Are you sure you want to delete this fiscal year and all its periods?")) {
+    async function loadRecords() {
       try {
-        await FiscalYearService.delete(id);
-        fetchYears();
+        setLoading(true);
+        const result = await fetchFiscalYears({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+        if (!cancelled) {
+          setData(result.data);
+          setTotalItems(result.total);
+        }
       } catch (error) {
-        console.error("Failed to delete", error);
+        console.error(error);
+
+        if (!cancelled) {
+          setData([]);
+          setTotalItems(0);
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
       }
     }
+
+    loadRecords();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, searchTerm]);
+
+  const goToManage = (mode: "create" | "edit" | "view", item?: FiscalYearData) => {
+    if (mode === "create") {
+      router.push("/finance/fiscal-years/new");
+      return;
+    }
+
+    if (!item) return;
+
+    const modeQuery = mode === "view" ? "?mode=view" : "";
+    router.push(`/finance/fiscal-years/${item.id}${modeQuery}`);
   };
 
   return (
-    <div className="p-6 space-y-6">
-      <div className="flex justify-between items-center">
-        <h1 className="text-3xl font-bold text-gray-900 tracking-tight">Fiscal Years</h1>
-        <button 
-          onClick={() => router.push('/finance/fiscal-years/manage')}
-          className="flex items-center space-x-2 px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 shadow-sm font-medium"
-        >
-          <span>+ New Fiscal Year</span>
-        </button>
+    <div className="min-h-screen bg-white p-10 font-sans">
+      <div className="mb-10 flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Fiscal Year Management</h1>
+          <p className="text-xs font-medium text-slate-500">Maintain fiscal years and fiscal periods.</p>
+        </div>
+
+        {canCreate && (
+          <button
+            type="button"
+            onClick={() => goToManage("create")}
+            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+          >
+            <Plus size={16} strokeWidth={3} />
+            Add Fiscal Year
+          </button>
+        )}
       </div>
 
-      <div className="bg-white rounded-lg shadow-sm border border-gray-200 overflow-hidden">
-        <table className="min-w-full divide-y divide-gray-200">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Year Code</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Dates</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Periods</th>
-              <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-              <th className="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
-            </tr>
-          </thead>
-          <tbody className="bg-white divide-y divide-gray-200">
-            {loading ? (
-              <tr><td colSpan={5} className="px-6 py-4 text-center">Loading...</td></tr>
-            ) : years.length === 0 ? (
-              <tr><td colSpan={5} className="px-6 py-4 text-center text-gray-500">No fiscal years found.</td></tr>
-            ) : (
-              years.map((year) => (
-                <tr key={year.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">{year.yearCode}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {year.startDate} to {year.endDate}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
-                    {year.lines?.length || 0} Periods
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${year.closed ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'}`}>
-                      {year.closed ? 'Closed' : 'Open'}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
-                    <button 
-                      onClick={() => router.push(`/finance/fiscal-years/manage?id=${year.id}`)} 
-                      className="text-blue-600 hover:text-blue-900 mr-4 font-medium"
-                    >
-                      Edit
-                    </button>
-                    <button 
-                      onClick={() => year.id && handleDelete(year.id)} 
-                      className="text-red-600 hover:text-red-900 font-medium"
-                    >
-                      Delete
-                    </button>
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
+      <div className="relative mb-6">
+        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+        <input
+          type="text"
+          value={searchTerm}
+          onChange={(event) => {
+            setSearchTerm(event.target.value);
+            setCurrentPage(1);
+          }}
+          placeholder="Search by year code or date..."
+          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
+        />
       </div>
+
+      <div className="mb-8 flex items-center gap-2">
+        <button className="rounded-lg border border-slate-200 p-2 text-slate-500 transition-colors hover:bg-slate-50">
+          <Filter size={18} />
+        </button>
+        <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
+          Finance <X size={14} className="cursor-pointer" />
+        </div>
+        {['Status', 'Period'].map((filter) => (
+          <button
+            key={filter}
+            className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
+          >
+            {filter} <ChevronDown size={14} />
+          </button>
+        ))}
+      </div>
+
+      {loading ? (
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Synchronizing with server...
+          </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={data}
+          currentPage={currentPage}
+          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+          onPageChange={setCurrentPage}
+          totalItems={totalItems}
+          itemsPerPage={itemsPerPage}
+          onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
+          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onView={(record) => goToManage("view", record)}
+        />
+      )}
     </div>
   );
 }

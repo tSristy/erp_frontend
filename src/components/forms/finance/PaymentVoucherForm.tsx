@@ -3,30 +3,28 @@
 import React, { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Save, Plus, Trash2 } from "lucide-react";
-import { getPaymentReceiptById, createPaymentReceipt } from "@/services/finance/payment-receipt-service";
-import { getUnpaidSalesInvoices } from "@/services/sales/sales-invoice-service";
+import { getPaymentVoucherById, createPaymentVoucher } from "@/services/finance/payment-voucher-service";
+import { getUnpaidPurchaseInvoices } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartners } from "@/services/inventory/inventory-service";
 import { fetchBankAccounts } from "@/services/finance/bank-account-service";
 import { Input } from "@/components/ui/Input";
+import type { FinanceFormMode } from "@/types/finance/finance";
 
-export default function ManagePage() {
+export default function PaymentVoucherForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const mode = searchParams.get("mode") || "create";
-  const id = searchParams.get("id");
 
   const [formData, setFormData] = useState<any>({
-    receiptNo: "",
-    receiptDate: new Date().toISOString().split('T')[0],
+    voucherNo: "",
+    voucherDate: new Date().toISOString().split('T')[0],
     totalAmount: 0,
     referenceNo: "",
     paymentMethod: "CASH",
-    customer: { id: null },
+    vendor: { id: null },
     bankAccount: { id: null },
     details: [],
   });
 
-  const [customers, setCustomers] = useState<any[]>([]);
+  const [vendors, setVendors] = useState<any[]>([]);
   const [bankAccounts, setBankAccounts] = useState<any[]>([]);
   const [unpaidInvoices, setUnpaidInvoices] = useState<any[]>([]);
   
@@ -42,8 +40,8 @@ export default function ManagePage() {
 
   const loadLookups = async () => {
     try {
-      const custRes = await fetchBusinessPartners({ limit: 1000, type: "INDIVIDUAL" }); // Or whatever query gets customers
-      setCustomers(custRes.data);
+      const vendorRes = await fetchBusinessPartners({ limit: 1000, type: "COMPANY" }); 
+      setVendors(vendorRes.data);
       const bankRes = await fetchBankAccounts({ limit: 1000 });
       setBankAccounts(bankRes.data);
     } catch (e) {
@@ -54,7 +52,7 @@ export default function ManagePage() {
   const loadData = async () => {
     try {
       setLoading(true);
-      const data = await getPaymentReceiptById(id as string);
+      const data = await getPaymentVoucherById(id as string);
       setFormData(data);
       if (data.details && data.details.length > 0) {
         setAllocationMode("MANUAL");
@@ -66,11 +64,11 @@ export default function ManagePage() {
     }
   };
 
-  const handleCustomerChange = async (customerId: string) => {
-    setFormData({ ...formData, customer: { id: customerId }, details: [] });
-    if (customerId) {
+  const handleVendorChange = async (vendorId: string) => {
+    setFormData({ ...formData, vendor: { id: vendorId }, details: [] });
+    if (vendorId) {
       try {
-        const invoices = await getUnpaidSalesInvoices(customerId);
+        const invoices = await getUnpaidPurchaseInvoices(vendorId);
         setUnpaidInvoices(invoices);
       } catch (e) {
         console.error("Failed to load unpaid invoices", e);
@@ -84,7 +82,7 @@ export default function ManagePage() {
   const addDetailRow = () => {
     setFormData({
       ...formData,
-      details: [...formData.details, { salesInvoice: { id: "" }, allocatedAmount: 0 }],
+      details: [...formData.details, { purchaseInvoice: { id: "" }, allocatedAmount: 0 }],
     });
   };
 
@@ -96,13 +94,12 @@ export default function ManagePage() {
 
   const updateDetailRow = (index: number, field: string, value: any) => {
     const newDetails = [...formData.details];
-    if (field === 'salesInvoiceId') {
-      newDetails[index].salesInvoice = { id: value };
+    if (field === 'purchaseInvoiceId') {
+      newDetails[index].purchaseInvoice = { id: value };
     } else {
       newDetails[index][field] = value;
     }
     
-    // Auto-calculate total amount based on allocations if manual mode
     if (allocationMode === "MANUAL") {
         const total = newDetails.reduce((sum, row) => sum + (Number(row.allocatedAmount) || 0), 0);
         setFormData({ ...formData, details: newDetails, totalAmount: total });
@@ -116,15 +113,15 @@ export default function ManagePage() {
     try {
       const payload = { ...formData };
       if (allocationMode === "FIFO") {
-        payload.details = null; // Let backend handle FIFO
+        payload.details = null; 
       }
       
       if (mode === "create") {
-        await createPaymentReceipt(payload);
+        await createPaymentVoucher(payload);
       } else {
         // update logic if applicable
       }
-      router.push(`/finance/payment-receipt`);
+      router.push(`/finance/payment-voucher`);
     } catch (error) {
       console.error(error);
     }
@@ -140,12 +137,12 @@ export default function ManagePage() {
           onClick={() => router.back()}
           className="mb-8 flex items-center gap-2 text-sm font-medium text-slate-500 hover:text-slate-900"
         >
-          <ArrowLeft size={16} /> Back to Payment Receipts
+          <ArrowLeft size={16} /> Back to Payment Vouchers
         </button>
 
         <div className="mb-8">
           <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            {mode === "create" ? "Create" : mode === "edit" ? "Edit" : "View"} Payment Receipt
+            {mode === "create" ? "Create" : mode === "edit" ? "Edit" : "View"} Payment Voucher
           </h1>
         </div>
 
@@ -157,33 +154,33 @@ export default function ManagePage() {
             
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <Input
-                label="Receipt No"
+                label="Voucher No"
                 placeholder="Auto-generated if left blank"
-                value={formData.receiptNo || ""}
-                onChange={(e) => setFormData({ ...formData, receiptNo: e.target.value })}
+                value={formData.voucherNo || ""}
+                onChange={(e) => setFormData({ ...formData, voucherNo: e.target.value })}
                 disabled={mode === "view"}
               />
               <Input
                 label="Date"
                 type="date"
-                value={formData.receiptDate || ""}
-                onChange={(e) => setFormData({ ...formData, receiptDate: e.target.value })}
+                value={formData.voucherDate || ""}
+                onChange={(e) => setFormData({ ...formData, voucherDate: e.target.value })}
                 disabled={mode === "view"}
                 required
               />
               
               <div>
-                <label className={labelClasses}>Customer</label>
+                <label className={labelClasses}>Vendor</label>
                 <select
                   className={simpleInputClasses}
-                  value={formData.customer?.id || ""}
-                  onChange={(e) => handleCustomerChange(e.target.value)}
+                  value={formData.vendor?.id || ""}
+                  onChange={(e) => handleVendorChange(e.target.value)}
                   disabled={mode === "view"}
                   required
                 >
-                  <option value="">Select Customer</option>
-                  {customers.map((c) => (
-                    <option key={c.id} value={c.id}>{c.name}</option>
+                  <option value="">Select Vendor</option>
+                  {vendors.map((v) => (
+                    <option key={v.id} value={v.id}>{v.name}</option>
                   ))}
                 </select>
               </div>
@@ -278,7 +275,7 @@ export default function ManagePage() {
                     <table className="w-full text-left text-sm text-slate-600">
                       <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
                         <tr>
-                          <th className="px-4 py-3">Sales Invoice</th>
+                          <th className="px-4 py-3">Purchase Invoice</th>
                           <th className="px-4 py-3">Unpaid Balance</th>
                           <th className="px-4 py-3">Allocated Amount</th>
                           {mode !== "view" && <th className="px-4 py-3 text-right">Action</th>}
@@ -286,15 +283,15 @@ export default function ManagePage() {
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {formData.details.map((detail: any, index: number) => {
-                          const inv = unpaidInvoices.find(i => i.id == detail.salesInvoice?.id);
+                          const inv = unpaidInvoices.find(i => i.id == detail.purchaseInvoice?.id);
                           const balance = inv ? (inv.totalAmount - (inv.paidAmount || 0)) : 0;
                           return (
                           <tr key={index}>
                             <td className="px-4 py-3">
                               <select
                                 className={simpleInputClasses}
-                                value={detail.salesInvoice?.id || ""}
-                                onChange={(e) => updateDetailRow(index, "salesInvoiceId", e.target.value)}
+                                value={detail.purchaseInvoice?.id || ""}
+                                onChange={(e) => updateDetailRow(index, "purchaseInvoiceId", e.target.value)}
                                 disabled={mode === "view"}
                               >
                                 <option value="">Select Invoice</option>
@@ -370,7 +367,7 @@ export default function ManagePage() {
                 type="submit"
                 className="flex items-center gap-2 rounded-xl bg-accent-blue px-6 py-2.5 text-sm font-semibold text-white shadow-md shadow-accent-blue/20 hover:bg-blue-700 hover:shadow-lg hover:shadow-accent-blue/30 transition-all"
               >
-                <Save size={16} /> Save Receipt
+                <Save size={16} /> Save Voucher
               </button>
             </div>
           )}

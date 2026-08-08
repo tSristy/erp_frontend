@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { CheckCircle2, AlertCircle, Clock, Users } from "lucide-react";
 import { restaurantSelectOptions } from "@/services/restaurant-pos/restaurant-service";
 import { api } from "@/utils/api.service";
 

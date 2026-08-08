@@ -71,14 +71,14 @@ export default function JournalentryPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", item?: JournalEntryData) => {
     if (mode === "create") {
-      router.push("/finance/journalentry/new");
+      router.push("/finance/journal-voucher/new");
       return;
     }
 
     if (!item) return;
 
     const modeQuery = mode === "view" ? "?mode=view" : "";
-    router.push(`/finance/journalentry/${item.id}${modeQuery}`);
+    router.push(`/finance/journal-voucher/${item.id}${modeQuery}`);
   };
 
   const handleDelete = async (item: JournalEntryData) => {
