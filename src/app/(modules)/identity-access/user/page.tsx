@@ -97,57 +97,31 @@ export default function UserListPage() {
   const loadRecords = useCallback(async () => {
     const requestId = ++requestSequence.current;
 
+    setLoading(true);
     try {
-      setLoading(true);
-<<<<<<< HEAD
-      try {
-        const result = await fetchUsers({
-          page: currentPage,
-          limit: itemsPerPage,
-          search: searchTerm,
-        });
-        setData(result.data);
-        setTotalItems(result.total);
-      } catch (error) {
-        console.error("Failed to fetch users", error);
-        setData([]);
-        setTotalItems(0);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    const timer = setTimeout(fetchData, 400); // debounce search
-    return () => clearTimeout(timer);
-=======
-      setErrorMessage("");
-
       const result = await fetchUsers({
         page: currentPage,
         limit: itemsPerPage,
         search: searchTerm,
       });
-
-      if (requestId !== requestSequence.current) return;
       setData(result.data);
       setTotalItems(result.total);
     } catch (error) {
-      if (requestId !== requestSequence.current) return;
-      console.error("Failed to fetch users:", error);
+      console.error("Failed to fetch users", error);
       setData([]);
       setTotalItems(0);
-      setErrorMessage(
-        error instanceof Error ? error.message : "Failed to fetch users.",
-      );
     } finally {
-      if (requestId === requestSequence.current) setLoading(false);
+      setLoading(false);
     }
->>>>>>> 641819ba947cca2b2e4feee6daaee924169dc0e0
   }, [currentPage, searchTerm]);
 
   useEffect(() => {
-    void loadRecords();
+    const timer = setTimeout(() => {
+      void loadRecords();
+    }, 400); // debounce search
+    
     return () => {
+      clearTimeout(timer);
       requestSequence.current += 1;
     };
   }, [loadRecords]);

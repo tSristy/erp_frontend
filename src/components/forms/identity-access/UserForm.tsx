@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { API_CONFIG } from "@/config/api";
 import {
   AlertCircle,
   Building2,

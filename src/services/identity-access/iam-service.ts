@@ -117,7 +117,7 @@ export const permissionsSeed: PermissionData[] = [
 export async function fetchUsers(params: FetchParams): Promise<UserListResponse> {
   const cleanSearch = params.search?.trim() ?? "";
   return fetchUsersFromErpApi({ ...params, search: cleanSearch });
-}
+};
 
 export async function fetchRoles(
   params: FetchParams,
@@ -224,8 +224,11 @@ async function fetchUsersFromErpApi({
     name: u.username,
     email: u.email || "",
     username: u.username,
-    Mobile: u.mobile || "",
-    status: u.active ? "Active" : "Inactive"
+    mobile: u.mobile || "",
+    status: u.active ? "Active" : "Inactive",
+    active: u.active,
+    locked: u.locked,
+    roles: u.roles || []
   }));
   
   return filterAndPaginate(data, { page, limit, search }, ["username", "email", "name"]);
@@ -342,7 +345,7 @@ export const userFormSeed: Record<string, UserFormData> = {
     locked: false,
     failedLoginAttempts: 0,
     roles: ["INVENTORY_MANAGER"],
-    companies: ["DEFAULT"],
+    companies: ["1"],
     branches: ["1"],
     warehouses: ["1", "2"],
     profitCenters: ["1"],
@@ -357,7 +360,7 @@ export const userFormSeed: Record<string, UserFormData> = {
     locked: false,
     failedLoginAttempts: 1,
     roles: ["SALES_OPERATOR"],
-    companies: ["DEFAULT", "ACME"],
+    companies: ["1", "2"],
     branches: ["1", "2"],
     warehouses: ["2"],
     profitCenters: ["1"],
@@ -372,7 +375,7 @@ export const userFormSeed: Record<string, UserFormData> = {
     locked: false,
     failedLoginAttempts: 3,
     roles: ["FINANCE_CONTROLLER"],
-    companies: ["DEFAULT"],
+    companies: ["1"],
     branches: ["1"],
     warehouses: [],
     profitCenters: ["2"],
@@ -388,8 +391,8 @@ export const userAssignmentOptions: Record<UserAssignmentKey, IamSelectOption[]>
     { value: "FINANCE_CONTROLLER", label: "Finance Controller", meta: "Finance module" },
   ],
   companies: [
-    { value: "DEFAULT", label: "Default Company", meta: "Primary company" },
-    { value: "ACME", label: "ACME Corp", meta: "Trading entity" },
+    { value: "1", label: "Default Company", meta: "Primary company" },
+    { value: "2", label: "ACME Corp", meta: "Trading entity" },
   ],
   branches: [
     { value: "1", label: "Dhaka Head Office", meta: "Dhanmondi" },
@@ -444,7 +447,7 @@ export async function fetchUserAssignmentOptions(): Promise<Record<UserAssignmen
   try {
     const rolesResult = await fetchRoles({ page: 1, limit: 100 });
     dynamicRoles = rolesResult.data.map(r => ({
-      value: r.code,
+      value: String(r.id),
       label: r.name || r.code,
       meta: "Role"
     }));
