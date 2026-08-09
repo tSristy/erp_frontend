@@ -1,14 +1,22 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ListTree, Save, Settings2, Undo2 } from "lucide-react";
 import {
-  findMenu,
-  fetchIamModules,
+  buildMenuPayload,
+  createMenu,
+  emptyMenuFormData,
   fetchMenus,
-} from "@/services/identity-access/iam-service";
-import type { IamModuleData, MenuData } from "@/types/identity-access/iam";
+  getMenuById,
+  updateMenu,
+} from "@/services/identity-access/menu-service";
+import { fetchIamModuleOptions } from "@/services/identity-access/module-service";
+import type {
+  IamSelectOption,
+  MenuData,
+  MenuFormData,
+} from "@/types/identity-access/iam";
 
 type MenuFormMode = "create" | "edit" | "view";
 
@@ -17,76 +25,130 @@ type MenuFormProps = {
   id?: string | null;
 };
 
-const emptyMenuFormData = {
-  id: 0,
-  code: "",
-  name: "",
-  path: "",
-  icon: "",
-  displayOrder: 10,
-  visible: true,
-  module: "",
-  parent: "",
-};
-
 const simpleInputClasses =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:bg-slate-50 disabled:text-slate-500";
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 
 const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
+function mergeCurrentModuleOption(
+  options: IamSelectOption[],
+  moduleId: string,
+): IamSelectOption[] {
+  const normalizedId = moduleId.trim();
+  if (!normalizedId || options.some((option) => option.value === normalizedId)) {
+    return options;
+  }
+
+  return [
+    ...options,
+    {
+      value: normalizedId,
+      label: `Module #${normalizedId}`,
+      meta: "Saved backend relation",
+    },
+  ];
+}
+
 export default function MenuForm({ mode = "create", id = null }: MenuFormProps) {
   const router = useRouter();
-
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(emptyMenuFormData);
-  const [isLoading, setIsLoading] = useState(true);
-  const [modules, setModules] = useState<IamModuleData[]>([]);
+  const [formData, setFormData] = useState<MenuFormData>(emptyMenuFormData);
+  const [modules, setModules] = useState<IamSelectOption[]>([]);
   const [menus, setMenus] = useState<MenuData[]>([]);
+  const [isLoading, setIsLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [lookupWarning, setLookupWarning] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadData() {
       try {
-        const modulesRes = await fetchIamModules({ page: 1, limit: 100 });
-        const mods = modulesRes.data;
-        setModules(mods);
+        setIsLoading(true);
+        setErrorMessage("");
+        setLookupWarning("");
 
-        if ((mode === "edit" || mode === "view") && id) {
-          const data = await findMenu(id);
-          if (data) {
-            setFormData(data);
-          }
-        } else if (mode === "create") {
-          if (mods.length > 0) {
-            setFormData((prev) => ({ ...prev, module: mods[0].code }));
-          }
+        let record: MenuFormData = { ...emptyMenuFormData };
+
+        if (mode !== "create") {
+          if (!id) throw new Error("Menu ID is required to load this record.");
+          record = await getMenuById(id);
+          if (cancelled) return;
+          setFormData(record);
+        } else {
+          setFormData(record);
         }
-      } catch (err) {
-        console.error(err);
+
+        const [moduleResult, menuResult] = await Promise.allSettled([
+          fetchIamModuleOptions(),
+          fetchMenus({ page: 1, limit: 1000, search: "" }),
+        ]);
+
+        if (cancelled) return;
+
+        const warnings: string[] = [];
+
+        if (moduleResult.status === "fulfilled") {
+          const availableModules = mergeCurrentModuleOption(
+            moduleResult.value,
+            record.moduleId,
+          );
+          setModules(availableModules);
+
+          if (mode === "create" && !record.moduleId) {
+            const firstEnabled =
+              availableModules.find((option) => !option.disabled) ??
+              availableModules[0];
+            if (firstEnabled) {
+              setFormData((current) => ({
+                ...current,
+                moduleId: firstEnabled.value,
+              }));
+            }
+          }
+        } else {
+          console.error("Failed to fetch modules for menu:", moduleResult.reason);
+          setModules(mergeCurrentModuleOption([], record.moduleId));
+          warnings.push(
+            moduleResult.reason instanceof Error
+              ? moduleResult.reason.message
+              : "Failed to fetch modules.",
+          );
+        }
+
+        if (menuResult.status === "fulfilled") {
+          setMenus(menuResult.value.data);
+        } else {
+          console.error("Failed to fetch parent menus:", menuResult.reason);
+          setMenus([]);
+          warnings.push(
+            menuResult.reason instanceof Error
+              ? menuResult.reason.message
+              : "Failed to fetch parent menus.",
+          );
+        }
+
+        setLookupWarning(Array.from(new Set(warnings)).join(" "));
+      } catch (error) {
+        if (cancelled) return;
+        console.error("Failed to load menu data:", error);
+        setErrorMessage(
+          error instanceof Error ? error.message : "Failed to load menu data.",
+        );
       } finally {
-        setIsLoading(false);
+        if (!cancelled) setIsLoading(false);
       }
     }
-    loadData();
-  }, [mode, id]);
 
-  useEffect(() => {
-    async function loadMenus() {
-      if (formData.module) {
-        try {
-          const menusRes = await fetchMenus({ page: 1, limit: 100, moduleCode: formData.module });
-          setMenus(menusRes.data);
-        } catch (err) {
-          console.error(err);
-        }
-      } else {
-        setMenus([]);
-      }
-    }
-    loadMenus();
-  }, [formData.module]);
+    void loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Menu";
@@ -94,7 +156,51 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
     return "Create New Menu";
   }, [isEditMode, isViewMode]);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const parentMenus = useMemo(() => {
+    const selectedModule = modules.find(
+      (module) => module.value === formData.moduleId,
+    );
+    const moduleAliases = new Set(
+      [
+        selectedModule?.label,
+        selectedModule?.value,
+        ...(selectedModule?.aliases ?? []),
+      ]
+        .filter(Boolean)
+        .map((value) => String(value).trim().toLowerCase()),
+    );
+
+    return menus.filter((menu) => {
+      if (id && String(menu.id) === String(id)) return false;
+      if (!formData.moduleId) return true;
+      if (menu.moduleId) return menu.moduleId === formData.moduleId;
+      if (!menu.module) return true;
+      return moduleAliases.has(menu.module.trim().toLowerCase());
+    });
+  }, [formData.moduleId, id, menus, modules]);
+
+  const parentOptions = useMemo(() => {
+    const options = parentMenus.map((menu) => ({
+      value: String(menu.id),
+      label: menu.name || menu.code || `Menu #${menu.id}`,
+      meta: menu.code,
+    }));
+
+    if (
+      formData.parentId &&
+      !options.some((option) => option.value === formData.parentId)
+    ) {
+      options.push({
+        value: formData.parentId,
+        label: `Menu #${formData.parentId}`,
+        meta: "Saved backend relation",
+      });
+    }
+
+    return options;
+  }, [formData.parentId, parentMenus]);
+
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -102,14 +208,50 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
       return;
     }
 
-    console.log(isEditMode ? "Updating Menu:" : "Creating Menu:", {
-      ...formData,
-      recordId: id,
-    });
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      const payload = buildMenuPayload(formData);
+
+      if (isEditMode) {
+        if (!id) throw new Error("Menu ID is required to update this record.");
+        await updateMenu(id, payload);
+      } else {
+        await createMenu(payload);
+      }
+
+      router.push("/identity-access/menu");
+      router.refresh();
+    } catch (error) {
+      console.error(
+        isEditMode ? "Failed to update menu:" : "Failed to create menu:",
+        error,
+      );
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update menu."
+            : "Failed to create menu.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (isLoading) {
-    return <div className="p-10 text-slate-500">Loading menu...</div>;
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading menu data...
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -140,14 +282,27 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
             <button
               type="submit"
               form="menu-form"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              Save now
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
+      {lookupWarning && (
+        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+          {lookupWarning} Existing menu data remains available.
+        </div>
+      )}
 
       <form
         id="menu-form"
@@ -169,12 +324,16 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
               <div>
                 <label className={labelClasses}>Menu Code</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
+                  required
                   className={simpleInputClasses}
                   placeholder="IAM_USER"
                   value={formData.code}
                   onChange={(event) =>
-                    setFormData({ ...formData, code: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      code: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -182,12 +341,16 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
               <div>
                 <label className={labelClasses}>Menu Name</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
+                  required
                   className={simpleInputClasses}
                   placeholder="User Management"
                   value={formData.name}
                   onChange={(event) =>
-                    setFormData({ ...formData, name: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      name: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -195,12 +358,16 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
               <div>
                 <label className={labelClasses}>Path</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
+                  required
                   className={simpleInputClasses}
                   placeholder="/identity-access/user"
                   value={formData.path}
                   onChange={(event) =>
-                    setFormData({ ...formData, path: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      path: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -208,51 +375,103 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
               <div>
                 <label className={labelClasses}>Icon</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   className={simpleInputClasses}
                   placeholder="UserRound"
                   value={formData.icon}
                   onChange={(event) =>
-                    setFormData({ ...formData, icon: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      icon: event.target.value,
+                    }))
                   }
                 />
               </div>
 
               <div>
                 <label className={labelClasses}>Module</label>
-                <select
-                  disabled={isViewMode}
-                  className={simpleInputClasses}
-                  value={formData.module}
-                  onChange={(event) =>
-                    setFormData({ ...formData, module: event.target.value })
-                  }
-                >
-                  {modules.map((module) => (
-                    <option key={module.code} value={module.code}>
-                      {module.name}
-                    </option>
-                  ))}
-                </select>
+                {modules.length > 0 ? (
+                  <select
+                    disabled={isViewMode || saving}
+                    required
+                    className={simpleInputClasses}
+                    value={formData.moduleId}
+                    onChange={(event) =>
+                      setFormData((current) => ({
+                        ...current,
+                        moduleId: event.target.value,
+                        parentId: "",
+                      }))
+                    }
+                  >
+                    <option value="" disabled>Select module</option>
+                    {modules.map((module) => (
+                      <option
+                        key={module.value}
+                        value={module.value}
+                        disabled={module.disabled && module.value !== formData.moduleId}
+                      >
+                        {module.label}{module.meta ? ` · ${module.meta}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    disabled={isViewMode || saving}
+                    required
+                    type="number"
+                    min={1}
+                    className={simpleInputClasses}
+                    placeholder="Module ID"
+                    value={formData.moduleId}
+                    onChange={(event) =>
+                      setFormData((current) => ({
+                        ...current,
+                        moduleId: event.target.value,
+                        parentId: "",
+                      }))
+                    }
+                  />
+                )}
               </div>
 
               <div>
                 <label className={labelClasses}>Parent Menu</label>
-                <select
-                  disabled={isViewMode}
-                  className={simpleInputClasses}
-                  value={formData.parent}
-                  onChange={(event) =>
-                    setFormData({ ...formData, parent: event.target.value })
-                  }
-                >
-                  <option value="">No Parent</option>
-                  {menus.map((menu) => (
-                    <option key={menu.code} value={menu.code}>
-                      {menu.name}
-                    </option>
-                  ))}
-                </select>
+                {parentOptions.length > 0 || !lookupWarning ? (
+                  <select
+                    disabled={isViewMode || saving}
+                    className={simpleInputClasses}
+                    value={formData.parentId}
+                    onChange={(event) =>
+                      setFormData((current) => ({
+                        ...current,
+                        parentId: event.target.value,
+                      }))
+                    }
+                  >
+                    <option value="">No Parent</option>
+                    {parentOptions.map((menu) => (
+                      <option key={menu.value} value={menu.value}>
+                        {menu.label}{menu.meta ? ` · ${menu.meta}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <input
+                    disabled={isViewMode || saving}
+                    type="number"
+                    min={1}
+                    className={simpleInputClasses}
+                    placeholder="Optional parent menu ID"
+                    value={formData.parentId}
+                    onChange={(event) =>
+                      setFormData((current) => ({
+                        ...current,
+                        parentId: event.target.value,
+                      }))
+                    }
+                  />
+                )}
               </div>
             </div>
           </div>
@@ -271,15 +490,15 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
               <div>
                 <label className={labelClasses}>Display Order</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   type="number"
                   className={simpleInputClasses}
                   value={formData.displayOrder}
                   onChange={(event) =>
-                    setFormData({
-                      ...formData,
+                    setFormData((current) => ({
+                      ...current,
                       displayOrder: Number(event.target.value),
-                    })
+                    }))
                   }
                 />
               </div>
@@ -294,12 +513,15 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
                   </p>
                 </div>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   type="checkbox"
                   className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue"
                   checked={formData.visible}
                   onChange={(event) =>
-                    setFormData({ ...formData, visible: event.target.checked })
+                    setFormData((current) => ({
+                      ...current,
+                      visible: event.target.checked,
+                    }))
                   }
                 />
               </label>

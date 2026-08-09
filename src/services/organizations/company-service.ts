@@ -1,125 +1,19 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
+import type {
+  CompanyFormData,
+  CompanyListResponse,
+  CompanyPayload,
+  CompanyRecord,
+} from "@/types/organizations/company";
 
 type UnknownRecord = Record<string, unknown>;
 
-type FetchParams = {
+type FetchCompanyParams = {
   page?: number;
   limit?: number;
   search?: string;
 };
-
-function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
-  const payload = data as {
-    content?: T[];
-    records?: T[];
-    items?: T[];
-    results?: T[];
-    data?: T[];
-    totalElements?: number;
-    totalRecords?: number;
-    totalItems?: number;
-    total?: number;
-    length?: number;
-  };
-
-  const records =
-    payload?.content ||
-    payload?.records ||
-    payload?.items ||
-    payload?.results ||
-    payload?.data ||
-    (Array.isArray(data) ? data : []);
-
-  return {
-    data: records as T[],
-    total:
-      payload?.totalElements ||
-      payload?.totalRecords ||
-      payload?.totalItems ||
-      payload?.total ||
-      records.length ||
-      0,
-  };
-}
-
-function formatApiError(result: { status?: number; message?: string; error?: unknown }, fallback: string) {
-  if (typeof result.error === "string" && result.error.trim()) {
-    return `${fallback}: ${result.error}`;
-  }
-
-  if (result.error && typeof result.error === "object") {
-    const errorRecord = result.error as UnknownRecord;
-    const details = errorRecord.message || errorRecord.error || errorRecord.detail || errorRecord.path;
-
-    if (details) {
-      return `${fallback}: ${String(details)}`;
-    }
-
-    return `${fallback}: ${JSON.stringify(result.error)}`;
-  }
-
-  return result.message || fallback;
-}
-
-function toStringValue(value: unknown, fallback = "") {
-  if (value === null || value === undefined) return fallback;
-  return String(value);
-}
-
-function toBooleanValue(value: unknown, fallback = true) {
-  if (value === null || value === undefined) return fallback;
-  return Boolean(value);
-}
-
-function toNullableString(value: string | number | null | undefined) {
-  if (value === null || value === undefined) return undefined;
-  const trimmedValue = String(value).trim();
-  return trimmedValue ? trimmedValue : undefined;
-}
-
-function toNullableNumber(value: string | number | null | undefined) {
-  if (value === null || value === undefined || value === "") return undefined;
-  const numericValue = Number(value);
-  return Number.isFinite(numericValue) ? numericValue : undefined;
-}
-
-function readEntityValue(value: unknown, keys: string[] = ["id", "code", "name"]) {
-  if (value === null || value === undefined) return "";
-
-  if (typeof value === "object") {
-    const record = value as UnknownRecord;
-    for (const key of keys) {
-      if (record[key] !== null && record[key] !== undefined) {
-        return String(record[key]);
-      }
-    }
-    return "";
-  }
-
-  return String(value);
-}
-
-function readEntityLabel(value: unknown, fallback = "") {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === "object") {
-    const record = value as UnknownRecord;
-    return toStringValue(record.name ?? record.title ?? record.code ?? record.id, fallback);
-  }
-  return String(value);
-}
-
-function toApiPage(page: number | undefined) {
-  return Math.max(0, (page ?? 1) - 1);
-}
-
-function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
-  return Object.fromEntries(
-    Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
-  ) as T;
-}
-
-import type { CompanyFormData, CompanyPayload, CompanyRecord } from "@/types/organizations/company";
 
 const BASE_PATH = "/api/organization/companies";
 
@@ -149,14 +43,122 @@ export const emptyCompanyFormData: CompanyFormData = {
   endDate: "",
 };
 
-export function mapCompanyRecord(record: unknown, index = 0): CompanyRecord {
-  const item = (record || {}) as UnknownRecord;
+function toApiPage(page: number | undefined) {
+  return Math.max(0, (page ?? 1) - 1);
+}
+
+function toStringValue(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function toBooleanValue(value: unknown, fallback = true) {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+
+  const normalized = String(value).trim().toLowerCase();
+  if (["true", "1", "yes", "y", "active"].includes(normalized)) return true;
+  if (["false", "0", "no", "n", "inactive"].includes(normalized)) return false;
+  return fallback;
+}
+
+function toDateInputValue(value: unknown) {
+  const dateValue = toStringValue(value).trim();
+  if (!dateValue) return "";
+  return /^\d{4}-\d{2}-\d{2}/.test(dateValue) ? dateValue.slice(0, 10) : dateValue;
+}
+
+function toNullableString(value: string | number | null | undefined) {
+  if (value === null || value === undefined) return undefined;
+  const normalized = String(value).trim();
+  return normalized || undefined;
+}
+
+function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
+  ) as T;
+}
+
+function getObject(value: unknown): UnknownRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as UnknownRecord)
+    : null;
+}
+
+function normalizeCompanyListResponse(data: unknown): { data: unknown[]; total: number } {
+  if (Array.isArray(data)) {
+    return { data, total: data.length };
+  }
+
+  const root = getObject(data) ?? {};
+  const nestedData = getObject(root.data);
+  const payload = nestedData ?? root;
+
+  const records =
+    (Array.isArray(payload.content) && payload.content) ||
+    (Array.isArray(payload.records) && payload.records) ||
+    (Array.isArray(payload.items) && payload.items) ||
+    (Array.isArray(payload.results) && payload.results) ||
+    (Array.isArray(payload.data) && payload.data) ||
+    [];
+
+  const totalValue =
+    payload.totalElements ??
+    payload.totalRecords ??
+    payload.totalItems ??
+    payload.total ??
+    root.totalElements ??
+    root.totalRecords ??
+    root.totalItems ??
+    root.total ??
+    records.length;
+
+  const numericTotal = Number(totalValue);
+  return {
+    data: records,
+    total: Number.isFinite(numericTotal) ? numericTotal : records.length,
+  };
+}
+
+function formatApiError(
+  result: { status?: number; message?: string; error?: unknown },
+  fallback: string,
+) {
+  if (typeof result.error === "string" && result.error.trim()) {
+    return `${fallback}: ${result.error}`;
+  }
+
+  if (result.error && typeof result.error === "object") {
+    const errorRecord = result.error as UnknownRecord;
+    const details =
+      errorRecord.message ??
+      errorRecord.error ??
+      errorRecord.detail ??
+      errorRecord.path;
+
+    if (details) return `${fallback}: ${String(details)}`;
+    return `${fallback}: ${JSON.stringify(result.error)}`;
+  }
+
+  return result.message || fallback;
+}
+
+function getCompanyEndpoint(id: string | number) {
+  const normalizedId = String(id).trim();
+  if (!normalizedId) throw new Error("Company ID is required.");
+  return `${BASE_PATH}/${encodeURIComponent(normalizedId)}`;
+}
+
+export function mapCompanyRecord(record: unknown): CompanyRecord {
+  const item = getObject(record) ?? {};
 
   return {
-    id: toStringValue(item.id, `company-${index + 1}`),
+    id: toStringValue(item.id),
     code: toStringValue(item.code ?? item.companyCode),
     name: toStringValue(item.name ?? item.companyName),
-    shortName: toStringValue(item.shortName),
+    shortName: toStringValue(item.shortName ?? item.shortCode),
     email: toStringValue(item.email),
     phone: toStringValue(item.phone),
     mobile: toStringValue(item.mobile),
@@ -167,16 +169,16 @@ export function mapCompanyRecord(record: unknown, index = 0): CompanyRecord {
     city: toStringValue(item.city),
     zipCode: toStringValue(item.zipCode ?? item.postalCode),
     address: toStringValue(item.address),
-    taxNumber: toStringValue(item.taxNumber),
-    vatNumber: toStringValue(item.vatNumber),
-    tradeLicenseNo: toStringValue(item.tradeLicenseNo),
-    currencyCode: toStringValue(item.currencyCode, "BDT"),
-    timezone: toStringValue(item.timezone, "Asia/Dhaka"),
-    languageCode: toStringValue(item.languageCode, "en"),
-    logoUrl: toStringValue(item.logoUrl),
-    active: toBooleanValue(item.active, true),
-    startDate: toStringValue(item.startDate),
-    endDate: toStringValue(item.endDate),
+    taxNumber: toStringValue(item.taxNumber ?? item.tin),
+    vatNumber: toStringValue(item.vatNumber ?? item.bin),
+    tradeLicenseNo: toStringValue(item.tradeLicenseNo ?? item.tradeLicenseNumber),
+    currencyCode: toStringValue(item.currencyCode ?? item.currency, "BDT"),
+    timezone: toStringValue(item.timezone ?? item.timeZone, "Asia/Dhaka"),
+    languageCode: toStringValue(item.languageCode ?? item.language, "en"),
+    logoUrl: toStringValue(item.logoUrl ?? item.logo),
+    active: toBooleanValue(item.active ?? item.isActive, true),
+    startDate: toDateInputValue(item.startDate ?? item.effectiveFrom),
+    endDate: toDateInputValue(item.endDate ?? item.effectiveTo),
   };
 }
 
@@ -210,9 +212,18 @@ export function mapCompanyToFormData(record: unknown): CompanyFormData {
 }
 
 export function buildCompanyPayload(formData: CompanyFormData): CompanyPayload {
+  const code = formData.code.trim();
+  const name = formData.name.trim();
+
+  if (!code) throw new Error("Company code is required.");
+  if (!name) throw new Error("Company name is required.");
+  if (formData.startDate && formData.endDate && formData.endDate < formData.startDate) {
+    throw new Error("End date cannot be earlier than start date.");
+  }
+
   return cleanPayload({
-    code: formData.code.trim(),
-    name: formData.name.trim(),
+    code,
+    name,
     shortName: toNullableString(formData.shortName),
     email: toNullableString(formData.email),
     phone: toNullableString(formData.phone),
@@ -237,17 +248,28 @@ export function buildCompanyPayload(formData: CompanyFormData): CompanyPayload {
   });
 }
 
-export async function fetchCompanies(params: FetchParams = {}): Promise<InventoryListResponse<CompanyRecord>> {
+export async function fetchCompanies(
+  params: FetchCompanyParams = {},
+): Promise<CompanyListResponse> {
+  const pageSize = Math.max(1, params.limit ?? 10);
   const result = await api.get(BASE_PATH, {
-    params: { page: toApiPage(params.page), size: params.limit ?? 10, limit: params.limit ?? 10, search: params.search ?? "" },
+    params: {
+      page: toApiPage(params.page),
+      size: pageSize,
+      limit: pageSize,
+      search: params.search?.trim() ?? "",
+    },
   });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch companies"));
   }
 
-  const response = normalizeListResponse<unknown>(result.data);
-  return { data: response.data.map(mapCompanyRecord), total: response.total };
+  const response = normalizeCompanyListResponse(result.data);
+  return {
+    data: response.data.map(mapCompanyRecord),
+    total: response.total,
+  };
 }
 
 export async function fetchCompanyOptions(): Promise<InventorySelectOption[]> {
@@ -255,12 +277,12 @@ export async function fetchCompanyOptions(): Promise<InventorySelectOption[]> {
   return result.data.map((company) => ({
     value: String(company.id),
     label: company.name || company.code || String(company.id),
-    meta: company.code || company.email,
+    meta: [company.code, company.active ? "Active" : "Inactive"].filter(Boolean).join(" · "),
   }));
 }
 
 export async function getCompanyById(id: string | number): Promise<CompanyFormData> {
-  const result = await api.get(`${BASE_PATH}/${id}`);
+  const result = await api.get(getCompanyEndpoint(id));
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch company"));
@@ -280,7 +302,7 @@ export async function createCompany(data: CompanyPayload) {
 }
 
 export async function updateCompany(id: string | number, data: CompanyPayload) {
-  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  const result = await api.put(getCompanyEndpoint(id), data);
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to update company"));
@@ -290,7 +312,7 @@ export async function updateCompany(id: string | number, data: CompanyPayload) {
 }
 
 export async function deleteCompany(id: string | number) {
-  const result = await api.delete(`${BASE_PATH}/${id}`);
+  const result = await api.delete(getCompanyEndpoint(id));
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to delete company"));

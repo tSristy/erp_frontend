@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -16,6 +16,7 @@ export default function OrganizationCompanyPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const requestSequence = useRef(0);
   const itemsPerPage = 10;
 
   const columns: Column<CompanyRecord>[] = [
@@ -47,31 +48,37 @@ export default function OrganizationCompanyPage() {
     },
   ];
 
-  const loadRecords = useCallback(async (cancelled = false) => {
+  const loadRecords = useCallback(async () => {
+    const requestId = ++requestSequence.current;
+
     try {
       setLoading(true);
       setErrorMessage("");
-      const result = await fetchCompanies({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-      if (!cancelled) {
-        setData(result.data);
-        setTotalItems(result.total);
-      }
+      const result = await fetchCompanies({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: searchTerm,
+      });
+
+      if (requestId !== requestSequence.current) return;
+      setData(result.data);
+      setTotalItems(result.total);
     } catch (error) {
+      if (requestId !== requestSequence.current) return;
       console.error("Failed to fetch companies:", error);
-      if (!cancelled) {
-        setData([]);
-        setTotalItems(0);
-        setErrorMessage(error instanceof Error ? error.message : "Failed to fetch companies.");
-      }
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to fetch companies.");
     } finally {
-      if (!cancelled) setLoading(false);
+      if (requestId === requestSequence.current) setLoading(false);
     }
   }, [currentPage, searchTerm]);
 
   useEffect(() => {
-    let cancelled = false;
-    loadRecords(cancelled);
-    return () => { cancelled = true; };
+    void loadRecords();
+    return () => {
+      requestSequence.current += 1;
+    };
   }, [loadRecords]);
 
   const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
@@ -88,7 +95,12 @@ export default function OrganizationCompanyPage() {
     try {
       setErrorMessage("");
       await deleteCompany(record.id);
-      await loadRecords();
+
+      if (data.length === 1 && currentPage > 1) {
+        setCurrentPage((page) => Math.max(1, page - 1));
+      } else {
+        await loadRecords();
+      }
     } catch (error) {
       console.error("Failed to delete company:", error);
       setErrorMessage(error instanceof Error ? error.message : "Failed to delete company.");

@@ -27,11 +27,15 @@ import type {
   UserFormData,
 } from "@/types/identity-access/iam";
 import {
+  buildUserPayload,
+  createUser,
   emptyUserFormData,
-  fetchUserFormData,
   fetchUserAssignmentOptions,
-} from "@/services/identity-access/iam-service";
-import { API_CONFIG } from "@/config/api";
+  getUserById,
+  mergeSelectedAssignmentOptions,
+  reconcileUserAssignments,
+  updateUser,
+} from "@/services/identity-access/user-service";
 
 type UserFormMode = "create" | "edit" | "view";
 
@@ -96,27 +100,100 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
   const [formData, setFormData] = useState<UserFormData>(emptyUserFormData);
   const [assignmentOptions, setAssignmentOptions] = useState<Record<UserAssignmentKey, IamSelectOption[]> | null>(null);
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [assignmentWarnings, setAssignmentWarnings] = useState<string[]>([]);
   
   const [openAssignmentKey, setOpenAssignmentKey] = useState<UserAssignmentKey | null>(null);
 
   useEffect(() => {
-    async function init() {
-      try {
-        setLoading(true);
-        const options = await fetchUserAssignmentOptions();
-        setAssignmentOptions(options);
+    let cancelled = false;
 
-        if (id && mode !== "create") {
-          const data = await fetchUserFormData(id);
-          setFormData(data);
+    async function init() {
+      setLoading(true);
+      setErrorMessage("");
+      setAssignmentWarnings([]);
+      setAssignmentOptions(null);
+
+      if (mode !== "create" && !id) {
+        if (!cancelled) {
+          setErrorMessage("User ID is required for View or Edit mode.");
+          setLoading(false);
         }
+        return;
+      }
+
+      let userData: UserFormData;
+
+      try {
+        // Load persisted User data first. Role/company/etc. lookups are optional
+        // dependencies and must never hide a successful User GET response.
+        userData =
+          mode !== "create" && id
+            ? await getUserById(id)
+            : { ...emptyUserFormData };
+
+        if (cancelled) return;
+        setFormData(userData);
+        setLoading(false);
       } catch (error) {
         console.error("Failed to load user form data", error);
-      } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Failed to load user form data.",
+          );
+          setLoading(false);
+        }
+        return;
+      }
+
+      try {
+        const assignmentResult = await fetchUserAssignmentOptions();
+        if (cancelled) return;
+
+        const reconciledData = reconcileUserAssignments(
+          userData,
+          assignmentResult.options,
+        );
+        setFormData((current) => ({
+          ...current,
+          roles: reconciledData.roles,
+          companies: reconciledData.companies,
+          branches: reconciledData.branches,
+          warehouses: reconciledData.warehouses,
+          profitCenters: reconciledData.profitCenters,
+          costCenters: reconciledData.costCenters,
+        }));
+        setAssignmentOptions(
+          mergeSelectedAssignmentOptions(
+            reconciledData,
+            assignmentResult.options,
+          ),
+        );
+        setAssignmentWarnings(
+          Object.values(assignmentResult.errors).filter(
+            (message): message is string => Boolean(message),
+          ),
+        );
+      } catch (error) {
+        console.error("Failed to load user assignment lookups", error);
+        if (!cancelled) {
+          setAssignmentWarnings([
+            error instanceof Error
+              ? error.message
+              : "Some assignment lookups could not be loaded.",
+          ]);
+        }
       }
     }
-    init();
+
+    void init();
+
+    return () => {
+      cancelled = true;
+    };
   }, [id, mode]);
 
   const pageTitle = useMemo(() => {
@@ -161,9 +238,14 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
       }
 
       router.push("/identity-access/user");
+      router.refresh();
     } catch (error) {
       console.error(error);
-      alert("Error saving user");
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to save user.",
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -205,14 +287,32 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving
+                ? "Saving..."
+                : isEditMode
+                  ? "Update now"
+                  : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
+      {!errorMessage && assignmentWarnings.length > 0 && (
+        <div className="mb-6 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <span className="font-semibold">Some assignment lookups are unavailable.</span>{" "}
+          Basic User Create, View, and Edit remain available. {assignmentWarnings.join(" ")}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -243,6 +343,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
                   />
                   <input
                     type="text"
+                    required
                     disabled={isViewMode}
                     className={inputClasses}
                     placeholder="Enter unique username"
@@ -265,6 +366,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
                     />
                     <input
                       type="password"
+                      required={!isEditMode}
                       className={inputClasses}
                       placeholder={
                         isEditMode
@@ -487,7 +589,8 @@ function SearchableMultiSelect({
   });
 
   const toggleValue = (value: string) => {
-    if (disabled) return;
+    const option = options.find((item) => item.value === value);
+    if (disabled || option?.disabled) return;
 
     if (values.includes(value)) {
       onChange(values.filter((item) => item !== value));
@@ -595,8 +698,9 @@ function SearchableMultiSelect({
                   <button
                     key={option.value}
                     type="button"
+                    disabled={option.disabled}
                     onClick={() => toggleValue(option.value)}
-                    className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left transition-colors hover:bg-slate-50"
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-3 text-left transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     <div>
                       <p className="text-sm font-bold text-slate-900">

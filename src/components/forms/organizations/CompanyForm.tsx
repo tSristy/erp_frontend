@@ -60,19 +60,38 @@ export default function CompanyForm({ mode = "create", id = null }: CompanyFormP
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (isViewMode) { router.back(); return; }
+    if (isViewMode) {
+      router.back();
+      return;
+    }
+
+    if (isEditMode && !id) {
+      setErrorMessage("Company ID is missing. Please return to the company list and open the record again.");
+      return;
+    }
 
     try {
       setSaving(true);
       setErrorMessage("");
       const payload = buildCompanyPayload(formData);
-      if (isEditMode && id) await updateCompany(id, payload);
-      else await createCompany(payload);
+
+      if (isEditMode) {
+        await updateCompany(id as string, payload);
+      } else {
+        await createCompany(payload);
+      }
+
       router.push("/organizations/company");
       router.refresh();
     } catch (error) {
       console.error(isEditMode ? "Failed to update company:" : "Failed to create company:", error);
-      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update company." : "Failed to create company.");
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update company."
+            : "Failed to create company.",
+      );
     } finally {
       setSaving(false);
     }

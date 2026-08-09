@@ -47,7 +47,7 @@ export interface BranchPayload {
   address?: string;
   active: boolean;
   headOffice: boolean;
-  companyId?: number;
+  companyId: number;
 }
 
 export type BranchListResponse = InventoryListResponse<BranchRecord>;

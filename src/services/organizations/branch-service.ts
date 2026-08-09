@@ -1,125 +1,19 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
+import type {
+  BranchFormData,
+  BranchListResponse,
+  BranchPayload,
+  BranchRecord,
+} from "@/types/organizations/branch";
 
 type UnknownRecord = Record<string, unknown>;
 
-type FetchParams = {
+type FetchBranchParams = {
   page?: number;
   limit?: number;
   search?: string;
 };
-
-function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
-  const payload = data as {
-    content?: T[];
-    records?: T[];
-    items?: T[];
-    results?: T[];
-    data?: T[];
-    totalElements?: number;
-    totalRecords?: number;
-    totalItems?: number;
-    total?: number;
-    length?: number;
-  };
-
-  const records =
-    payload?.content ||
-    payload?.records ||
-    payload?.items ||
-    payload?.results ||
-    payload?.data ||
-    (Array.isArray(data) ? data : []);
-
-  return {
-    data: records as T[],
-    total:
-      payload?.totalElements ||
-      payload?.totalRecords ||
-      payload?.totalItems ||
-      payload?.total ||
-      records.length ||
-      0,
-  };
-}
-
-function formatApiError(result: { status?: number; message?: string; error?: unknown }, fallback: string) {
-  if (typeof result.error === "string" && result.error.trim()) {
-    return `${fallback}: ${result.error}`;
-  }
-
-  if (result.error && typeof result.error === "object") {
-    const errorRecord = result.error as UnknownRecord;
-    const details = errorRecord.message || errorRecord.error || errorRecord.detail || errorRecord.path;
-
-    if (details) {
-      return `${fallback}: ${String(details)}`;
-    }
-
-    return `${fallback}: ${JSON.stringify(result.error)}`;
-  }
-
-  return result.message || fallback;
-}
-
-function toStringValue(value: unknown, fallback = "") {
-  if (value === null || value === undefined) return fallback;
-  return String(value);
-}
-
-function toBooleanValue(value: unknown, fallback = true) {
-  if (value === null || value === undefined) return fallback;
-  return Boolean(value);
-}
-
-function toNullableString(value: string | number | null | undefined) {
-  if (value === null || value === undefined) return undefined;
-  const trimmedValue = String(value).trim();
-  return trimmedValue ? trimmedValue : undefined;
-}
-
-function toNullableNumber(value: string | number | null | undefined) {
-  if (value === null || value === undefined || value === "") return undefined;
-  const numericValue = Number(value);
-  return Number.isFinite(numericValue) ? numericValue : undefined;
-}
-
-function readEntityValue(value: unknown, keys: string[] = ["id", "code", "name"]) {
-  if (value === null || value === undefined) return "";
-
-  if (typeof value === "object") {
-    const record = value as UnknownRecord;
-    for (const key of keys) {
-      if (record[key] !== null && record[key] !== undefined) {
-        return String(record[key]);
-      }
-    }
-    return "";
-  }
-
-  return String(value);
-}
-
-function readEntityLabel(value: unknown, fallback = "") {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === "object") {
-    const record = value as UnknownRecord;
-    return toStringValue(record.name ?? record.title ?? record.code ?? record.id, fallback);
-  }
-  return String(value);
-}
-
-function toApiPage(page: number | undefined) {
-  return Math.max(0, (page ?? 1) - 1);
-}
-
-function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
-  return Object.fromEntries(
-    Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
-  ) as T;
-}
-
-import type { BranchFormData, BranchPayload, BranchRecord } from "@/types/organizations/branch";
 
 const BASE_PATH = "/api/organization/branches";
 
@@ -139,26 +33,181 @@ export const emptyBranchFormData: BranchFormData = {
   company: "",
 };
 
-export function mapBranchRecord(record: unknown, index = 0): BranchRecord {
-  const item = (record || {}) as UnknownRecord;
-  const company = item.company ?? item.companyId ?? item.companyName;
+function toApiPage(page: number | undefined) {
+  return Math.max(0, (page ?? 1) - 1);
+}
+
+function toStringValue(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  return String(value);
+}
+
+function toBooleanValue(value: unknown, fallback = true) {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+
+  const normalized = String(value).trim().toLowerCase();
+  if (["true", "1", "yes", "y", "active"].includes(normalized)) return true;
+  if (["false", "0", "no", "n", "inactive"].includes(normalized)) return false;
+  return fallback;
+}
+
+function toNullableString(value: string | number | null | undefined) {
+  if (value === null || value === undefined) return undefined;
+  const normalized = String(value).trim();
+  return normalized || undefined;
+}
+
+function toPositiveNumber(value: string | number | null | undefined) {
+  if (value === null || value === undefined || value === "") return undefined;
+  const numericValue = Number(value);
+  return Number.isFinite(numericValue) && numericValue > 0 ? numericValue : undefined;
+}
+
+function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
+  return Object.fromEntries(
+    Object.entries(payload).filter(([, value]) => value !== undefined && value !== ""),
+  ) as T;
+}
+
+function getObject(value: unknown): UnknownRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as UnknownRecord)
+    : null;
+}
+
+function readEntityValue(value: unknown, keys: string[] = ["id", "code", "name"]) {
+  if (value === null || value === undefined) return "";
+
+  const record = getObject(value);
+  if (record) {
+    for (const key of keys) {
+      if (record[key] !== null && record[key] !== undefined) {
+        return String(record[key]);
+      }
+    }
+    return "";
+  }
+
+  return String(value);
+}
+
+function readEntityLabel(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+
+  const record = getObject(value);
+  if (record) {
+    return toStringValue(
+      record.name ?? record.companyName ?? record.title ?? record.code ?? record.id,
+      fallback,
+    );
+  }
+
+  return String(value);
+}
+
+function normalizeBranchListResponse(data: unknown): { data: unknown[]; total: number } {
+  if (Array.isArray(data)) {
+    return { data, total: data.length };
+  }
+
+  const root = getObject(data) ?? {};
+  const nestedData = getObject(root.data);
+  const payload = nestedData ?? root;
+
+  const records =
+    (Array.isArray(payload.content) && payload.content) ||
+    (Array.isArray(payload.records) && payload.records) ||
+    (Array.isArray(payload.items) && payload.items) ||
+    (Array.isArray(payload.results) && payload.results) ||
+    (Array.isArray(payload.data) && payload.data) ||
+    [];
+
+  const totalValue =
+    payload.totalElements ??
+    payload.totalRecords ??
+    payload.totalItems ??
+    payload.total ??
+    root.totalElements ??
+    root.totalRecords ??
+    root.totalItems ??
+    root.total ??
+    records.length;
+
+  const numericTotal = Number(totalValue);
+  return {
+    data: records,
+    total: Number.isFinite(numericTotal) ? numericTotal : records.length,
+  };
+}
+
+function formatApiError(
+  result: { status?: number; message?: string; error?: unknown },
+  fallback: string,
+) {
+  if (typeof result.error === "string" && result.error.trim()) {
+    return `${fallback}: ${result.error}`;
+  }
+
+  if (result.error && typeof result.error === "object") {
+    const errorRecord = result.error as UnknownRecord;
+    const details =
+      errorRecord.message ??
+      errorRecord.error ??
+      errorRecord.detail ??
+      errorRecord.path;
+
+    if (details) return `${fallback}: ${String(details)}`;
+    return `${fallback}: ${JSON.stringify(result.error)}`;
+  }
+
+  return result.message || fallback;
+}
+
+function getBranchEndpoint(id: string | number) {
+  const normalizedId = String(id).trim();
+  if (!normalizedId) throw new Error("Branch ID is required.");
+  return `${BASE_PATH}/${encodeURIComponent(normalizedId)}`;
+}
+
+export function mapBranchRecord(record: unknown): BranchRecord {
+  const item = getObject(record) ?? {};
+  const nestedCompany =
+    getObject(item.company) ??
+    getObject(item.parentCompany) ??
+    getObject(item.organizationCompany);
+  const companyId = readEntityValue(
+    item.companyId ??
+      item.parentCompanyId ??
+      item.organizationCompanyId ??
+      nestedCompany ??
+      item.company,
+    ["id"],
+  );
+  const company = readEntityLabel(
+    nestedCompany ??
+      item.companyName ??
+      item.parentCompanyName ??
+      item.organizationCompanyName,
+  );
 
   return {
-    id: toStringValue(item.id, `branch-${index + 1}`),
+    id: toStringValue(item.id),
     code: toStringValue(item.code ?? item.branchCode),
     name: toStringValue(item.name ?? item.branchName),
-    shortName: toStringValue(item.shortName),
+    shortName: toStringValue(item.shortName ?? item.shortCode),
     branchType: toStringValue(item.branchType ?? item.type),
     email: toStringValue(item.email),
-    phone: toStringValue(item.phone),
+    phone: toStringValue(item.phone ?? item.mobile),
     country: toStringValue(item.country),
     city: toStringValue(item.city),
     zipCode: toStringValue(item.zipCode ?? item.postalCode),
     address: toStringValue(item.address),
-    active: toBooleanValue(item.active, true),
+    active: toBooleanValue(item.active ?? item.isActive, true),
     headOffice: toBooleanValue(item.headOffice ?? item.isHeadOffice, false),
-    company: readEntityLabel(company),
-    companyId: readEntityValue(company, ["id"]),
+    company,
+    companyId,
   };
 }
 
@@ -177,14 +226,22 @@ export function mapBranchToFormData(record: unknown): BranchFormData {
     address: item.address,
     active: item.active,
     headOffice: item.headOffice,
-    company: item.companyId ? String(item.companyId) : item.company,
+    company: item.companyId ? String(item.companyId) : "",
   };
 }
 
 export function buildBranchPayload(formData: BranchFormData): BranchPayload {
+  const code = formData.code.trim();
+  const name = formData.name.trim();
+  const companyId = toPositiveNumber(formData.company);
+
+  if (!code) throw new Error("Branch code is required.");
+  if (!name) throw new Error("Branch name is required.");
+  if (!companyId) throw new Error("Company is required.");
+
   return cleanPayload({
-    code: formData.code.trim(),
-    name: formData.name.trim(),
+    code,
+    name,
     shortName: toNullableString(formData.shortName),
     branchType: toNullableString(formData.branchType),
     email: toNullableString(formData.email),
@@ -195,21 +252,32 @@ export function buildBranchPayload(formData: BranchFormData): BranchPayload {
     address: toNullableString(formData.address),
     active: Boolean(formData.active),
     headOffice: Boolean(formData.headOffice),
-    companyId: toNullableNumber(formData.company),
+    companyId,
   });
 }
 
-export async function fetchBranches(params: FetchParams = {}): Promise<InventoryListResponse<BranchRecord>> {
+export async function fetchBranches(
+  params: FetchBranchParams = {},
+): Promise<BranchListResponse> {
+  const pageSize = Math.max(1, params.limit ?? 10);
   const result = await api.get(BASE_PATH, {
-    params: { page: toApiPage(params.page), size: params.limit ?? 10, limit: params.limit ?? 10, search: params.search ?? "" },
+    params: {
+      page: toApiPage(params.page),
+      size: pageSize,
+      limit: pageSize,
+      search: params.search?.trim() ?? "",
+    },
   });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch branches"));
   }
 
-  const response = normalizeListResponse<unknown>(result.data);
-  return { data: response.data.map(mapBranchRecord), total: response.total };
+  const response = normalizeBranchListResponse(result.data);
+  return {
+    data: response.data.map(mapBranchRecord),
+    total: response.total,
+  };
 }
 
 export async function fetchBranchOptions(): Promise<InventorySelectOption[]> {
@@ -217,12 +285,16 @@ export async function fetchBranchOptions(): Promise<InventorySelectOption[]> {
   return result.data.map((branch) => ({
     value: String(branch.id),
     label: branch.name || branch.code || String(branch.id),
-    meta: branch.code || branch.company,
+    meta: [
+      branch.code,
+      branch.company,
+      branch.active ? "Active" : "Inactive",
+    ].filter(Boolean).join(" · "),
   }));
 }
 
 export async function getBranchById(id: string | number): Promise<BranchFormData> {
-  const result = await api.get(`${BASE_PATH}/${id}`);
+  const result = await api.get(getBranchEndpoint(id));
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch branch"));
@@ -242,7 +314,7 @@ export async function createBranch(data: BranchPayload) {
 }
 
 export async function updateBranch(id: string | number, data: BranchPayload) {
-  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  const result = await api.put(getBranchEndpoint(id), data);
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to update branch"));
@@ -252,7 +324,7 @@ export async function updateBranch(id: string | number, data: BranchPayload) {
 }
 
 export async function deleteBranch(id: string | number) {
-  const result = await api.delete(`${BASE_PATH}/${id}`);
+  const result = await api.delete(getBranchEndpoint(id));
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to delete branch"));
