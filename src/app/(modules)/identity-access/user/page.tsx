@@ -4,6 +4,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from "next/navigation";
 import { Plus, Search, Filter, X, ChevronDown } from 'lucide-react';
+import { fetchUsers } from '@/services/identity-access/iam-service';
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
 
@@ -16,11 +17,7 @@ interface UserData {
   status: 'Active' | 'Inactive';
 }
 
-const USERS_DATA: UserData[] = [
-  { id: 1, name: 'Inventory Admin', email: 'inventory@example.com', username: 'inventory_user', Mobile: '123-456-7890', status: 'Active' },
-  { id: 2, name: 'Sales Manager', email: 'sales@example.com', username: 'sales_user', Mobile: '123-456-7891', status: 'Active' },
-  { id: 3, name: 'Finance Controller', email: 'finance@example.com', username: 'finance_user', Mobile: '123-456-7892', status: 'Inactive' },
-];
+
 
 export default function UserListPage() {
   const router = useRouter();
@@ -61,15 +58,24 @@ export default function UserListPage() {
   useEffect(() => {
     const fetchData = async () => {
       setLoading(true);
-      // Simulate backend delay and pagination
-      setTimeout(() => {
-        setData(USERS_DATA);
-        setTotalItems(100000); // 100k mock records
+      try {
+        const result = await fetchUsers({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
+        setData(result.data);
+        setTotalItems(result.total);
+      } catch (error) {
+        console.error("Failed to fetch users", error);
+        setData([]);
+        setTotalItems(0);
+      } finally {
         setLoading(false);
-      }, 500);
+      }
     };
 
-    const timer = setTimeout(fetchData, 400);
+    const timer = setTimeout(fetchData, 400); // debounce search
     return () => clearTimeout(timer);
   }, [currentPage, searchTerm]);
 

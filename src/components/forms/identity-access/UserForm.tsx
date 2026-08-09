@@ -145,8 +145,8 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
 
     try {
       const url = isEditMode 
-        ? `${API_CONFIG.baseUrl}/identity-access/users/${id}`
-        : `${API_CONFIG.baseUrl}/identity-access/users`;
+        ? `${API_CONFIG.baseUrl}/api/identity-access/users/${id}`
+        : `${API_CONFIG.baseUrl}/api/identity-access/users`;
         
       const response = await fetch(url, {
         method: isEditMode ? 'PUT' : 'POST',
@@ -246,7 +246,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
                     disabled={isViewMode}
                     className={inputClasses}
                     placeholder="Enter unique username"
-                    value={formData.username}
+                    value={formData.username || ""}
                     onChange={(event) =>
                       updateForm("username", event.target.value)
                     }
@@ -271,7 +271,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
                           ? "Leave blank to keep current password"
                           : "••••••••••••"
                       }
-                      value={formData.password}
+                      value={formData.password || ""}
                       onChange={(event) =>
                         updateForm("password", event.target.value)
                       }
@@ -293,7 +293,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
                     disabled={isViewMode}
                     className={inputClasses}
                     placeholder="user@example.com"
-                    value={formData.email}
+                    value={formData.email || ""}
                     onChange={(event) => updateForm("email", event.target.value)}
                   />
                 </div>
@@ -312,7 +312,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
                     disabled={isViewMode}
                     className={inputClasses}
                     placeholder="+880 1XXX XXXXXX"
-                    value={formData.mobile}
+                    value={formData.mobile || ""}
                     onChange={(event) =>
                       updateForm("mobile", event.target.value)
                     }

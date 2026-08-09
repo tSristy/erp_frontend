@@ -59,8 +59,14 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
       };
       if (mode === "edit" && id) {
         payload = { ...originalProduct, ...payload };
+        if (payload.prices && payload.prices.length > 0) {
+           payload.prices[0].price = Number(formData.price);
+        } else {
+           payload.prices = [{ price: Number(formData.price), currency: "BDT", priceType: "RETAIL" }];
+        }
         await api.put(`/api/products/${id}`, payload);
       } else {
+        payload.prices = [{ price: Number(formData.price), currency: "BDT", priceType: "RETAIL" }];
         await api.post(`/api/products`, payload);
       }
       router.push("/restaurant-pos/items");

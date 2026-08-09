@@ -116,26 +116,17 @@ export const permissionsSeed: PermissionData[] = [
 
 export async function fetchUsers(params: FetchParams): Promise<UserListResponse> {
   const cleanSearch = params.search?.trim() ?? "";
-
-  // Start - Temporary dummyjson for frontend testing. Remove after the ERP backend is ready.
-  if (API_CONFIG.mode === "dummyjson") {
-    return fetchUsersFromDummyJson({ ...params, search: cleanSearch });
-  }
-  // End - Temporary dummyjson for frontend testing. Remove after the ERP backend is ready.
-
   return fetchUsersFromErpApi({ ...params, search: cleanSearch });
 }
 
 export async function fetchRoles(
   params: FetchParams,
 ): Promise<IamListResponse<RoleData>> {
-  const url = new URL(`${API_CONFIG.baseUrl}/identity-access/roles`);
-
-  if (params.search) {
-    url.searchParams.set("search", params.search);
-  }
-
-  const response = await fetch(url.toString());
+  const query = new URLSearchParams();
+  if (params.search) query.set("search", params.search);
+  const qStr = query.toString() ? `?${query.toString()}` : "";
+  
+  const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/roles${qStr}`);
 
   if (!response.ok) {
     throw new Error("Failed to fetch roles");
@@ -171,9 +162,7 @@ export async function fetchMenus(
 export async function fetchPermissions(
   params: FetchParams,
 ): Promise<IamListResponse<PermissionData>> {
-  const url = new URL(`${API_CONFIG.baseUrl}/identity-access/permissions`);
-
-  const response = await fetch(url.toString());
+  const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/permissions`);
 
   if (!response.ok) {
     throw new Error("Failed to fetch permissions");
@@ -187,7 +176,7 @@ export async function fetchPermissions(
 export async function fetchRole(id: string | null): Promise<RoleData | undefined> {
   if (!id) return undefined;
   try {
-    const response = await fetch(`${API_CONFIG.baseUrl}/identity-access/roles/${id}`);
+    const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/roles/${id}`);
     if (!response.ok) return undefined;
     return response.json();
   } catch {
@@ -206,7 +195,7 @@ export function findMenu(id: string | null): MenuData | undefined {
 export async function fetchRolePermissions(id: string | null): Promise<string[]> {
   if (!id) return [];
   try {
-    const response = await fetch(`${API_CONFIG.baseUrl}/identity-access/roles/${id}/permissions`);
+    const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/roles/${id}/permissions`);
     if (!response.ok) return [];
     return response.json();
   } catch {
@@ -219,19 +208,25 @@ async function fetchUsersFromErpApi({
   limit,
   search,
 }: FetchParams): Promise<UserListResponse> {
-  const url = new URL(`${API_CONFIG.baseUrl}/identity-access/users`);
+  const query = new URLSearchParams();
+  if (search) query.set("search", search);
+  const qStr = query.toString() ? `?${query.toString()}` : "";
 
-  if (search) {
-    url.searchParams.set("search", search);
-  }
-
-  const response = await fetch(url.toString());
+  const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/users${qStr}`);
 
   if (!response.ok) {
     throw new Error("Failed to fetch users");
   }
 
-  const data = (await response.json()) as UserData[];
+  const rawData = await response.json();
+  const data: UserData[] = rawData.map((u: any) => ({
+    id: u.id,
+    name: u.username,
+    email: u.email || "",
+    username: u.username,
+    Mobile: u.mobile || "",
+    status: u.active ? "Active" : "Inactive"
+  }));
   
   return filterAndPaginate(data, { page, limit, search }, ["username", "email", "name"]);
 }
@@ -259,20 +254,16 @@ async function fetchUsersFromDummyJson({
 }: FetchParams): Promise<UserListResponse> {
   const skip = (page - 1) * limit;
 
-  const url = new URL(
-    search
-      ? `${API_CONFIG.baseUrl}/users/search`
-      : `${API_CONFIG.baseUrl}/users`,
-  );
-
-  url.searchParams.set("limit", String(limit));
-  url.searchParams.set("skip", String(skip));
-
-  if (search) {
-    url.searchParams.set("q", search);
-  }
-
-  const response = await fetch(url.toString());
+  const query = new URLSearchParams();
+  query.set("limit", String(limit));
+  query.set("skip", String(skip));
+  if (search) query.set("q", search);
+  
+  const endpoint = search 
+    ? `${API_CONFIG.baseUrl}/users/search` 
+    : `${API_CONFIG.baseUrl}/users`;
+    
+  const response = await fetch(`${endpoint}?${query.toString()}`);
 
   if (!response.ok) {
     throw new Error("Failed to fetch users");
@@ -351,11 +342,11 @@ export const userFormSeed: Record<string, UserFormData> = {
     locked: false,
     failedLoginAttempts: 0,
     roles: ["INVENTORY_MANAGER"],
-    companies: ["TB"],
-    branches: ["DHK-HQ"],
-    warehouses: ["MAIN-WH", "DHK-STORE"],
-    profitCenters: ["PC-SALES"],
-    costCenters: ["CC-OPS"],
+    companies: ["DEFAULT"],
+    branches: ["1"],
+    warehouses: ["1", "2"],
+    profitCenters: ["1"],
+    costCenters: ["2"],
   },
   "2": {
     username: "sales_user",
@@ -366,11 +357,11 @@ export const userFormSeed: Record<string, UserFormData> = {
     locked: false,
     failedLoginAttempts: 1,
     roles: ["SALES_OPERATOR"],
-    companies: ["TB", "TB-TRADING"],
-    branches: ["DHK-HQ", "CTG"],
-    warehouses: ["DHK-STORE"],
-    profitCenters: ["PC-SALES"],
-    costCenters: ["CC-ADMIN"],
+    companies: ["DEFAULT", "ACME"],
+    branches: ["1", "2"],
+    warehouses: ["2"],
+    profitCenters: ["1"],
+    costCenters: ["1"],
   },
   "3": {
     username: "finance_user",
@@ -381,11 +372,11 @@ export const userFormSeed: Record<string, UserFormData> = {
     locked: false,
     failedLoginAttempts: 3,
     roles: ["FINANCE_CONTROLLER"],
-    companies: ["TB"],
-    branches: ["DHK-HQ"],
+    companies: ["DEFAULT"],
+    branches: ["1"],
     warehouses: [],
-    profitCenters: ["PC-SERVICE"],
-    costCenters: ["CC-ADMIN", "CC-IT"],
+    profitCenters: ["2"],
+    costCenters: ["1", "3"],
   },
 };
 
@@ -397,29 +388,28 @@ export const userAssignmentOptions: Record<UserAssignmentKey, IamSelectOption[]>
     { value: "FINANCE_CONTROLLER", label: "Finance Controller", meta: "Finance module" },
   ],
   companies: [
-    { value: "TB", label: "Techno Bangla", meta: "Primary company" },
-    { value: "TB-TRADING", label: "Techno Bangla Trading", meta: "Trading entity" },
-    { value: "TB-SERVICES", label: "Techno Bangla Services", meta: "Service entity" },
+    { value: "DEFAULT", label: "Default Company", meta: "Primary company" },
+    { value: "ACME", label: "ACME Corp", meta: "Trading entity" },
   ],
   branches: [
-    { value: "DHK-HQ", label: "Dhaka Head Office", meta: "Dhanmondi" },
-    { value: "CTG", label: "Chattogram Branch", meta: "Agrabad" },
-    { value: "SYL", label: "Sylhet Branch", meta: "Zindabazar" },
+    { value: "1", label: "Dhaka Head Office", meta: "Dhanmondi" },
+    { value: "2", label: "Chattogram Branch", meta: "Agrabad" },
+    { value: "3", label: "Sylhet Branch", meta: "Zindabazar" },
   ],
   warehouses: [
-    { value: "MAIN-WH", label: "Main Warehouse", meta: "Central stock" },
-    { value: "DHK-STORE", label: "Dhaka Store", meta: "Retail storage" },
-    { value: "CTG-WH", label: "Chattogram Warehouse", meta: "Regional stock" },
+    { value: "1", label: "Main Warehouse", meta: "Central stock" },
+    { value: "2", label: "Dhaka Store", meta: "Retail storage" },
+    { value: "3", label: "Chattogram Warehouse", meta: "Regional stock" },
   ],
   profitCenters: [
-    { value: "PC-SALES", label: "Sales Profit Center", meta: "Revenue tracking" },
-    { value: "PC-SERVICE", label: "Service Profit Center", meta: "Service revenue" },
-    { value: "PC-EXPORT", label: "Export Profit Center", meta: "Export business" },
+    { value: "1", label: "Sales Profit Center", meta: "Revenue tracking" },
+    { value: "2", label: "Service Profit Center", meta: "Service revenue" },
+    { value: "3", label: "Export Profit Center", meta: "Export business" },
   ],
   costCenters: [
-    { value: "CC-ADMIN", label: "Admin Cost Center", meta: "Administrative cost" },
-    { value: "CC-OPS", label: "Operations Cost Center", meta: "Operational cost" },
-    { value: "CC-IT", label: "IT Cost Center", meta: "Technology cost" },
+    { value: "1", label: "Admin Cost Center", meta: "Administrative cost" },
+    { value: "2", label: "Operations Cost Center", meta: "Operational cost" },
+    { value: "3", label: "IT Cost Center", meta: "Technology cost" },
   ],
 };
 
@@ -427,7 +417,7 @@ export async function fetchUserFormData(id: string | null): Promise<UserFormData
   if (!id) return emptyUserFormData;
   
   try {
-    const response = await fetch(`${API_CONFIG.baseUrl}/identity-access/users/${id}`);
+    const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/users/${id}`);
     if (!response.ok) return emptyUserFormData;
     
     // In a real app, map the UserDto back to UserFormData here. 
@@ -436,7 +426,12 @@ export async function fetchUserFormData(id: string | null): Promise<UserFormData
     return {
       ...emptyUserFormData,
       ...userDto,
-      // Map other fields like roles, companies if they were included
+      roles: (userDto.roles || []).map(String),
+      companies: (userDto.companies || []).map(String),
+      branches: (userDto.branches || []).map(String),
+      warehouses: (userDto.warehouses || []).map(String),
+      profitCenters: (userDto.profitCenters || []).map(String),
+      costCenters: (userDto.costCenters || []).map(String),
     };
 } catch {
     return emptyUserFormData;
