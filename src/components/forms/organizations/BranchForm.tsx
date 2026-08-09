@@ -28,6 +28,8 @@ export default function BranchForm({ mode = "create", id = null }: BranchFormPro
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<BranchFormData>(emptyBranchFormData);
   const [companyOptions, setCompanyOptions] = useState<InventorySelectOption[]>([]);
+  const [companyOptionsLoading, setCompanyOptionsLoading] = useState(true);
+  const [companyOptionsError, setCompanyOptionsError] = useState("");
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -37,10 +39,20 @@ export default function BranchForm({ mode = "create", id = null }: BranchFormPro
 
     async function loadOptions() {
       try {
+        setCompanyOptionsLoading(true);
+        setCompanyOptionsError("");
         const companies = await fetchCompanyOptions();
         if (!cancelled) setCompanyOptions(companies);
       } catch (error) {
         console.error("Failed to fetch company options:", error);
+        if (!cancelled) {
+          setCompanyOptions([]);
+          setCompanyOptionsError(
+            error instanceof Error ? error.message : "Failed to load companies.",
+          );
+        }
+      } finally {
+        if (!cancelled) setCompanyOptionsLoading(false);
       }
     }
 
@@ -52,8 +64,14 @@ export default function BranchForm({ mode = "create", id = null }: BranchFormPro
     let cancelled = false;
 
     async function loadBranch() {
-      if (!id || (!isEditMode && !isViewMode)) {
-        setFormData(emptyBranchFormData);
+      if (!isEditMode && !isViewMode) {
+        setFormData({ ...emptyBranchFormData });
+        setLoading(false);
+        return;
+      }
+
+      if (!id) {
+        setErrorMessage("Branch ID is required to load this record.");
         setLoading(false);
         return;
       }
@@ -85,8 +103,12 @@ export default function BranchForm({ mode = "create", id = null }: BranchFormPro
       setSaving(true);
       setErrorMessage("");
       const payload = buildBranchPayload(formData);
-      if (isEditMode && id) await updateBranch(id, payload);
-      else await createBranch(payload);
+      if (isEditMode) {
+        if (!id) throw new Error("Branch ID is required to update this record.");
+        await updateBranch(id, payload);
+      } else {
+        await createBranch(payload);
+      }
       router.push("/organizations/branches");
       router.refresh();
     } catch (error) {
@@ -107,10 +129,11 @@ export default function BranchForm({ mode = "create", id = null }: BranchFormPro
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-10 font-sans">
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div><h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1><p className="text-xs font-medium text-slate-500">Organization Management · Branch</p></div>
-        <div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"><Undo2 size={16} /> {isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"><Save size={16} /> {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}</button>}</div>
+        <div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"><Undo2 size={16} /> {isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving || companyOptionsLoading} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"><Save size={16} /> {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}</button>}</div>
       </div>
 
       {errorMessage && <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">{errorMessage}</div>}
+      {companyOptionsError && <div className="mb-6 rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">{companyOptionsError}</div>}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -118,7 +141,7 @@ export default function BranchForm({ mode = "create", id = null }: BranchFormPro
             <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4"><div className="rounded-lg bg-blue-50 p-2 text-accent-blue"><GitBranch size={18} /></div><h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Branch Profile</h3></div>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div><label className={labelClasses}>Branch Code</label><input disabled={isViewMode || saving} required className={simpleInputClasses} placeholder="BR-001" value={formData.code} onChange={(e) => set({ code: e.target.value })} /></div>
-              <div><label className={labelClasses}>Company</label><select disabled={isViewMode || saving} className={simpleInputClasses} value={formData.company} onChange={(e) => set({ company: e.target.value })}><option value="">Select company</option>{companyOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}</select></div>
+              <div><label className={labelClasses}>Company</label><select disabled={isViewMode || saving || companyOptionsLoading} required className={simpleInputClasses} value={formData.company} onChange={(e) => set({ company: e.target.value })}><option value="">{companyOptionsLoading ? "Loading companies..." : "Select company"}</option>{formData.company && !companyOptions.some((item) => item.value === formData.company) && <option value={formData.company}>Company #{formData.company}</option>}{companyOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}</select></div>
               <div><label className={labelClasses}>Branch Name</label><input disabled={isViewMode || saving} required className={simpleInputClasses} placeholder="Dhaka Branch" value={formData.name} onChange={(e) => set({ name: e.target.value })} /></div>
               <div><label className={labelClasses}>Short Name</label><input disabled={isViewMode || saving} className={simpleInputClasses} placeholder="DHK" value={formData.shortName} onChange={(e) => set({ shortName: e.target.value })} /></div>
               <div><label className={labelClasses}>Branch Type</label><input disabled={isViewMode || saving} className={simpleInputClasses} placeholder="Regional Office" value={formData.branchType} onChange={(e) => set({ branchType: e.target.value })} /></div>

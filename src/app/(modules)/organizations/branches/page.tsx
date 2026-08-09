@@ -1,11 +1,12 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { deleteBranch, fetchBranches } from "@/services/organizations/branch-service";
+import { fetchCompanyOptions } from "@/services/organizations/company-service";
 import type { BranchRecord } from "@/types/organizations/branch";
 
 export default function OrganizationBranchesPage() {
@@ -16,6 +17,8 @@ export default function OrganizationBranchesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const requestSequence = useRef(0);
+  const companyNameById = useRef(new Map<string, string>());
   const itemsPerPage = 10;
 
   const columns: Column<BranchRecord>[] = [
@@ -29,35 +32,112 @@ export default function OrganizationBranchesPage() {
     },
     { header: "Company", key: "company", className: "text-slate-500" },
     { header: "Contact", key: "phone", className: "text-slate-500" },
-    { header: "Status", key: "active", render: (item) => <Badge variant={item.active ? "success" : "neutral"}>{item.headOffice ? "Head Office" : item.active ? "Active" : "Inactive"}</Badge> },
+    { header: "Status", key: "active", render: (item) => <Badge variant={item.active ? "success" : "neutral"}>{item.headOffice ? `Head Office · ${item.active ? "Active" : "Inactive"}` : item.active ? "Active" : "Inactive"}</Badge> },
   ];
 
-  const loadRecords = useCallback(async (cancelled = false) => {
+  const loadRecords = useCallback(async () => {
+    const requestId = ++requestSequence.current;
+
     try {
       setLoading(true);
       setErrorMessage("");
-      const result = await fetchBranches({ page: currentPage, limit: itemsPerPage, search: searchTerm });
-      if (!cancelled) { setData(result.data); setTotalItems(result.total); }
+
+      const result = await fetchBranches({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: searchTerm,
+      });
+
+      if (requestId !== requestSequence.current) return;
+
+      const records = result.data.map((branch) => {
+        const companyId = branch.companyId === null || branch.companyId === undefined
+          ? ""
+          : String(branch.companyId);
+
+        return {
+          ...branch,
+          company: branch.company || companyNameById.current.get(companyId) || (companyId ? `Company #${companyId}` : ""),
+        };
+      });
+
+      setData(records);
+      setTotalItems(result.total);
     } catch (error) {
+      if (requestId !== requestSequence.current) return;
       console.error("Failed to fetch branches:", error);
-      if (!cancelled) { setData([]); setTotalItems(0); setErrorMessage(error instanceof Error ? error.message : "Failed to fetch branches."); }
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to fetch branches.");
     } finally {
-      if (!cancelled) setLoading(false);
+      if (requestId === requestSequence.current) setLoading(false);
     }
   }, [currentPage, searchTerm]);
 
-  useEffect(() => { let cancelled = false; loadRecords(cancelled); return () => { cancelled = true; }; }, [loadRecords]);
+  useEffect(() => {
+    void loadRecords();
+    return () => {
+      requestSequence.current += 1;
+    };
+  }, [loadRecords]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadCompanyNames() {
+      try {
+        const companyOptions = await fetchCompanyOptions();
+        if (cancelled) return;
+
+        companyNameById.current = new Map(
+          companyOptions.map((company) => [company.value, company.label]),
+        );
+        setData((records) => records.map((branch) => {
+          const companyId = branch.companyId === null || branch.companyId === undefined
+            ? ""
+            : String(branch.companyId);
+
+          return {
+            ...branch,
+            company: branch.company || companyNameById.current.get(companyId) || (companyId ? `Company #${companyId}` : ""),
+          };
+        }));
+      } catch (error) {
+        console.warn("Failed to resolve branch company names:", error);
+      }
+    }
+
+    void loadCompanyNames();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
 
   const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
     if (mode === "create") { router.push("/organizations/branches/new"); return; }
     if (id === undefined || id === null) return;
-    router.push(`/organizations/branches/${id}${mode === "view" ? "?mode=view" : ""}`);
+    const encodedId = encodeURIComponent(String(id));
+    router.push(`/organizations/branches/${encodedId}${mode === "view" ? "?mode=view" : ""}`);
   };
 
   const handleDelete = async (record: BranchRecord) => {
-    if (!record.id || !confirm("Are you sure you want to delete this branch?")) return;
-    try { setErrorMessage(""); await deleteBranch(record.id); await loadRecords(); }
-    catch (error) { console.error("Failed to delete branch:", error); setErrorMessage(error instanceof Error ? error.message : "Failed to delete branch."); }
+    if (record.id === "" || record.id === null || record.id === undefined) return;
+    if (!confirm("Are you sure you want to delete this branch?")) return;
+
+    try {
+      setErrorMessage("");
+      await deleteBranch(record.id);
+
+      if (data.length === 1 && currentPage > 1) {
+        setCurrentPage((page) => Math.max(1, page - 1));
+      } else {
+        await loadRecords();
+      }
+    } catch (error) {
+      console.error("Failed to delete branch:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete branch.");
+    }
   };
 
   return (

@@ -1,28 +1,22 @@
 "use client";
 
-import React, { useMemo, useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LayoutGrid, Save, Settings2, Undo2 } from "lucide-react";
-import { findIamModule } from "@/services/identity-access/iam-service";
+import {
+  buildIamModulePayload,
+  createIamModule,
+  emptyIamModuleFormData,
+  getIamModuleById,
+  updateIamModule,
+} from "@/services/identity-access/module-service";
+import type { IamModuleFormData } from "@/types/identity-access/iam";
 
 type ModuleFormMode = "create" | "edit" | "view";
 
 type ModuleFormProps = {
   mode?: ModuleFormMode;
   id?: string | null;
-};
-
-const emptyModuleFormData = {
-  id: 0,
-  code: "",
-  name: "",
-  icon: "",
-  route: "",
-  displayOrder: 10,
-  active: true,
-  installed: true,
-  visibleInLauncher: true,
-  category: "",
 };
 
 const moduleConfigurationFields = [
@@ -44,7 +38,7 @@ const moduleConfigurationFields = [
 ] as const;
 
 const simpleInputClasses =
-  "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:bg-slate-50 disabled:text-slate-500";
+  "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 
 const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
@@ -54,30 +48,49 @@ export default function ModuleForm({
   id = null,
 }: ModuleFormProps) {
   const router = useRouter();
-
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
 
-  const [formData, setFormData] = useState(emptyModuleFormData);
-  const [isLoading, setIsLoading] = useState(mode !== "create" && !!id);
+  const [formData, setFormData] = useState<IamModuleFormData>(
+    emptyIamModuleFormData,
+  );
+  const [isLoading, setIsLoading] = useState(mode !== "create");
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
-    if ((mode === "edit" || mode === "view") && id) {
-      findIamModule(id)
-        .then((data) => {
-          if (data) {
-            setFormData(data);
-          }
-          setIsLoading(false);
-        })
-        .catch((err) => {
-          console.error(err);
-          setIsLoading(false);
-        });
-    } else {
-      setIsLoading(false);
+    let cancelled = false;
+
+    async function loadModule() {
+      if (mode === "create") {
+        setFormData(emptyIamModuleFormData);
+        setIsLoading(false);
+        return;
+      }
+
+      try {
+        setIsLoading(true);
+        setErrorMessage("");
+        if (!id) throw new Error("Module ID is required to load this record.");
+
+        const data = await getIamModuleById(id);
+        if (!cancelled) setFormData(data);
+      } catch (error) {
+        if (cancelled) return;
+        console.error("Failed to load module:", error);
+        setErrorMessage(
+          error instanceof Error ? error.message : "Failed to load module.",
+        );
+      } finally {
+        if (!cancelled) setIsLoading(false);
+      }
     }
-  }, [mode, id]);
+
+    void loadModule();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Module";
@@ -85,7 +98,7 @@ export default function ModuleForm({
     return "Create New Module";
   }, [isEditMode, isViewMode]);
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -93,14 +106,50 @@ export default function ModuleForm({
       return;
     }
 
-    console.log(isEditMode ? "Updating Module:" : "Creating Module:", {
-      ...formData,
-      recordId: id,
-    });
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      const payload = buildIamModulePayload(formData);
+
+      if (isEditMode) {
+        if (!id) throw new Error("Module ID is required to update this record.");
+        await updateIamModule(id, payload);
+      } else {
+        await createIamModule(payload);
+      }
+
+      router.push("/identity-access/module");
+      router.refresh();
+    } catch (error) {
+      console.error(
+        isEditMode ? "Failed to update module:" : "Failed to create module:",
+        error,
+      );
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update module."
+            : "Failed to create module.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   if (isLoading) {
-    return <div className="p-10 text-slate-500">Loading module...</div>;
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading module data...
+          </div>
+        </div>
+      </div>
+    );
   }
 
   return (
@@ -131,14 +180,21 @@ export default function ModuleForm({
             <button
               type="submit"
               form="module-form"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              Save now
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <form
         id="module-form"
@@ -160,12 +216,16 @@ export default function ModuleForm({
               <div>
                 <label className={labelClasses}>Module Code</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
+                  required
                   className={simpleInputClasses}
                   placeholder="IAM"
                   value={formData.code}
                   onChange={(event) =>
-                    setFormData({ ...formData, code: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      code: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -173,12 +233,16 @@ export default function ModuleForm({
               <div>
                 <label className={labelClasses}>Module Name</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
+                  required
                   className={simpleInputClasses}
                   placeholder="Identity & Access"
                   value={formData.name}
                   onChange={(event) =>
-                    setFormData({ ...formData, name: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      name: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -186,12 +250,15 @@ export default function ModuleForm({
               <div>
                 <label className={labelClasses}>Icon</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   className={simpleInputClasses}
                   placeholder="ShieldCheck"
                   value={formData.icon}
                   onChange={(event) =>
-                    setFormData({ ...formData, icon: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      icon: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -199,12 +266,15 @@ export default function ModuleForm({
               <div>
                 <label className={labelClasses}>Route</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   className={simpleInputClasses}
                   placeholder="/identity-access"
                   value={formData.route}
                   onChange={(event) =>
-                    setFormData({ ...formData, route: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      route: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -212,15 +282,15 @@ export default function ModuleForm({
               <div>
                 <label className={labelClasses}>Display Order</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   type="number"
                   className={simpleInputClasses}
                   value={formData.displayOrder}
                   onChange={(event) =>
-                    setFormData({
-                      ...formData,
+                    setFormData((current) => ({
+                      ...current,
                       displayOrder: Number(event.target.value),
-                    })
+                    }))
                   }
                 />
               </div>
@@ -228,12 +298,15 @@ export default function ModuleForm({
               <div>
                 <label className={labelClasses}>Category</label>
                 <input
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   className={simpleInputClasses}
                   placeholder="Administration"
                   value={formData.category}
                   onChange={(event) =>
-                    setFormData({ ...formData, category: event.target.value })
+                    setFormData((current) => ({
+                      ...current,
+                      category: event.target.value,
+                    }))
                   }
                 />
               </div>
@@ -265,15 +338,15 @@ export default function ModuleForm({
                     </p>
                   </div>
                   <input
-                    disabled={isViewMode}
+                    disabled={isViewMode || saving}
                     type="checkbox"
                     className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue"
                     checked={Boolean(formData[field.key])}
                     onChange={(event) =>
-                      setFormData({
-                        ...formData,
+                      setFormData((current) => ({
+                        ...current,
                         [field.key]: event.target.checked,
-                      })
+                      }))
                     }
                   />
                 </label>

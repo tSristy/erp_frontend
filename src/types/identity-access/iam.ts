@@ -1,12 +1,15 @@
-export type UserStatus = "Active" | "Inactive";
+export type UserStatus = "Active" | "Inactive" | "Locked";
 
 export interface UserData {
-  id: number;
+  id: string | number;
   name: string;
   email: string;
   username: string;
-  Mobile: string;
+  mobile: string;
   status: UserStatus;
+  active: boolean;
+  locked: boolean;
+  roles: string[];
 }
 
 export interface RoleData {
@@ -14,6 +17,20 @@ export interface RoleData {
   code: string;
   name: string;
   active: boolean;
+}
+
+export interface RoleFormData {
+  code: string;
+  name: string;
+  active: boolean;
+  permissions: string[];
+}
+
+export interface RolePayload {
+  code: string;
+  name: string;
+  active: boolean;
+  permissions: string[];
 }
 
 export interface IamModuleData {
@@ -29,6 +46,20 @@ export interface IamModuleData {
   category: string;
 }
 
+export interface IamModuleFormData {
+  code: string;
+  name: string;
+  icon: string;
+  route: string;
+  displayOrder: number;
+  active: boolean;
+  installed: boolean;
+  visibleInLauncher: boolean;
+  category: string;
+}
+
+export interface IamModulePayload extends IamModuleFormData {}
+
 export interface MenuData {
   id: number;
   code: string;
@@ -39,6 +70,30 @@ export interface MenuData {
   visible: boolean;
   module: string;
   parent: string;
+  moduleId: string;
+  parentId: string;
+}
+
+export interface MenuFormData {
+  code: string;
+  name: string;
+  path: string;
+  icon: string;
+  displayOrder: number;
+  visible: boolean;
+  moduleId: string;
+  parentId: string;
+}
+
+export interface MenuPayload {
+  code: string;
+  name: string;
+  path: string;
+  icon: string;
+  displayOrder: number;
+  visible: boolean;
+  moduleId: number;
+  parentId: number | null;
 }
 
 export interface PermissionData {
@@ -50,13 +105,28 @@ export interface PermissionData {
   description: string;
 }
 
+export interface PermissionFormData {
+  code: string;
+  name: string;
+  moduleCode: string;
+  actionType: string;
+  description: string;
+}
+
+export interface PermissionPayload {
+  code: string;
+  name: string;
+  moduleCode: string;
+  actionType: string;
+  description?: string;
+}
+
 export interface IamListResponse<T> {
   data: T[];
   total: number;
 }
 
 export type UserListResponse = IamListResponse<UserData>;
-
 
 export type UserAssignmentKey =
   | "roles"
@@ -70,6 +140,8 @@ export interface IamSelectOption {
   value: string;
   label: string;
   meta?: string;
+  disabled?: boolean;
+  aliases?: string[];
 }
 
 export interface UserFormData {
@@ -86,4 +158,28 @@ export interface UserFormData {
   warehouses: string[];
   profitCenters: string[];
   costCenters: string[];
+}
+
+export interface UserRelationPayload {
+  id: number;
+}
+
+export interface UserPayload {
+  username: string;
+  password?: string;
+  email?: string;
+  mobile?: string;
+  active: boolean;
+  locked: boolean;
+  roles?: UserRelationPayload[];
+  companies?: UserRelationPayload[];
+  branches?: UserRelationPayload[];
+  warehouses?: UserRelationPayload[];
+  profitCenters?: UserRelationPayload[];
+  costCenters?: UserRelationPayload[];
+}
+
+export interface UserAssignmentOptionsResult {
+  options: Record<UserAssignmentKey, IamSelectOption[]>;
+  errors: Partial<Record<UserAssignmentKey, string>>;
 }
