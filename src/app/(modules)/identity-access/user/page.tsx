@@ -2,30 +2,25 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search, Filter, X, ChevronDown } from 'lucide-react';
-import { fetchUsers } from '@/services/identity-access/iam-service';
-import { DataTable, Column } from '@/components/ui/DataTable';
-import { Badge } from '@/components/ui/Badge';
+import { Plus, Search, Filter, X, ChevronDown } from "lucide-react";
 
-interface UserData {
-  id: number;
-  name: string;
-  email: string;
-  username: string;
-  Mobile: string;
-  status: 'Active' | 'Inactive';
-}
+import { fetchUsers } from "@/services/identity-access/iam-service";
+import { deleteUser } from "@/services/identity-access/user-service";
+import type { UserData } from "@/types/identity-access/iam";
 
-
+import { DataTable, Column } from "@/components/ui/DataTable";
+import { Badge } from "@/components/ui/Badge";
 
 export default function UserListPage() {
   const router = useRouter();
+
   const [data, setData] = useState<UserData[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+
   const requestSequence = useRef(0);
   const itemsPerPage = 10;
 
@@ -38,10 +33,12 @@ export default function UserListPage() {
           <div className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-slate-100 text-[10px] font-black text-slate-600">
             {(user.name || user.username || "U").charAt(0).toUpperCase()}
           </div>
+
           <div className="flex flex-col">
             <span className="font-semibold leading-tight text-slate-900">
               {user.name || user.username || "—"}
             </span>
+
             <span className="text-[11px] text-slate-500">
               {user.email || "No email"}
             </span>
@@ -98,20 +95,33 @@ export default function UserListPage() {
     const requestId = ++requestSequence.current;
 
     setLoading(true);
+
     try {
       const result = await fetchUsers({
         page: currentPage,
         limit: itemsPerPage,
         search: searchTerm,
       });
+
+      if (requestId !== requestSequence.current) return;
+
       setData(result.data);
       setTotalItems(result.total);
     } catch (error) {
+      if (requestId !== requestSequence.current) return;
+
       console.error("Failed to fetch users", error);
+
       setData([]);
       setTotalItems(0);
+
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to fetch users.",
+      );
     } finally {
-      setLoading(false);
+      if (requestId === requestSequence.current) {
+        setLoading(false);
+      }
     }
   }, [currentPage, searchTerm]);
 
@@ -119,7 +129,7 @@ export default function UserListPage() {
     const timer = setTimeout(() => {
       void loadRecords();
     }, 400); // debounce search
-    
+
     return () => {
       clearTimeout(timer);
       requestSequence.current += 1;
@@ -135,18 +145,31 @@ export default function UserListPage() {
       return;
     }
 
-    if (id === undefined || id === null || String(id).trim() === "") return;
+    if (
+      id === undefined ||
+      id === null ||
+      String(id).trim() === ""
+    ) {
+      return;
+    }
+
     const encodedId = encodeURIComponent(String(id));
+
     router.push(
-      `/identity-access/user/${encodedId}${mode === "view" ? "?mode=view" : ""}`,
+      `/identity-access/user/${encodedId}${
+        mode === "view" ? "?mode=view" : ""
+      }`,
     );
   };
 
   const handleDelete = async (user: UserData) => {
-    if (!user.id || !confirm(`Delete user "${user.username}"?`)) return;
+    if (!user.id || !confirm(`Delete user "${user.username}"?`)) {
+      return;
+    }
 
     try {
       setErrorMessage("");
+
       await deleteUser(user.id);
 
       if (data.length === 1 && currentPage > 1) {
@@ -156,8 +179,11 @@ export default function UserListPage() {
       }
     } catch (error) {
       console.error("Failed to delete user:", error);
+
       setErrorMessage(
-        error instanceof Error ? error.message : "Failed to delete user.",
+        error instanceof Error
+          ? error.message
+          : "Failed to delete user.",
       );
     }
   };
@@ -169,6 +195,7 @@ export default function UserListPage() {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
             User Management
           </h1>
+
           <p className="text-xs font-medium text-slate-500">
             Identity and access user accounts
           </p>
@@ -179,7 +206,8 @@ export default function UserListPage() {
           onClick={() => goToManage("create")}
           className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
         >
-          <Plus size={16} strokeWidth={3} /> Add New User
+          <Plus size={16} strokeWidth={3} />
+          Add New User
         </button>
       </div>
 
@@ -194,6 +222,7 @@ export default function UserListPage() {
           className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
           size={18}
         />
+
         <input
           type="text"
           value={searchTerm}
@@ -207,18 +236,26 @@ export default function UserListPage() {
       </div>
 
       <div className="mb-8 flex items-center gap-2">
-        <button className="rounded-lg border border-slate-200 p-2 text-slate-500 transition-colors hover:bg-slate-50">
+        <button
+          type="button"
+          className="rounded-lg border border-slate-200 p-2 text-slate-500 transition-colors hover:bg-slate-50"
+        >
           <Filter size={18} />
         </button>
+
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
-          API Connected <X size={14} className="cursor-pointer" />
+          API Connected
+          <X size={14} className="cursor-pointer" />
         </div>
+
         {["Role", "Status"].map((filter) => (
           <button
+            type="button"
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
           >
-            {filter} <ChevronDown size={14} />
+            {filter}
+            <ChevronDown size={14} />
           </button>
         ))}
       </div>
@@ -228,6 +265,7 @@ export default function UserListPage() {
           <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
             <div className="h-full animate-linear-loading bg-blue-100" />
           </div>
+
           <div className="animate-pulse py-20 text-center text-sm text-slate-400">
             Synchronizing with server...
           </div>
@@ -237,7 +275,10 @@ export default function UserListPage() {
           columns={columns}
           data={data}
           currentPage={currentPage}
-          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+          totalPages={Math.max(
+            1,
+            Math.ceil(totalItems / itemsPerPage),
+          )}
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
