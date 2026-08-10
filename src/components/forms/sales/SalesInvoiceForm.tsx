@@ -49,6 +49,13 @@ const invoiceTypeOptions: SalesInvoiceSelectOption[] = [
   { value: "CREDIT_MEMO", label: "Credit Memo" },
 ];
 
+const salesChannelOptions: SalesInvoiceSelectOption[] = [
+  { value: "B2B", label: "B2B" },
+  { value: "B2C", label: "B2C" },
+  { value: "RETAIL", label: "Retail" },
+  { value: "ECOMMERCE", label: "E-Commerce" },
+];
+
 const emptySelectOptions: SelectOptionsState = {
   customers: [],
   warehouses: [],
@@ -214,6 +221,13 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         label: "Status",
         type: "select",
         options: invoiceStatusOptions,
+        readOnly: isCreditMemo,
+      },
+      {
+        key: "salesChannel",
+        label: "Sales Channel",
+        type: "select",
+        options: salesChannelOptions,
         readOnly: isCreditMemo,
       },
       {

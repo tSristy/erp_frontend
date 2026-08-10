@@ -39,6 +39,15 @@ export interface SalesInvoiceRecord {
   status: SalesInvoiceStatus;
   invoiceType: SalesInvoiceType;
   totalAmount: number;
+  salesChannel: string;
+  salesPerson: string;
+  salesPersonId: string;
+  territoryManager: string;
+  territoryManagerId: string;
+  areaManager: string;
+  areaManagerId: string;
+  regionalManager: string;
+  regionalManagerId: string;
 }
 
 export interface SalesInvoiceDetailFormData {
@@ -63,6 +72,11 @@ export interface SalesInvoiceFormData {
   totalAmount: number;
   invoiceType: SalesInvoiceType;
   remarks: string;
+  salesChannel: string;
+  salesPerson: string;
+  territoryManager: string;
+  areaManager: string;
+  regionalManager: string;
   details: SalesInvoiceDetailFormData[];
 }
 
@@ -104,5 +118,14 @@ export interface SalesInvoicePayload {
   totalAmount?: number;
   invoiceType?: string;
   remarks?: string;
+  salesChannel?: string;
+  salesPerson?: SalesInvoiceEntityReference;
+  salesPersonId?: number;
+  territoryManager?: SalesInvoiceEntityReference;
+  territoryManagerId?: number;
+  areaManager?: SalesInvoiceEntityReference;
+  areaManagerId?: number;
+  regionalManager?: SalesInvoiceEntityReference;
+  regionalManagerId?: number;
   details?: SalesInvoiceDetailPayload[];
 }

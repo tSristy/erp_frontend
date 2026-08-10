@@ -49,6 +49,13 @@ const orderTypeOptions = [
   { value: "RETURN", label: "Return" },
 ];
 
+const salesChannelOptions = [
+  { value: "B2B", label: "B2B" },
+  { value: "B2C", label: "B2C" },
+  { value: "RETAIL", label: "Retail" },
+  { value: "ECOMMERCE", label: "E-Commerce" },
+];
+
 const nonConfirmableStatuses = new Set(["CONFIRMED", "SHIPPED", "INVOICED", "CANCELLED"]);
 
 function isMeaningfulSalesOrderDetail(detail: { product?: string; quantity?: number }) {
@@ -110,6 +117,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       { key: "orderNo", label: "Order No", type: "text", colSpan: "full" },
       { key: "orderDate", label: "Order Date", type: "date" },
       { key: "status", label: "Status", type: "select", options: orderStatusOptions },
+      { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
       { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
       { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
       { key: "orderType", label: "Order Type", type: "select", options: orderTypeOptions },

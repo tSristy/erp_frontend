@@ -37,6 +37,15 @@ export interface SalesOrderRecord {
   salesQuotation: string;
   salesQuotationId: string;
   totalAmount: number;
+  salesChannel: string;
+  salesPerson: string;
+  salesPersonId: string;
+  territoryManager: string;
+  territoryManagerId: string;
+  areaManager: string;
+  areaManagerId: string;
+  regionalManager: string;
+  regionalManagerId: string;
 }
 
 export interface SalesOrderDetailFormData {
@@ -63,6 +72,11 @@ export interface SalesOrderFormData {
   orderType: SalesOrderType;
   referenceOrder: string;
   remarks: string;
+  salesChannel: string;
+  salesPerson: string;
+  territoryManager: string;
+  areaManager: string;
+  regionalManager: string;
   details: SalesOrderDetailFormData[];
 }
 
@@ -103,5 +117,14 @@ export interface SalesOrderPayload {
   referenceOrder?: SalesOrderEntityReference;
   referenceOrderId?: number;
   remarks?: string;
+  salesChannel?: string;
+  salesPerson?: SalesOrderEntityReference;
+  salesPersonId?: number;
+  territoryManager?: SalesOrderEntityReference;
+  territoryManagerId?: number;
+  areaManager?: SalesOrderEntityReference;
+  areaManagerId?: number;
+  regionalManager?: SalesOrderEntityReference;
+  regionalManagerId?: number;
   details?: SalesOrderDetailPayload[];
 }

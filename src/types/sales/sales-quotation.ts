@@ -36,6 +36,15 @@ export interface SalesQuotationRecord {
   warehouseId: string;
   status: SalesQuotationStatus;
   totalAmount: number;
+  salesChannel: string;
+  salesPerson: string;
+  salesPersonId: string;
+  territoryManager: string;
+  territoryManagerId: string;
+  areaManager: string;
+  areaManagerId: string;
+  regionalManager: string;
+  regionalManagerId: string;
 }
 
 export interface SalesQuotationDetailFormData {
@@ -58,6 +67,11 @@ export interface SalesQuotationFormData {
   warehouse: string;
   totalAmount: number;
   remarks: string;
+  salesChannel: string;
+  salesPerson: string;
+  territoryManager: string;
+  areaManager: string;
+  regionalManager: string;
   details: SalesQuotationDetailFormData[];
 }
 
@@ -86,5 +100,14 @@ export interface SalesQuotationPayload {
   warehouseId?: number;
   totalAmount?: number;
   remarks?: string;
+  salesChannel?: string;
+  salesPerson?: SalesQuotationEntityReference;
+  salesPersonId?: number;
+  territoryManager?: SalesQuotationEntityReference;
+  territoryManagerId?: number;
+  areaManager?: SalesQuotationEntityReference;
+  areaManagerId?: number;
+  regionalManager?: SalesQuotationEntityReference;
+  regionalManagerId?: number;
   details?: SalesQuotationDetailPayload[];
 }

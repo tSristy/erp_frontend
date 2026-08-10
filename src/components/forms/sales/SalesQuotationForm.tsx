@@ -40,6 +40,13 @@ const quotationStatusOptions = [
   { value: "EXPIRED", label: "Expired" },
 ];
 
+const salesChannelOptions = [
+  { value: "B2B", label: "B2B" },
+  { value: "B2C", label: "B2C" },
+  { value: "RETAIL", label: "Retail" },
+  { value: "ECOMMERCE", label: "E-Commerce" },
+];
+
 const emptySelectOptions: SelectOptionsState = {
   customers: [],
   warehouses: [],
@@ -70,6 +77,7 @@ export default function SalesQuotationForm({
     { key: "quotationDate", label: "Quotation Date", type: "date" },
     { key: "validUntil", label: "Valid Until", type: "date" },
     { key: "status", label: "Status", type: "select", options: quotationStatusOptions },
+    { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
     { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
     { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
     { key: "totalAmount", label: "Total Amount", type: "number" },
