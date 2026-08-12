@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   BriefcaseBusiness,
@@ -18,16 +18,23 @@ import type {
   EmployeeExperienceFormData,
   EmployeeFormData,
   EmployeeSalaryFormData,
-  HrFormMode,
-} from "@/types/hr/hr";
+} from "@/types/hr/employee";
+import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import {
+  buildEmployeePayload,
+  createEmployee,
   createEmployeeEducationRow,
   createEmployeeExperienceRow,
   createEmployeeSalaryRow,
   emptyEmployeeFormData,
-  findEmployeeFormData,
-  hrSelectOptions,
-} from "@/services/hr/hr-service";
+  getEmployeeById,
+  updateEmployee,
+} from "@/services/hr/employee-service";
+import { fetchBranchOptions } from "@/services/organizations/branch-service";
+import { fetchDepartmentOptions } from "@/services/hr/department-service";
+import { fetchDesignationOptions } from "@/services/hr/designation-service";
+import { fetchShiftOptions } from "@/services/hr/shift-service";
+import { hrSelectOptions } from "@/services/hr/hr-service";
 
 type EmployeeFormProps = {
   mode?: HrFormMode;
@@ -40,6 +47,15 @@ const inputClasses =
 const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
+function createInitialEmployeeFormData(): EmployeeFormData {
+  return {
+    ...emptyEmployeeFormData,
+    education: [],
+    experience: [],
+    salary: [],
+  };
+}
+
 export default function EmployeeForm({ mode = "create", id = null }: EmployeeFormProps) {
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
@@ -50,38 +66,135 @@ export default function EmployeeForm({ mode = "create", id = null }: EmployeeFor
     return "Create New Employee";
   }, [isEditMode, isViewMode]);
 
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyEmployeeFormData } : findEmployeeFormData(id)),
-    [id, mode],
-  );
-
   return (
     <EmployeeManageForm
       key={`${mode}:${id ?? "new"}`}
       id={id}
+      mode={mode}
       pageTitle={pageTitle}
       isViewMode={isViewMode}
       isEditMode={isEditMode}
-      initialFormData={initialFormData}
     />
   );
 }
 
 function EmployeeManageForm({
   id,
+  mode,
   pageTitle,
   isViewMode,
   isEditMode,
-  initialFormData,
 }: {
   id: string | null;
+  mode: HrFormMode;
   pageTitle: string;
   isViewMode: boolean;
   isEditMode: boolean;
-  initialFormData: EmployeeFormData;
 }) {
   const router = useRouter();
-  const [formData, setFormData] = useState<EmployeeFormData>(initialFormData);
+  const [formData, setFormData] = useState<EmployeeFormData>(createInitialEmployeeFormData);
+  const [branchOptions, setBranchOptions] = useState<HrSelectOption[]>([]);
+  const [departmentOptions, setDepartmentOptions] = useState<HrSelectOption[]>([]);
+  const [designationOptions, setDesignationOptions] = useState<HrSelectOption[]>([]);
+  const [shiftOptions, setShiftOptions] = useState<HrSelectOption[]>([]);
+  const [loading, setLoading] = useState(mode !== "create");
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [lookupMessage, setLookupMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadForm() {
+      setErrorMessage("");
+      setLookupMessage("");
+      setLoading(mode !== "create");
+
+      try {
+        if (mode === "create") {
+          setFormData(createInitialEmployeeFormData());
+        } else {
+          if (!id) throw new Error("Employee ID is required.");
+          const employee = await getEmployeeById(id);
+          if (!cancelled) setFormData(employee);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error ? error.message : "Failed to load employee.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+
+      const lookups = await Promise.allSettled([
+        fetchBranchOptions(),
+        fetchDepartmentOptions(),
+        fetchDesignationOptions(),
+        fetchShiftOptions(),
+      ]);
+
+      if (cancelled) return;
+
+      const [branches, departments, designations, shifts] = lookups;
+      const failures: string[] = [];
+
+      if (branches.status === "fulfilled") {
+        setBranchOptions(branches.value);
+      } else {
+        setBranchOptions([]);
+        failures.push("branches");
+      }
+
+      if (departments.status === "fulfilled") {
+        setDepartmentOptions(departments.value);
+      } else {
+        setDepartmentOptions([]);
+        failures.push("departments");
+      }
+
+      if (designations.status === "fulfilled") {
+        setDesignationOptions(designations.value);
+      } else {
+        setDesignationOptions([]);
+        failures.push("designations");
+      }
+
+      if (shifts.status === "fulfilled") {
+        setShiftOptions(shifts.value);
+      } else {
+        setShiftOptions([]);
+        failures.push("shifts");
+      }
+
+      if (failures.length) {
+        setLookupMessage(`Failed to load ${failures.join(", ")} lookup data.`);
+      }
+    }
+
+    void loadForm();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, mode]);
+
+  const resolvedShiftOptions = useMemo(() => {
+    if (!formData.defaultShift) return shiftOptions;
+    if (shiftOptions.some((option) => option.value === formData.defaultShift)) {
+      return shiftOptions;
+    }
+
+    return [
+      {
+        value: formData.defaultShift,
+        label: `Shift #${formData.defaultShift}`,
+        meta: "Saved backend relation",
+      },
+      ...shiftOptions,
+    ];
+  }, [formData.defaultShift, shiftOptions]);
 
   const updateForm = <K extends keyof EmployeeFormData>(key: K, value: EmployeeFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
@@ -91,7 +204,7 @@ function EmployeeManageForm({
     setFormData((previous) => {
       const next = { ...previous, [key]: value };
       const fullName = `${next.firstName} ${next.lastName}`.trim();
-      return { ...next, fullName };
+      return { ...next, fullName: fullName || next.fullName };
     });
   };
 
@@ -156,18 +269,27 @@ function EmployeeManageForm({
   };
 
   const removeEducationRow = (index: number) => {
-    setFormData((previous) => ({ ...previous, education: previous.education.filter((_, rowIndex) => rowIndex !== index) }));
+    setFormData((previous) => ({
+      ...previous,
+      education: previous.education.filter((_, rowIndex) => rowIndex !== index),
+    }));
   };
 
   const removeExperienceRow = (index: number) => {
-    setFormData((previous) => ({ ...previous, experience: previous.experience.filter((_, rowIndex) => rowIndex !== index) }));
+    setFormData((previous) => ({
+      ...previous,
+      experience: previous.experience.filter((_, rowIndex) => rowIndex !== index),
+    }));
   };
 
   const removeSalaryRow = (index: number) => {
-    setFormData((previous) => ({ ...previous, salary: previous.salary.filter((_, rowIndex) => rowIndex !== index) }));
+    setFormData((previous) => ({
+      ...previous,
+      salary: previous.salary.filter((_, rowIndex) => rowIndex !== index),
+    }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -175,8 +297,27 @@ function EmployeeManageForm({
       return;
     }
 
-    console.log(isEditMode ? "Updating employee:" : "Creating employee:", { id, ...formData });
-    router.push("/hr/employee");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      const payload = buildEmployeePayload(formData);
+
+      if (isEditMode) {
+        if (!id) throw new Error("Employee ID is required.");
+        await updateEmployee(id, payload);
+      } else {
+        await createEmployee(payload);
+      }
+
+      router.push("/hr/employee");
+      router.refresh();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to save employee.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -200,14 +341,33 @@ function EmployeeManageForm({
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={loading || saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {loading && (
+        <div className="mx-auto mb-6 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-700">
+          Loading employee from server...
+        </div>
+      )}
+
+      {errorMessage && (
+        <div className="mx-auto mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
+      {lookupMessage && (
+        <div className="mx-auto mb-6 rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+          {lookupMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -381,7 +541,7 @@ function EmployeeManageForm({
                   required
                   value={formData.branch}
                   onChange={(value) => updateForm("branch", value)}
-                  options={hrSelectOptions.branches}
+                  options={branchOptions}
                   placeholder="Select Branch"
                 />
               </div>
@@ -393,7 +553,7 @@ function EmployeeManageForm({
                   required
                   value={formData.department}
                   onChange={(value) => updateForm("department", value)}
-                  options={hrSelectOptions.departments}
+                  options={departmentOptions}
                   placeholder="Select Department"
                 />
               </div>
@@ -405,7 +565,7 @@ function EmployeeManageForm({
                   required
                   value={formData.designation}
                   onChange={(value) => updateForm("designation", value)}
-                  options={hrSelectOptions.designations}
+                  options={designationOptions}
                   placeholder="Select Designation"
                 />
               </div>
@@ -416,7 +576,7 @@ function EmployeeManageForm({
                   disabled={isViewMode}
                   value={formData.defaultShift}
                   onChange={(value) => updateForm("defaultShift", value)}
-                  options={hrSelectOptions.shifts}
+                  options={resolvedShiftOptions}
                   placeholder="Select Shift"
                 />
               </div>

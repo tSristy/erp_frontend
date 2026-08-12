@@ -1,14 +1,18 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BriefcaseBusiness, ChevronDown, Save, Undo2 } from "lucide-react";
-import type { DesignationFormData, HrFormMode } from "@/types/hr/hr";
+import type { DesignationFormData } from "@/types/hr/designation";
+import type { HrFormMode } from "@/types/hr/hr";
+import { hrSelectOptions } from "@/services/hr/hr-service";
 import {
+  buildDesignationPayload,
+  createDesignation,
   emptyDesignationFormData,
-  findDesignationFormData,
-  hrSelectOptions,
-} from "@/services/hr/hr-service";
+  getDesignationById,
+  updateDesignation,
+} from "@/services/hr/designation-service";
 
 type DesignationFormProps = {
   mode?: HrFormMode;
@@ -22,8 +26,14 @@ const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
 export default function DesignationForm({ mode = "create", id = null }: DesignationFormProps) {
+  const router = useRouter();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
+
+  const [formData, setFormData] = useState<DesignationFormData>({ ...emptyDesignationFormData });
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Designation";
@@ -31,44 +41,51 @@ export default function DesignationForm({ mode = "create", id = null }: Designat
     return "Create New Designation";
   }, [isEditMode, isViewMode]);
 
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyDesignationFormData } : findDesignationFormData(id)),
-    [id, mode],
-  );
+  useEffect(() => {
+    let cancelled = false;
 
-  return (
-    <DesignationManageForm
-      key={`${mode}:${id ?? "new"}`}
-      id={id}
-      pageTitle={pageTitle}
-      isViewMode={isViewMode}
-      isEditMode={isEditMode}
-      initialFormData={initialFormData}
-    />
-  );
-}
+    async function loadDesignation() {
+      if (!isEditMode && !isViewMode) {
+        setFormData({ ...emptyDesignationFormData });
+        setLoading(false);
+        return;
+      }
 
-function DesignationManageForm({
-  id,
-  pageTitle,
-  isViewMode,
-  isEditMode,
-  initialFormData,
-}: {
-  id: string | null;
-  pageTitle: string;
-  isViewMode: boolean;
-  isEditMode: boolean;
-  initialFormData: DesignationFormData;
-}) {
-  const router = useRouter();
-  const [formData, setFormData] = useState<DesignationFormData>(initialFormData);
+      if (!id) {
+        setErrorMessage("Designation ID is required to load this record.");
+        setLoading(false);
+        return;
+      }
 
-  const updateForm = <K extends keyof DesignationFormData>(key: K, value: DesignationFormData[K]) => {
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const record = await getDesignationById(id);
+        if (!cancelled) setFormData(record);
+      } catch (error) {
+        console.error("Failed to load designation:", error);
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load designation.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadDesignation();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
+
+  const updateForm = <K extends keyof DesignationFormData>(
+    key: K,
+    value: DesignationFormData[K],
+  ) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -76,9 +93,48 @@ function DesignationManageForm({
       return;
     }
 
-    console.log(isEditMode ? "Updating designation:" : "Creating designation:", { id, ...formData });
-    router.push("/hr/designation");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      const payload = buildDesignationPayload(formData);
+
+      if (isEditMode) {
+        if (!id) throw new Error("Designation ID is required to update this record.");
+        await updateDesignation(id, payload);
+      } else {
+        await createDesignation(payload);
+      }
+
+      router.push("/hr/designation");
+      router.refresh();
+    } catch (error) {
+      console.error(isEditMode ? "Failed to update designation:" : "Failed to create designation:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update designation."
+            : "Failed to create designation.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading designation...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
@@ -101,14 +157,21 @@ function DesignationManageForm({
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -128,7 +191,7 @@ function DesignationManageForm({
                 <label className={labelClasses}>Code *</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   placeholder="HR-EXEC"
@@ -141,7 +204,7 @@ function DesignationManageForm({
                 <label className={labelClasses}>Name *</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   placeholder="HR Executive"
@@ -154,12 +217,15 @@ function DesignationManageForm({
                 <label className={labelClasses}>Grade</label>
                 <div className="relative">
                   <select
-                    disabled={isViewMode}
+                    disabled={isViewMode || saving}
                     value={formData.grade}
                     onChange={(event) => updateForm("grade", event.target.value)}
                     className={`${inputClasses} appearance-none pr-10`}
                   >
                     <option value="">Select Grade</option>
+                    {formData.grade && !hrSelectOptions.designationGrades.some((option) => option.value === formData.grade) && (
+                      <option value={formData.grade}>{formData.grade}</option>
+                    )}
                     {hrSelectOptions.designationGrades.map((option) => (
                       <option key={option.value} value={option.value}>{option.label}</option>
                     ))}
@@ -180,6 +246,19 @@ function DesignationManageForm({
             <p className="text-xs leading-relaxed text-slate-500">
               Designation is used to define employee job titles and grade mapping.
             </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="space-y-3">
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Mode</span>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{mode.toUpperCase()}</p>
+              </div>
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Record ID</span>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{id ?? "New"}</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

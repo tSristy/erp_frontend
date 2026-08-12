@@ -50,9 +50,19 @@ const hrCards = [
     icon: Fingerprint,
   },
   {
+    title: "Biometric Raw Logs",
+    href: "/hr/biometricrawlog",
+    icon: Fingerprint,
+  },
+  {
     title: "Employee",
     href: "/hr/employee",
     icon: UserRound,
+  },
+  {
+    title: "Employee Salary",
+    href: "/hr/employeesalary",
+    icon: Banknote,
   },
   {
     title: "Employee Confirmation",
@@ -82,6 +92,11 @@ const hrCards = [
   {
     title: "Employee Loan",
     href: "/hr/employeeloan",
+    icon: Banknote,
+  },
+  {
+    title: "Loan Installment",
+    href: "/hr/loaninstallment",
     icon: Banknote,
   },
 
@@ -124,6 +139,11 @@ const hrCards = [
   {
     title: "Payslip",
     href: "/hr/payslip",
+    icon: ReceiptText,
+  },
+  {
+    title: "Payslip Component",
+    href: "/hr/payslipcomponent",
     icon: ReceiptText,
   },
   {

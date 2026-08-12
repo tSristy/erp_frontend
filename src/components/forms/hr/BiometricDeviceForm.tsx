@@ -1,13 +1,17 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Fingerprint, Save, Undo2 } from "lucide-react";
-import type { BiometricDeviceFormData, HrFormMode } from "@/types/hr/hr";
+import type { BiometricDeviceFormData } from "@/types/hr/biometric-device";
+import type { HrFormMode } from "@/types/hr/hr";
 import {
+  buildBiometricDevicePayload,
+  createBiometricDevice,
   emptyBiometricDeviceFormData,
-  findBiometricDeviceFormData,
-} from "@/services/hr/hr-service";
+  getBiometricDeviceById,
+  updateBiometricDevice,
+} from "@/services/hr/biometric-device-service";
 
 type BiometricDeviceFormProps = {
   mode?: HrFormMode;
@@ -21,8 +25,14 @@ const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
 export default function BiometricDeviceForm({ mode = "create", id = null }: BiometricDeviceFormProps) {
+  const router = useRouter();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
+
+  const [formData, setFormData] = useState<BiometricDeviceFormData>({ ...emptyBiometricDeviceFormData });
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Biometric Device";
@@ -30,44 +40,51 @@ export default function BiometricDeviceForm({ mode = "create", id = null }: Biom
     return "Create New Biometric Device";
   }, [isEditMode, isViewMode]);
 
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyBiometricDeviceFormData } : findBiometricDeviceFormData(id)),
-    [id, mode],
-  );
+  useEffect(() => {
+    let cancelled = false;
 
-  return (
-    <BiometricDeviceManageForm
-      key={`${mode}:${id ?? "new"}`}
-      id={id}
-      pageTitle={pageTitle}
-      isViewMode={isViewMode}
-      isEditMode={isEditMode}
-      initialFormData={initialFormData}
-    />
-  );
-}
+    async function loadBiometricDevice() {
+      if (!isEditMode && !isViewMode) {
+        setFormData({ ...emptyBiometricDeviceFormData });
+        setLoading(false);
+        return;
+      }
 
-function BiometricDeviceManageForm({
-  id,
-  pageTitle,
-  isViewMode,
-  isEditMode,
-  initialFormData,
-}: {
-  id: string | null;
-  pageTitle: string;
-  isViewMode: boolean;
-  isEditMode: boolean;
-  initialFormData: BiometricDeviceFormData;
-}) {
-  const router = useRouter();
-  const [formData, setFormData] = useState<BiometricDeviceFormData>(initialFormData);
+      if (!id) {
+        setErrorMessage("Biometric device ID is required to load this record.");
+        setLoading(false);
+        return;
+      }
 
-  const updateForm = <K extends keyof BiometricDeviceFormData>(key: K, value: BiometricDeviceFormData[K]) => {
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const record = await getBiometricDeviceById(id);
+        if (!cancelled) setFormData(record);
+      } catch (error) {
+        console.error("Failed to load biometric device:", error);
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load biometric device.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadBiometricDevice();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
+
+  const updateForm = <K extends keyof BiometricDeviceFormData>(
+    key: K,
+    value: BiometricDeviceFormData[K],
+  ) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -75,9 +92,49 @@ function BiometricDeviceManageForm({
       return;
     }
 
-    console.log(isEditMode ? "Updating biometric device:" : "Creating biometric device:", { id, ...formData });
-    router.push("/hr/biometricdevice");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      const payload = buildBiometricDevicePayload(formData);
+
+      if (isEditMode) {
+        if (!id) throw new Error("Biometric device ID is required to update this record.");
+        await updateBiometricDevice(id, payload);
+      } else {
+        await createBiometricDevice(payload);
+      }
+
+      router.push("/hr/biometricdevice");
+      router.refresh();
+    } catch (error) {
+      console.error(
+        isEditMode ? "Failed to update biometric device:" : "Failed to create biometric device:",
+        error,
+      );
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update biometric device."
+            : "Failed to create biometric device.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">Loading biometric device...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
@@ -100,14 +157,21 @@ function BiometricDeviceManageForm({
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -127,7 +191,7 @@ function BiometricDeviceManageForm({
                 <label className={labelClasses}>Device Code *</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   placeholder="BIO-DHK-01"
@@ -140,7 +204,7 @@ function BiometricDeviceManageForm({
                 <label className={labelClasses}>Device Name *</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   placeholder="Head Office Entry Device"
@@ -153,7 +217,7 @@ function BiometricDeviceManageForm({
                 <label className={labelClasses}>IP Address</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   className={inputClasses}
                   placeholder="192.168.10.25"
                   value={formData.ipAddress}
@@ -165,7 +229,9 @@ function BiometricDeviceManageForm({
                 <label className={labelClasses}>Port</label>
                 <input
                   type="number"
-                  disabled={isViewMode}
+                  min="1"
+                  max="65535"
+                  disabled={isViewMode || saving}
                   className={inputClasses}
                   placeholder="4370"
                   value={formData.port}
@@ -185,6 +251,19 @@ function BiometricDeviceManageForm({
             <p className="text-xs leading-relaxed text-slate-500">
               Biometric device setup stores the network information used for attendance punch synchronization.
             </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="space-y-3">
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Mode</span>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{mode.toUpperCase()}</p>
+              </div>
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Record ID</span>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{id ?? "New"}</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>

@@ -1,30 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Badge } from "@/components/ui/Badge";
-import type { DesignationData } from "@/types/hr/hr";
-import { fetchDesignations } from "@/services/hr/hr-service";
-
-const columns: Column<DesignationData>[] = [
-  {
-    header: "Designation",
-    key: "name",
-    render: (record) => (
-      <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{record.name}</span>
-        <span className="font-mono text-[11px] text-slate-500">{record.code}</span>
-      </div>
-    ),
-  },
-  {
-    header: "Grade",
-    key: "grade",
-    render: (record) => <Badge variant="blue">{record.grade}</Badge>,
-  },
-];
+import type { DesignationData } from "@/types/hr/designation";
+import {
+  deleteDesignation,
+  fetchDesignations,
+} from "@/services/hr/designation-service";
 
 export default function DesignationPage() {
   const router = useRouter();
@@ -33,6 +18,8 @@ export default function DesignationPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
+  const requestSequence = useRef(0);
 
   const itemsPerPage = 10;
   const permissions = ["hr-create", "hr-edit", "hr-view", "hr-delete"];
@@ -40,47 +27,92 @@ export default function DesignationPage() {
   const canEdit = permissions.includes("hr-edit");
   const canDelete = permissions.includes("hr-delete");
 
-  useEffect(() => {
-    let cancelled = false;
+  const columns: Column<DesignationData>[] = [
+    {
+      header: "Designation",
+      key: "name",
+      render: (record) => (
+        <div className="flex flex-col">
+          <span className="font-semibold leading-tight text-slate-900">{record.name || "—"}</span>
+          <span className="font-mono text-[11px] text-slate-500">{record.code || "—"}</span>
+        </div>
+      ),
+    },
+    {
+      header: "Grade",
+      key: "grade",
+      render: (record) => record.grade ? <Badge variant="blue">{record.grade}</Badge> : <span className="text-slate-400">—</span>,
+    },
+  ];
 
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        const result = await fetchDesignations({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+  const loadRecords = useCallback(async () => {
+    const requestId = ++requestSequence.current;
 
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (error) {
-        console.error(error);
+    try {
+      setLoading(true);
+      setErrorMessage("");
+      const result = await fetchDesignations({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: searchTerm,
+      });
 
-        if (!cancelled) {
-          setData([]);
-          setTotalItems(0);
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
+      if (requestId !== requestSequence.current) return;
+      setData(result.data);
+      setTotalItems(result.total);
+    } catch (error) {
+      if (requestId !== requestSequence.current) return;
+      console.error("Failed to fetch designations:", error);
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to fetch designations.");
+    } finally {
+      if (requestId === requestSequence.current) setLoading(false);
     }
-
-    loadRecords();
-
-    return () => {
-      cancelled = true;
-    };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", item?: DesignationData) => {
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      void loadRecords();
+    }, 400);
+
+    return () => {
+      clearTimeout(timer);
+      requestSequence.current += 1;
+    };
+  }, [loadRecords]);
+
+  const goToManage = (
+    mode: "create" | "edit" | "view",
+    id?: string | number,
+  ) => {
     if (mode === "create") {
       router.push("/hr/designation/new");
       return;
     }
 
-    if (!item) return;
+    if (id === undefined || id === null || String(id).trim() === "") return;
+    const encodedId = encodeURIComponent(String(id));
+    router.push(`/hr/designation/${encodedId}${mode === "view" ? "?mode=view" : ""}`);
+  };
 
-    const modeQuery = mode === "view" ? "?mode=view" : "";
-    router.push(`/hr/designation/${item.id}${modeQuery}`);
+  const handleDelete = async (record: DesignationData) => {
+    if (record.id === "" || record.id === null || record.id === undefined) return;
+    if (!confirm(`Delete designation "${record.name || record.code}"?`)) return;
+
+    try {
+      setErrorMessage("");
+      await deleteDesignation(record.id);
+
+      if (data.length === 1 && currentPage > 1) {
+        setCurrentPage((page) => Math.max(1, page - 1));
+      } else {
+        await loadRecords();
+      }
+    } catch (error) {
+      console.error("Failed to delete designation:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete designation.");
+    }
   };
 
   return (
@@ -103,6 +135,12 @@ export default function DesignationPage() {
         )}
       </div>
 
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
       <div className="relative mb-6">
         <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
         <input
@@ -118,14 +156,15 @@ export default function DesignationPage() {
       </div>
 
       <div className="mb-8 flex items-center gap-2">
-        <button className="rounded-lg border border-slate-200 p-2 text-slate-500 transition-colors hover:bg-slate-50">
+        <button type="button" className="rounded-lg border border-slate-200 p-2 text-slate-500 transition-colors hover:bg-slate-50">
           <Filter size={18} />
         </button>
         <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
-          Active <X size={14} className="cursor-pointer" />
+          API Connected <X size={14} className="cursor-pointer" />
         </div>
-        {['Grade', 'Department'].map((filter) => (
+        {["Grade", "Department"].map((filter) => (
           <button
+            type="button"
             key={filter}
             className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-50"
           >
@@ -152,9 +191,9 @@ export default function DesignationPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToManage("view", record)}
+          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          onView={(record) => goToManage("view", record.id)}
         />
       )}
     </div>

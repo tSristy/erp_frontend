@@ -1,15 +1,24 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Banknote, ChevronDown, Plus, Save, Trash2, Undo2 } from "lucide-react";
-import type { EmployeeLoanFormData, HrFormMode, LoanInstallmentFormData } from "@/types/hr/hr";
 import {
-  createLoanInstallmentRow,
+  Banknote,
+  ChevronDown,
+  ListChecks,
+  Save,
+  Undo2,
+} from "lucide-react";
+import type { EmployeeLoanFormData } from "@/types/hr/employee-loan";
+import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
+import { fetchEmployeeOptions } from "@/services/hr/employee-service";
+import {
+  buildEmployeeLoanPayload,
+  createEmployeeLoan,
   emptyEmployeeLoanFormData,
-  findEmployeeLoanFormData,
-  hrSelectOptions,
-} from "@/services/hr/hr-service";
+  getEmployeeLoanById,
+  updateEmployeeLoan,
+} from "@/services/hr/employee-loan-service";
 
 type EmployeeLoanFormProps = {
   mode?: HrFormMode;
@@ -22,9 +31,26 @@ const inputClasses =
 const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
-export default function EmployeeLoanForm({ mode = "create", id = null }: EmployeeLoanFormProps) {
+export default function EmployeeLoanForm({
+  mode = "create",
+  id = null,
+}: EmployeeLoanFormProps) {
+  const router = useRouter();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
+
+  const [formData, setFormData] = useState<EmployeeLoanFormData>({
+    ...emptyEmployeeLoanFormData,
+  });
+  const [employeeOptions, setEmployeeOptions] = useState<
+    HrSelectOption[]
+  >([]);
+  const [loading, setLoading] = useState(
+    isEditMode || isViewMode,
+  );
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [lookupError, setLookupError] = useState("");
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Employee Loan";
@@ -32,80 +58,108 @@ export default function EmployeeLoanForm({ mode = "create", id = null }: Employe
     return "Create New Employee Loan";
   }, [isEditMode, isViewMode]);
 
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyEmployeeLoanFormData } : findEmployeeLoanFormData(id)),
-    [id, mode],
-  );
+  useEffect(() => {
+    let cancelled = false;
 
-  return (
-    <EmployeeLoanManageForm
-      key={`${mode}:${id ?? "new"}`}
-      id={id}
-      pageTitle={pageTitle}
-      isViewMode={isViewMode}
-      isEditMode={isEditMode}
-      initialFormData={initialFormData}
-    />
-  );
-}
+    async function loadRecord() {
+      if (!isEditMode && !isViewMode) {
+        setLoading(false);
+        return;
+      }
 
-function EmployeeLoanManageForm({
-  id,
-  pageTitle,
-  isViewMode,
-  isEditMode,
-  initialFormData,
-}: {
-  id: string | null;
-  pageTitle: string;
-  isViewMode: boolean;
-  isEditMode: boolean;
-  initialFormData: EmployeeLoanFormData;
-}) {
-  const router = useRouter();
-  const [formData, setFormData] = useState<EmployeeLoanFormData>(initialFormData);
+      if (!id) {
+        setErrorMessage("Employee loan ID is required.");
+        setLoading(false);
+        return;
+      }
 
-  const updateForm = <K extends keyof EmployeeLoanFormData>(key: K, value: EmployeeLoanFormData[K]) => {
-    setFormData((previous) => ({ ...previous, [key]: value }));
-  };
+      try {
+        setLoading(true);
+        const data = await getEmployeeLoanById(id);
 
-  const updateInstallment = <K extends keyof LoanInstallmentFormData>(
-    index: number,
-    key: K,
-    value: LoanInstallmentFormData[K],
-  ) => {
-    setFormData((previous) => ({
-      ...previous,
-      installments: previous.installments.map((row, rowIndex) =>
-        rowIndex === index ? { ...row, [key]: value } : row,
+        if (!cancelled) {
+          setFormData(data);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Failed to load employee loan.",
+          );
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadRecord();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadEmployees() {
+      try {
+        const options = await fetchEmployeeOptions();
+
+        if (!cancelled) {
+          setEmployeeOptions(options);
+        }
+      } catch (error) {
+        if (!cancelled) {
+          setLookupError(
+            error instanceof Error
+              ? error.message
+              : "Failed to load employees.",
+          );
+        }
+      }
+    }
+
+    void loadEmployees();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const resolvedEmployeeOptions = useMemo(
+    () =>
+      withSavedOption(
+        employeeOptions,
+        formData.employeeId,
+        "Employee",
       ),
-    }));
-  };
-
-  const addInstallmentRow = () => {
-    setFormData((previous) => ({
-      ...previous,
-      installments: [...previous.installments, createLoanInstallmentRow(previous.installments.length + 1)],
-    }));
-  };
-
-  const removeInstallmentRow = (index: number) => {
-    setFormData((previous) => ({
-      ...previous,
-      installments: previous.installments.filter((_, rowIndex) => rowIndex !== index),
-    }));
-  };
-
-  const totalScheduledAmount = formData.installments.reduce(
-    (total, row) => total + (Number(row.amount) || 0),
-    0,
+    [employeeOptions, formData.employeeId],
   );
 
   const totalLoanAmount = Number(formData.amount) || 0;
-  const paidAmount = (Number(formData.installment) || 0) * (Number(formData.paidMonths) || 0);
-  const remainingAmount = Math.max(totalLoanAmount - paidAmount, 0);
+  const installmentAmount = Number(formData.installment) || 0;
+  const paidMonths = Number(formData.paidMonths) || 0;
+  const paidAmount = installmentAmount * paidMonths;
+  const remainingAmount = Math.max(
+    totalLoanAmount - paidAmount,
+    0,
+  );
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const updateForm = <K extends keyof EmployeeLoanFormData>(
+    key: K,
+    value: EmployeeLoanFormData[K],
+  ) => {
+    setFormData((previous) => ({
+      ...previous,
+      [key]: value,
+    }));
+  };
+
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -113,19 +167,78 @@ function EmployeeLoanManageForm({
       return;
     }
 
-    console.log(isEditMode ? "Updating employee loan:" : "Creating employee loan:", { id, ...formData });
-    router.push("/hr/employeeloan");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+
+      const payload = buildEmployeeLoanPayload(formData);
+
+      if (isEditMode) {
+        if (!id) {
+          throw new Error("Employee loan ID is required.");
+        }
+
+        await updateEmployeeLoan(id, payload);
+      } else {
+        await createEmployeeLoan(payload);
+      }
+
+      router.push("/hr/employeeloan");
+      router.refresh();
+    } catch (error) {
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to save employee loan.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10">
+        <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+          Loading employee loan...
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
-      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
+    <form
+      onSubmit={handleSubmit}
+      className="min-h-screen bg-white px-10 pb-36 font-sans"
+    >
+      <div className="sticky top-0 z-10 flex items-center justify-between bg-white py-10">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-          <p className="text-xs font-medium text-slate-500">HR Management · Employee Loan</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            {pageTitle}
+          </h1>
+          <p className="text-xs font-medium text-slate-500">
+            HR Management · Employee Loan
+          </p>
         </div>
 
         <div className="flex items-center gap-3">
+          {(isEditMode || isViewMode) && (
+            <button
+              type="button"
+              onClick={() =>
+                router.push(
+                  `/hr/loaninstallment/new?loanId=${encodeURIComponent(
+                    String(id),
+                  )}`,
+                )
+              }
+              className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-colors hover:bg-slate-50"
+            >
+              <ListChecks size={16} />
+              Add Installment
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => router.back()}
@@ -138,180 +251,234 @@ function EmployeeLoanManageForm({
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white transition-all hover:bg-blue-700 disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving
+                ? "Saving..."
+                : isEditMode
+                  ? "Update now"
+                  : "Save now"}
             </button>
           )}
         </div>
       </div>
 
+      {(errorMessage || lookupError) && (
+        <div className="mb-6 space-y-2">
+          {errorMessage && (
+            <div className="rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
+              {errorMessage}
+            </div>
+          )}
+
+          {lookupError && (
+            <div className="rounded-xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm text-amber-700">
+              Employee lookup: {lookupError}
+            </div>
+          )}
+        </div>
+      )}
+
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
-          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+        <div className="lg:col-span-8">
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
             <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
               <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
                 <Banknote size={18} />
               </div>
               <div>
-                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Loan Information</h3>
-                <p className="text-xs text-slate-500">Set employee loan amount, installment, months and paid months.</p>
+                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                  Loan Information
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Connect the loan to a persisted Employee record and
+                  maintain the recovery terms.
+                </p>
               </div>
             </div>
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-              <div>
-                <label className={labelClasses}>Employee *</label>
+              <Field label="Employee *">
                 <SelectField
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
-                  value={formData.employee}
-                  onChange={(value) => updateForm("employee", value)}
-                  options={hrSelectOptions.employees}
+                  value={formData.employeeId}
+                  onChange={(value) =>
+                    updateForm("employeeId", value)
+                  }
+                  options={resolvedEmployeeOptions}
                   placeholder="Select Employee"
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className={labelClasses}>Amount *</label>
+              <Field label="Loan Amount *">
                 <input
                   type="number"
-                  disabled={isViewMode}
+                  min="0.01"
+                  step="0.01"
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   value={formData.amount}
-                  onChange={(event) => updateForm("amount", event.target.value)}
+                  onChange={(event) =>
+                    updateForm("amount", event.target.value)
+                  }
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className={labelClasses}>Installment *</label>
+              <Field label="Installment Amount *">
                 <input
                   type="number"
-                  disabled={isViewMode}
+                  min="0.01"
+                  step="0.01"
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   value={formData.installment}
-                  onChange={(event) => updateForm("installment", event.target.value)}
+                  onChange={(event) =>
+                    updateForm(
+                      "installment",
+                      event.target.value,
+                    )
+                  }
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className={labelClasses}>Months *</label>
+              <Field label="Months *">
                 <input
                   type="number"
-                  disabled={isViewMode}
+                  min="1"
+                  step="1"
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   value={formData.months}
-                  onChange={(event) => updateForm("months", event.target.value)}
+                  onChange={(event) =>
+                    updateForm("months", event.target.value)
+                  }
                 />
-              </div>
+              </Field>
 
-              <div>
-                <label className={labelClasses}>Paid Months</label>
+              <Field label="Paid Months">
                 <input
                   type="number"
-                  disabled={isViewMode}
+                  min="0"
+                  step="1"
+                  disabled={isViewMode || saving}
                   className={inputClasses}
                   value={formData.paidMonths}
-                  onChange={(event) => updateForm("paidMonths", event.target.value)}
+                  onChange={(event) =>
+                    updateForm(
+                      "paidMonths",
+                      event.target.value,
+                    )
+                  }
                 />
-              </div>
-            </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
-            <div className="mb-8 flex items-center justify-between gap-4 border-b border-slate-50 pb-4">
-              <div className="flex items-center gap-2">
-                <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
-                  <Banknote size={18} />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Loan Installments</h3>
-                  <p className="text-xs text-slate-500">Set due date and amount for installment rows.</p>
-                </div>
-              </div>
-              {!isViewMode && (
-                <button
-                  type="button"
-                  onClick={addInstallmentRow}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50"
-                >
-                  <Plus size={15} />
-                  Add Installment
-                </button>
-              )}
-            </div>
-
-            <div className="space-y-3">
-              {formData.installments.map((row, index) => (
-                <div key={row.id} className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-4 md:grid-cols-12">
-                  <div className="md:col-span-5">
-                    <label className={labelClasses}>Due Date</label>
-                    <input
-                      type="date"
-                      disabled={isViewMode}
-                      className={inputClasses}
-                      value={row.dueDate}
-                      onChange={(event) => updateInstallment(index, "dueDate", event.target.value)}
-                    />
-                  </div>
-                  <div className="md:col-span-5">
-                    <label className={labelClasses}>Amount</label>
-                    <input
-                      type="number"
-                      disabled={isViewMode}
-                      className={inputClasses}
-                      value={row.amount}
-                      onChange={(event) => updateInstallment(index, "amount", event.target.value)}
-                    />
-                  </div>
-                  <div className="flex items-end md:col-span-1">
-                    {!isViewMode && (
-                      <button
-                        type="button"
-                        onClick={() => removeInstallmentRow(index)}
-                        className="rounded-lg p-2 text-slate-400 transition-all hover:bg-red-50 hover:text-red-500"
-                      >
-                        <Trash2 size={17} />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              ))}
+              </Field>
             </div>
           </div>
         </div>
 
         <div className="space-y-6 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
             <div className="mb-3 flex items-center gap-2">
-              <Banknote size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Loan Summary</h3>
+              <Banknote
+                size={18}
+                className="text-accent-blue"
+              />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                Loan Summary
+              </h3>
             </div>
+
             <p className="text-xs leading-relaxed text-slate-500">
-              Loan records are used to manage employee advance or loan recovery schedule.
+              Employee Loan and Loan Installment are separate persisted
+              API entities. Save the loan first, then manage its
+              installment records.
             </p>
+
             <div className="mt-6 space-y-3 rounded-xl border border-slate-100 bg-slate-50/50 p-4 text-xs text-slate-600">
-              <div className="flex justify-between gap-3">
-                <span className="font-bold uppercase text-slate-500">Total Amount</span>
-                <span className="font-mono text-slate-900">{totalLoanAmount.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="font-bold uppercase text-slate-500">Scheduled</span>
-                <span className="font-mono text-slate-900">{totalScheduledAmount.toFixed(2)}</span>
-              </div>
-              <div className="flex justify-between gap-3">
-                <span className="font-bold uppercase text-slate-500">Remaining</span>
-                <span className="font-mono text-slate-900">{remainingAmount.toFixed(2)}</span>
-              </div>
+              <SummaryRow
+                label="Loan Amount"
+                value={totalLoanAmount}
+              />
+              <SummaryRow
+                label="Paid Amount Preview"
+                value={paidAmount}
+              />
+              <SummaryRow
+                label="Remaining Preview"
+                value={remainingAmount}
+              />
             </div>
+
+            {mode === "create" && (
+              <p className="mt-4 text-xs text-slate-400">
+                Save this loan before creating installment records.
+              </p>
+            )}
           </div>
         </div>
       </div>
     </form>
+  );
+}
+
+function withSavedOption(
+  options: HrSelectOption[],
+  value: string,
+  label: string,
+): HrSelectOption[] {
+  if (
+    !value ||
+    options.some((option) => option.value === value)
+  ) {
+    return options;
+  }
+
+  return [
+    {
+      value,
+      label: `${label} #${value}`,
+      meta: "Saved backend relation",
+    },
+    ...options,
+  ];
+}
+
+function Field({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div>
+      <label className={labelClasses}>{label}</label>
+      {children}
+    </div>
+  );
+}
+
+function SummaryRow({
+  label,
+  value,
+}: {
+  label: string;
+  value: number;
+}) {
+  return (
+    <div className="flex justify-between gap-3">
+      <span className="font-bold uppercase text-slate-500">
+        {label}
+      </span>
+      <span className="font-mono text-slate-900">
+        {value.toFixed(2)}
+      </span>
+    </div>
   );
 }
 
@@ -327,7 +494,7 @@ function SelectField({
   required?: boolean;
   value: string;
   onChange: (value: string) => void;
-  options: Array<{ value: string; label: string; meta?: string }>;
+  options: HrSelectOption[];
   placeholder: string;
 }) {
   return (
@@ -340,13 +507,19 @@ function SelectField({
         className={`${inputClasses} appearance-none pr-10`}
       >
         <option value="">{placeholder}</option>
+
         {options.map((option) => (
           <option key={option.value} value={option.value}>
-            {option.label}{option.meta ? ` — ${option.meta}` : ""}
+            {option.label}
+            {option.meta ? ` — ${option.meta}` : ""}
           </option>
         ))}
       </select>
-      <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
+
+      <ChevronDown
+        size={16}
+        className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"
+      />
     </div>
   );
 }

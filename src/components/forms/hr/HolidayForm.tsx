@@ -1,10 +1,18 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, ChevronDown, Save, Undo2 } from "lucide-react";
-import type { HolidayFormData, HrFormMode } from "@/types/hr/hr";
-import { emptyHolidayFormData, findHolidayFormData, hrSelectOptions } from "@/services/hr/hr-service";
+import type { HolidayFormData } from "@/types/hr/holiday";
+import type { HrFormMode } from "@/types/hr/hr";
+import { hrSelectOptions } from "@/services/hr/hr-service";
+import {
+  buildHolidayPayload,
+  createHoliday,
+  emptyHolidayFormData,
+  getHolidayById,
+  updateHoliday,
+} from "@/services/hr/holiday-service";
 
 type HolidayFormProps = {
   mode?: HrFormMode;
@@ -18,8 +26,14 @@ const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
 export default function HolidayForm({ mode = "create", id = null }: HolidayFormProps) {
+  const router = useRouter();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
+
+  const [formData, setFormData] = useState<HolidayFormData>({ ...emptyHolidayFormData });
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Holiday";
@@ -27,44 +41,48 @@ export default function HolidayForm({ mode = "create", id = null }: HolidayFormP
     return "Create New Holiday";
   }, [isEditMode, isViewMode]);
 
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyHolidayFormData } : findHolidayFormData(id)),
-    [id, mode],
-  );
+  useEffect(() => {
+    let cancelled = false;
 
-  return (
-    <HolidayFormManageForm
-      key={`${mode}:${id ?? "new"}`}
-      id={id}
-      pageTitle={pageTitle}
-      isViewMode={isViewMode}
-      isEditMode={isEditMode}
-      initialFormData={initialFormData}
-    />
-  );
-}
+    async function loadHoliday() {
+      if (!isEditMode && !isViewMode) {
+        setFormData({ ...emptyHolidayFormData });
+        setLoading(false);
+        return;
+      }
 
-function HolidayFormManageForm({
-  id,
-  pageTitle,
-  isViewMode,
-  isEditMode,
-  initialFormData,
-}: {
-  id: string | null;
-  pageTitle: string;
-  isViewMode: boolean;
-  isEditMode: boolean;
-  initialFormData: HolidayFormData;
-}) {
-  const router = useRouter();
-  const [formData, setFormData] = useState<HolidayFormData>(initialFormData);
+      if (!id) {
+        setErrorMessage("Holiday ID is required to load this record.");
+        setLoading(false);
+        return;
+      }
+
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const record = await getHolidayById(id);
+        if (!cancelled) setFormData(record);
+      } catch (error) {
+        console.error("Failed to load holiday:", error);
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load holiday.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    void loadHoliday();
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
 
   const updateForm = <K extends keyof HolidayFormData>(key: K, value: HolidayFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -72,9 +90,46 @@ function HolidayFormManageForm({
       return;
     }
 
-    console.log(isEditMode ? "Updating holiday:" : "Creating holiday:", { id, ...formData });
-    router.push("/hr/holiday");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      const payload = buildHolidayPayload(formData);
+
+      if (isEditMode) {
+        if (!id) throw new Error("Holiday ID is required to update this record.");
+        await updateHoliday(id, payload);
+      } else {
+        await createHoliday(payload);
+      }
+
+      router.push("/hr/holiday");
+      router.refresh();
+    } catch (error) {
+      console.error(isEditMode ? "Failed to update holiday:" : "Failed to create holiday:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update holiday."
+            : "Failed to create holiday.",
+      );
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">Loading holiday...</div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
@@ -97,14 +152,21 @@ function HolidayFormManageForm({
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -124,7 +186,7 @@ function HolidayFormManageForm({
                 <label className={labelClasses}>Code *</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   placeholder="HOL-EID-26"
@@ -136,7 +198,7 @@ function HolidayFormManageForm({
                 <label className={labelClasses}>Name *</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
                   placeholder="Eid Holiday"
@@ -147,7 +209,7 @@ function HolidayFormManageForm({
               <div>
                 <label className={labelClasses}>Type *</label>
                 <SelectField
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   value={formData.type}
                   onChange={(value) => updateForm("type", value)}
@@ -159,10 +221,9 @@ function HolidayFormManageForm({
                 <label className={labelClasses}>From Date *</label>
                 <input
                   type="date"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
-                  placeholder=""
                   value={formData.fromDate}
                   onChange={(event) => updateForm("fromDate", event.target.value)}
                 />
@@ -171,15 +232,13 @@ function HolidayFormManageForm({
                 <label className={labelClasses}>To Date *</label>
                 <input
                   type="date"
-                  disabled={isViewMode}
+                  disabled={isViewMode || saving}
                   required
                   className={inputClasses}
-                  placeholder=""
                   value={formData.toDate}
                   onChange={(event) => updateForm("toDate", event.target.value)}
                 />
               </div>
-
             </div>
           </div>
         </div>
@@ -190,7 +249,22 @@ function HolidayFormManageForm({
               <CalendarDays size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Holiday Setup</h3>
             </div>
-            <p className="text-xs leading-relaxed text-slate-500">Holiday records define non-working calendar days for HR attendance and leave planning.</p>
+            <p className="text-xs leading-relaxed text-slate-500">
+              Holiday records define non-working calendar days for HR attendance and leave planning.
+            </p>
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="space-y-3">
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Mode</span>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{mode.toUpperCase()}</p>
+              </div>
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Record ID</span>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{id ?? "New"}</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -233,4 +307,3 @@ function SelectField({
     </div>
   );
 }
-
