@@ -184,6 +184,7 @@ export default function PurchaseOrderPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onView={(record) => goToManage("view", record.id)}
+          onPrint={(record) => window.open(`/print/inventory/purchase-order/${record.id}`, '_blank')}
         />
       )}
     </div>

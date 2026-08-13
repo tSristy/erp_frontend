@@ -6,7 +6,7 @@ import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { SalesInvoiceRecord } from "@/types/sales/sales-invoice";
-import { deleteSalesInvoice, fetchSalesInvoices } from "@/services/sales/sales-invoice-service";
+import { deleteSalesInvoice, fetchSalesInvoices, postSalesInvoice } from "@/services/sales/sales-invoice-service";
 
 const columns: Column<SalesInvoiceRecord>[] = [
   {
@@ -121,19 +121,32 @@ export default function InvoicePage() {
     router.push(`/sales/salesinvoice/${id}?mode=view`);
   };
 
-  const handleDelete = async (record: SalesInvoiceRecord) => {
-    const confirmed = window.confirm(`Delete sales invoice ${record.invoiceNo || record.id}?`);
-    if (!confirmed) return;
-
-    try {
-      setErrorMessage("");
-      await deleteSalesInvoice(record.id);
-      setReloadKey((previous) => previous + 1);
-    } catch (error) {
-      console.error(error);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to delete sales invoice.");
+  async function handleDelete(item: SalesInvoiceRecord) {
+    if (!canDelete) return;
+    if (confirm(`Are you sure you want to delete invoice ${item.invoiceNo}?`)) {
+      try {
+        await deleteSalesInvoice(item.id);
+        setReloadKey((k) => k + 1);
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : "Failed to delete sales invoice.");
+      }
     }
-  };
+  }
+
+  async function handlePost(item: SalesInvoiceRecord) {
+    if (item.status === "POSTED") {
+      alert("Invoice is already posted.");
+      return;
+    }
+    if (confirm(`Are you sure you want to post invoice ${item.invoiceNo}? This action cannot be undone.`)) {
+      try {
+        await postSalesInvoice(item.id);
+        setReloadKey((k) => k + 1);
+      } catch (error) {
+        setErrorMessage(error instanceof Error ? error.message : "Failed to post sales invoice.");
+      }
+    }
+  }
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -213,6 +226,8 @@ export default function InvoicePage() {
           onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
           onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToView(record.id)}
+          onPrint={(record) => window.open(`/print/sales/invoice/${record.id}`, '_blank')}
+          onPost={handlePost}
         />
       )}
     </div>

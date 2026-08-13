@@ -12,8 +12,10 @@ export const emptyLandedCostVoucherFormData: LandedCostVoucherFormData = {
   voucherNo: "",
   postingDate: "",
   referenceNo: "",
+  goodsReceipt: "",
   totalSecondaryCost: "0",
   status: "DRAFT",
+  details: [{ costHead: "", amount: 0, relatedInvoice: "" }],
 };
 
 type FetchLandedCostParams = {
@@ -101,8 +103,31 @@ function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
   ) as T;
 }
 
+function readEntityValue(value: unknown, keys: string[] = ["id", "code", "name"]) {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    for (const key of keys) {
+      if (record[key] !== null && record[key] !== undefined) {
+        return String(record[key]);
+      }
+    }
+    return "";
+  }
+  return String(value);
+}
+
+function readDetailsCollection(item: UnknownRecord, keys: string[]) {
+  for (const key of keys) {
+    const value = item[key];
+    if (Array.isArray(value) && value.length) return value;
+  }
+  return [];
+}
+
 export function mapLandedCostVoucherRecord(record: unknown, index = 0): LandedCostVoucherRecord {
   const item = (record || {}) as UnknownRecord;
+  const goodsReceipt = item.goodsReceipt ?? item.receipt ?? item.goodsReceiptId;
 
   return {
     id: toStringValue(item.id, `landed-cost-${index + 1}`),
@@ -115,14 +140,24 @@ export function mapLandedCostVoucherRecord(record: unknown, index = 0): LandedCo
 }
 
 export function mapLandedCostVoucherToFormData(record: unknown): LandedCostVoucherFormData {
+  const item = (record || {}) as UnknownRecord;
   const mapped = mapLandedCostVoucherRecord(record);
+  const goodsReceipt = item.goodsReceipt ?? item.receipt ?? item.goodsReceiptId;
+  const details = readDetailsCollection(item, ["details", "lines", "costs"]);
 
   return {
     voucherNo: mapped.voucherNo,
     postingDate: mapped.postingDate,
     referenceNo: mapped.referenceNo,
+    goodsReceipt: readEntityValue(goodsReceipt, ["id"]),
     totalSecondaryCost: mapped.totalSecondaryCost,
     status: mapped.status,
+    details: details.length > 0 ? details.map((d: any) => ({
+      id: d.id,
+      costHead: readEntityValue(d.costHead ?? d.costHeadId, ["id"]),
+      amount: d.amount ?? 0,
+      relatedInvoice: readEntityValue(d.relatedInvoice ?? d.relatedInvoiceId ?? d.invoice, ["id"]) || "",
+    })) : [{ costHead: "", amount: 0, relatedInvoice: "" }],
   };
 }
 
@@ -131,7 +166,16 @@ export function buildLandedCostVoucherPayload(formData: LandedCostVoucherFormDat
     voucherNo: toNullableString(formData.voucherNo),
     postingDate: toNullableString(formData.postingDate),
     referenceNo: toNullableString(formData.referenceNo),
+    goodsReceiptId: toNullableNumber(formData.goodsReceipt),
     totalSecondaryCost: toNullableNumber(formData.totalSecondaryCost),
+    details: formData.details
+      .filter((d) => toNullableNumber(d.costHead))
+      .map((d) => ({
+        id: toNullableNumber(String(d.id)),
+        costHeadId: Number(d.costHead),
+        amount: Number(d.amount) || 0,
+        relatedInvoiceId: toNullableNumber(d.relatedInvoice ?? ""),
+      })),
   });
 }
 

@@ -248,6 +248,7 @@ export default function PosSalesPage() {
           onEdit={canEdit ? (record) => openTransaction(record, "edit") : undefined}
           onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => openTransaction(record, "view")}
+          onPrint={(record) => window.open(`/print/pos/invoice/${record.id}`, '_blank')}
         />
       )}
     </div>

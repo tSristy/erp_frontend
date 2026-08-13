@@ -10,6 +10,7 @@ import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partn
 import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLetterOfCreditOptions } from "@/services/inventory/letter-of-credit-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -33,6 +34,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     warehouses: [] as InventorySelectOption[],
     products: [] as InventorySelectOption[],
     costHeads: [] as InventorySelectOption[],
+    letterOfCredits: [] as (InventorySelectOption & { currency?: string; exchangeRate?: string | number })[],
   });
 
   const pageTitle = useMemo(() => {
@@ -67,11 +69,12 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     let cancelled = false;
 
     async function loadSelectOptions() {
-      const [vendors, warehouses, products, costHeads] = await Promise.allSettled([
+      const [vendors, warehouses, products, costHeads, lcs] = await Promise.allSettled([
         fetchBusinessPartnerOptions(),
         fetchWarehouseOptions(),
         fetchProductOptions(),
         fetchCostHeadOptions(),
+        fetchLetterOfCreditOptions(),
       ]);
 
       if (cancelled) return;
@@ -81,6 +84,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
         warehouses: warehouses.status === "fulfilled" ? warehouses.value : previous.warehouses,
         products: products.status === "fulfilled" ? products.value : previous.products,
         costHeads: costHeads.status === "fulfilled" ? costHeads.value : previous.costHeads,
+        letterOfCredits: lcs.status === "fulfilled" ? lcs.value : previous.letterOfCredits,
       }));
     }
 
@@ -130,7 +134,20 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
   }, [id, isEditMode, isViewMode]);
 
   const updateForm = <K extends keyof PurchaseOrderFormDataExtended>(key: K, value: PurchaseOrderFormDataExtended[K]) => {
-    setFormData((previous) => ({ ...previous, [key]: value }));
+    setFormData((previous) => {
+      const updated = { ...previous, [key]: value };
+      
+      // Auto-fill currency and exchange rate when LC is selected
+      if (key === "letterOfCredit" && value) {
+        const selectedLc = selectOptions.letterOfCredits.find(lc => lc.value === String(value));
+        if (selectedLc) {
+          if (selectedLc.currency) updated.currency = selectedLc.currency;
+          if (selectedLc.exchangeRate) updated.exchangeRate = String(selectedLc.exchangeRate);
+        }
+      }
+      
+      return updated;
+    });
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -240,13 +257,20 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               </div>
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Letter of Credit No</label>
-                  <input
+                  <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Letter of Credit</label>
+                  <select
                     disabled={isViewMode || saving}
                     value={formData.letterOfCredit ?? ""}
                     onChange={(e) => updateForm("letterOfCredit", e.target.value)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
-                  />
+                    className="w-full appearance-none rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+                  >
+                    <option value="" disabled>Select Letter of Credit</option>
+                    {selectOptions.letterOfCredits.map(lc => (
+                      <option key={lc.value} value={lc.value}>
+                        {lc.label} {lc.currency ? `(${lc.currency})` : ""}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Currency</label>

@@ -218,6 +218,22 @@ export async function updatePurchaseInvoiceStatus(id: string | number, status: s
   return result.data;
 }
 
+export async function postPurchaseInvoice(id: string | number) {
+  const result = await api.post(`${BASE_PATH}/${encodeURIComponent(String(id))}/post`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to post purchase invoice"));
+  return result.data;
+}
+
+export async function fetchPurchaseInvoiceOptions(): Promise<InventorySelectOption[]> {
+  const result = await fetchPurchaseInvoices({ page: 1, limit: 500 });
+  
+  return result.data.map((invoice) => ({
+    value: String(invoice.id),
+    label: invoice.invoiceNo || String(invoice.id),
+    meta: [invoice.vendor, invoice.status].filter(Boolean).join(" · "),
+  }));
+}
+
 export async function getUnpaidPurchaseInvoices(vendorId: string | number) {
   const result = await api.get(`${BASE_PATH}/unpaid?vendorId=${vendorId}`);
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch unpaid purchase invoices"));

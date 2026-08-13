@@ -209,6 +209,7 @@ export default function DeliveryNotePage() {
           onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
           onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToView(record.id)}
+          onPrint={(record) => window.open(`/print/sales/delivery/${record.id}`, '_blank')}
         />
       )}
     </div>

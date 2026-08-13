@@ -201,8 +201,8 @@ export function createSalesOrderDetail(id: number): SalesOrderDetailFormData {
 
 export function mapSalesOrderRecord(record: unknown, index = 0): SalesOrderRecord {
   const item = (record || {}) as UnknownRecord;
-  const customer = item.customer ?? item.businessPartner ?? item.client ?? item.customerId;
-  const warehouse = item.warehouse ?? item.warehouseId;
+  const customer = item.customerName ?? item.customer ?? item.businessPartner ?? item.client ?? item.customerId;
+  const warehouse = item.warehouseName ?? item.warehouse ?? item.warehouseId;
   const referenceOrder =
     item.referenceOrder ?? item.returnReferenceOrder ?? item.originalOrder ?? item.referenceOrderId;
   const salesQuotation =

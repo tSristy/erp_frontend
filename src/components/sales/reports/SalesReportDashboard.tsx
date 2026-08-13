@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
-import { Calendar, RefreshCw, Download, Filter } from "lucide-react";
+import { Calendar, RefreshCw, Download, Filter, Users, Package, Home, UserCheck, DollarSign, BarChart2 } from "lucide-react";
 import {
   fetchDailySalesReport,
   fetchCustomerSalesReport,
@@ -77,103 +77,107 @@ export default function SalesReportDashboard() {
     // eslint-disable-next-react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  const tabs: { id: ReportType; label: string }[] = [
-    { id: "daily", label: "Daily Sales" },
-    { id: "customer", label: "By Customer" },
-    { id: "product", label: "By Product" },
-    { id: "warehouse", label: "By Warehouse" },
-    { id: "salesperson", label: "By Salesperson" },
-    { id: "profitability", label: "Profitability" },
+  const tabs = [
+    { id: "daily", label: "Daily Sales", icon: Calendar },
+    { id: "customer", label: "By Customer", icon: Users },
+    { id: "product", label: "By Product", icon: Package },
+    { id: "warehouse", label: "By Warehouse", icon: Home },
+    { id: "salesperson", label: "By Salesperson", icon: UserCheck },
+    { id: "profitability", label: "Profitability", icon: DollarSign },
   ];
 
   return (
     <div className="flex flex-col gap-6">
       {/* Controls */}
-      <div className="bg-white p-4 rounded-xl shadow-sm border border-slate-200 flex flex-wrap gap-4 items-end justify-between">
-        <div className="flex flex-wrap gap-4 items-end">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-500">Start Date</label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Calendar className="h-4 w-4 text-slate-400" />
-              </div>
-              <input
-                type="date"
-                value={startDate}
-                onChange={(e) => setStartDate(e.target.value)}
-                className="pl-10 h-10 w-44 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-              />
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-medium text-slate-500">End Date</label>
-            <div className="relative">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <Calendar className="h-4 w-4 text-slate-400" />
-              </div>
-              <input
-                type="date"
-                value={endDate}
-                onChange={(e) => setEndDate(e.target.value)}
-                className="pl-10 h-10 w-44 rounded-lg border border-slate-300 text-sm focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all"
-              />
-            </div>
-          </div>
-          <button
-            onClick={loadData}
-            className="h-10 px-4 bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium rounded-lg flex items-center gap-2 transition-colors"
-          >
-            <Filter className="h-4 w-4" />
-            Apply Filters
-          </button>
+      <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-wrap items-end gap-4">
+        <div className="flex-1 min-w-[150px]">
+          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Start Date</label>
+          <input
+            type="date"
+            value={startDate}
+            onChange={(e) => setStartDate(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+          />
         </div>
-
-        <button className="h-10 px-4 bg-white hover:bg-slate-50 text-slate-700 border border-slate-300 text-sm font-medium rounded-lg flex items-center gap-2 transition-colors shadow-sm">
+        <div className="flex-1 min-w-[150px]">
+          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">End Date</label>
+          <input
+            type="date"
+            value={endDate}
+            onChange={(e) => setEndDate(e.target.value)}
+            className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+          />
+        </div>
+        <button
+          onClick={loadData}
+          className="px-6 py-2.5 bg-slate-900 text-white font-bold text-sm rounded-xl hover:bg-slate-800 transition-colors shadow-md shadow-slate-900/10"
+        >
+          Generate
+        </button>
+        <button className="px-6 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-sm rounded-xl transition-colors shadow-sm flex items-center gap-2">
           <Download className="h-4 w-4" />
           Export CSV
         </button>
       </div>
 
-      {/* Tabs */}
-      <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden">
-        <div className="flex overflow-x-auto border-b border-slate-200 hide-scrollbar">
-          {tabs.map((tab) => (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id)}
-              className={`px-6 py-3.5 text-sm font-medium whitespace-nowrap transition-colors relative ${
-                activeTab === tab.id ? "text-blue-600 bg-blue-50/50" : "text-slate-500 hover:text-slate-800 hover:bg-slate-50"
-              }`}
-            >
-              {tab.label}
-              {activeTab === tab.id && (
-                <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue-600" />
-              )}
-            </button>
-          ))}
+      <div className="flex gap-6">
+        {/* Sidebar Tabs */}
+        <div className="w-64 shrink-0">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-3 flex flex-col gap-1 sticky top-8">
+            {tabs.map((tab) => {
+              const Icon = tab.icon;
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  onClick={() => setActiveTab(tab.id as ReportType)}
+                  className={`flex items-center gap-3 w-full text-left px-4 py-3 rounded-xl transition-all duration-200 text-sm font-semibold
+                    ${isActive 
+                      ? 'bg-slate-900 text-white shadow-md shadow-slate-900/10 scale-[1.02]' 
+                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                    }`}
+                >
+                  <Icon size={18} className={isActive ? "text-white" : "text-slate-400"} />
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
 
-        {/* Content */}
-        <div className="p-6">
-          {loading ? (
-            <div className="flex items-center justify-center py-24 text-slate-400">
-              <RefreshCw className="h-6 w-6 animate-spin mr-2" />
-              <span>Loading report data...</span>
+        {/* Content Area */}
+        <div className="flex-1 min-w-0">
+          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
+            <div className="px-6 py-5 border-b border-slate-100 bg-white flex justify-between items-center">
+              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                {tabs.find(t => t.id === activeTab)?.label}
+              </h2>
             </div>
-          ) : error ? (
-            <div className="p-4 bg-red-50 text-red-600 rounded-lg border border-red-100">
-              {error}
+            
+            <div className="p-6">
+              {loading ? (
+                <div className="flex justify-center items-center h-64 text-slate-400 text-sm font-medium">
+                  <div className="animate-pulse flex items-center gap-2">
+                    <div className="w-4 h-4 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin"></div>
+                    Generating report...
+                  </div>
+                </div>
+              ) : error ? (
+                <div className="p-4 bg-red-50 text-red-600 rounded-lg border border-red-100">
+                  {error}
+                </div>
+              ) : (
+                <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+                  {activeTab === "daily" && <DailyReportView data={dailyData} />}
+                  {activeTab === "customer" && <CustomerReportView data={customerData} />}
+                  {activeTab === "product" && <ProductReportView data={productData} />}
+                  {activeTab === "warehouse" && <WarehouseReportView data={warehouseData} />}
+                  {activeTab === "salesperson" && <SalespersonReportView data={salespersonData} />}
+                  {activeTab === "profitability" && <ProfitabilityReportView data={profitabilityData} />}
+                </div>
+              )}
             </div>
-          ) : (
-            <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-              {activeTab === "daily" && <DailyReportView data={dailyData} />}
-              {activeTab === "customer" && <CustomerReportView data={customerData} />}
-              {activeTab === "product" && <ProductReportView data={productData} />}
-              {activeTab === "warehouse" && <WarehouseReportView data={warehouseData} />}
-              {activeTab === "salesperson" && <SalespersonReportView data={salespersonData} />}
-              {activeTab === "profitability" && <ProfitabilityReportView data={profitabilityData} />}
-            </div>
-          )}
+          </div>
         </div>
       </div>
     </div>

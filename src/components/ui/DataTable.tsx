@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
-import { MoreVertical, Edit2, Eye, Trash2, ChevronLeft, ChevronRight } from 'lucide-react';
+import { MoreVertical, Edit2, Eye, Trash2, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
 
 export interface Column<T> {
   header: string;
@@ -21,14 +21,16 @@ interface DataTableProps<T> {
   onEdit?: (item: T) => void;
   onView?: (item: T) => void;
   onDelete?: (item: T) => void;
+  onPrint?: (item: T) => void;
+  onPost?: (item: T) => void;
 }
 
 export function DataTable<T extends { id: string | number }>({ 
-  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, onView, onDelete 
+  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, onView, onDelete, onPrint, onPost 
 }: DataTableProps<T>) {
   const [openMenuId, setOpenMenuId] = useState<string | number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const hasDropdownActions = Boolean(onView || onDelete);
+  const hasDropdownActions = Boolean(onView || onDelete || onPrint || onPost);
   const hasRowActions = Boolean(onEdit || hasDropdownActions);
 
   useEffect(() => {
@@ -58,7 +60,7 @@ export function DataTable<T extends { id: string | number }>({
           </thead>
           <tbody className="divide-y divide-slate-50">
             {data.map((item, index) => (
-              <tr key={item.id} className="group hover:bg-slate-50/50 transition-colors">
+              <tr key={(item as any).id || `row-${index}`} className="group hover:bg-slate-50/50 transition-colors">
                 <td className="px-4 py-4 text-center text-xs text-slate-500">{index + 1}</td>
                 {columns.map((col, idx) => (
                   <td key={idx} className={`px-4 py-4 text-sm ${col.className}`}>
@@ -76,6 +78,8 @@ export function DataTable<T extends { id: string | number }>({
                     {hasDropdownActions && openMenuId === item.id && (
                       <div ref={menuRef} className="absolute right-4 mt-2 w-36 bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1 text-left animate-in fade-in zoom-in-95 duration-100">
                         {onView && <button onClick={() => onView(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"><Eye size={14} className="text-slate-400" /> Details</button>}
+                        {onPost && <button onClick={() => onPost(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><path d="M5 12l5 5l10 -10"></path></svg> Post</button>}
+                        {onPrint && <button onClick={() => onPrint(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"><Printer size={14} className="text-slate-400" /> Print</button>}
                         {onDelete && <button onClick={() => onDelete(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2"><Trash2 size={14} /> Delete</button>}
                       </div>
                     )}

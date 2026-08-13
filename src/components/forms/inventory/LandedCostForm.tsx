@@ -4,7 +4,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
-import type { LandedCostVoucherFormData } from "@/types/inventory/landed-cost";
+import type { LandedCostVoucherFormData, LandedCostDetailFormData } from "@/types/inventory/landed-cost";
 import {
   buildLandedCostVoucherPayload,
   createLandedCostVoucher,
@@ -12,6 +12,10 @@ import {
   getLandedCostVoucherById,
   postLandedCostVoucher,
 } from "@/services/inventory/landed-cost-service";
+import { fetchGoodsReceiptOptions } from "@/services/inventory/goods-receipt-service";
+import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
+import { fetchPurchaseInvoiceOptions } from "@/services/inventory/purchase-invoice-service";
+import { Trash2, Plus } from "lucide-react";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -25,10 +29,11 @@ const formSections: Array<{ title: string; description?: string; fields: Invento
     title: "Voucher Information",
     description: "Create landed cost voucher header information.",
     fields: [
-      { key: "voucherNo", label: "Voucher No", type: "text", required: true, colSpan: "half" },
+      { key: "voucherNo", label: "Voucher No", type: "text", required: false, colSpan: "half", readonly: true, placeholder: "Auto-generated on save" },
       { key: "postingDate", label: "Posting Date", type: "date", required: true, colSpan: "half" },
       { key: "referenceNo", label: "Reference No", type: "text", colSpan: "half" },
-      { key: "totalSecondaryCost", label: "Total Secondary Cost", type: "number", required: true, colSpan: "half" },
+      { key: "goodsReceipt", label: "Goods Receipt", type: "select", required: true, colSpan: "half" },
+      { key: "totalSecondaryCost", label: "Total Secondary Cost", type: "number", required: true, colSpan: "half", readonly: true },
     ],
   },
 ];
@@ -66,46 +71,67 @@ function LandedCostManageForm({
 }) {
   const router = useRouter();
   const [formData, setFormData] = useState<LandedCostVoucherFormData>(emptyLandedCostVoucherFormData);
-  const [loading, setLoading] = useState(isViewMode);
+  const [loading, setLoading] = useState(isViewMode || true); // Default to true while loading options
   const [saving, setSaving] = useState(false);
   const [posting, setPosting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
+  const [goodsReceiptOptions, setGoodsReceiptOptions] = useState<any[]>([]);
+  const [costHeadOptions, setCostHeadOptions] = useState<any[]>([]);
+  const [purchaseInvoiceOptions, setPurchaseInvoiceOptions] = useState<any[]>([]);
+
   useEffect(() => {
     let cancelled = false;
 
-    async function loadVoucher() {
-      if (!id || !isViewMode) {
-        setFormData(emptyLandedCostVoucherFormData);
-        setLoading(false);
-        return;
-      }
-
+    async function loadOptionsAndData() {
       try {
         setLoading(true);
-        setErrorMessage("");
-        const record = await getLandedCostVoucherById(id);
+        const [grnOpts, chOpts, piOpts] = await Promise.all([
+          fetchGoodsReceiptOptions(),
+          fetchCostHeadOptions(),
+          fetchPurchaseInvoiceOptions()
+        ]);
 
-        if (!cancelled) {
-          setFormData(record);
+        if (cancelled) return;
+        setGoodsReceiptOptions(grnOpts);
+        setCostHeadOptions(chOpts);
+        setPurchaseInvoiceOptions(piOpts);
+
+        if (id && isViewMode) {
+          const record = await getLandedCostVoucherById(id);
+          if (!cancelled) setFormData(record);
+        } else {
+          setFormData(emptyLandedCostVoucherFormData);
         }
       } catch (error) {
-        console.error("Failed to load landed cost voucher:", error);
-
-        if (!cancelled) {
-          setErrorMessage(error instanceof Error ? error.message : "Failed to load landed cost voucher.");
-        }
+        if (!cancelled) setErrorMessage(error instanceof Error ? error.message : "Failed to load data.");
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
 
-    loadVoucher();
+    loadOptionsAndData();
 
     return () => {
       cancelled = true;
     };
   }, [id, isViewMode]);
+
+  useEffect(() => {
+    // Auto-calculate total secondary cost
+    const total = formData.details.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+    setFormData((prev) => ({ ...prev, totalSecondaryCost: String(total) }));
+  }, [formData.details]);
+
+  const activeFormSections = useMemo(() => {
+    return formSections.map(section => ({
+      ...section,
+      fields: section.fields.map(field => {
+        if (field.key === "goodsReceipt") return { ...field, options: goodsReceiptOptions };
+        return field;
+      })
+    }));
+  }, [goodsReceiptOptions]);
 
   const updateForm = <K extends keyof LandedCostVoucherFormData>(key: K, value: LandedCostVoucherFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
@@ -212,7 +238,7 @@ function LandedCostManageForm({
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
-          {formSections.map((section) => (
+          {activeFormSections.map((section) => (
             <InventoryFormSection
               key={section.title}
               title={section.title}
@@ -223,6 +249,106 @@ function LandedCostManageForm({
               onChange={updateForm}
             />
           ))}
+
+          {/* Details Table */}
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+            <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+              <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                <Package size={18} />
+              </div>
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Secondary Costs</h3>
+                <p className="text-xs text-slate-500">Add detailed landing costs such as freight, insurance, customs.</p>
+              </div>
+            </div>
+
+            <div className="overflow-x-auto rounded-xl border border-slate-200">
+              <table className="w-full text-left text-sm">
+                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Cost Head</th>
+                    <th className="px-4 py-3 w-48">Amount</th>
+                    <th className="px-4 py-3">Related Invoice (Optional)</th>
+                    {!isViewMode && <th className="px-4 py-3 w-16 text-center">Action</th>}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {formData.details.map((detail, index) => (
+                    <tr key={index} className="hover:bg-slate-50/50 transition-colors">
+                      <td className="px-4 py-2">
+                        <select
+                          disabled={isViewMode || saving}
+                          value={detail.costHead}
+                          onChange={(e) => {
+                            const newDetails = [...formData.details];
+                            newDetails[index].costHead = e.target.value;
+                            updateForm("details", newDetails);
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50 appearance-none"
+                        >
+                          <option value="" disabled>Select Cost Head</option>
+                          {costHeadOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                        </select>
+                      </td>
+                      <td className="px-4 py-2">
+                        <input
+                          type="number"
+                          disabled={isViewMode || saving}
+                          value={detail.amount}
+                          onChange={(e) => {
+                            const newDetails = [...formData.details];
+                            newDetails[index].amount = e.target.value;
+                            updateForm("details", newDetails);
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50"
+                        />
+                      </td>
+                      <td className="px-4 py-2">
+                        <select
+                          disabled={isViewMode || saving}
+                          value={detail.relatedInvoice || ""}
+                          onChange={(e) => {
+                            const newDetails = [...formData.details];
+                            newDetails[index].relatedInvoice = e.target.value;
+                            updateForm("details", newDetails);
+                          }}
+                          className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50 appearance-none"
+                        >
+                          <option value="">None</option>
+                          {purchaseInvoiceOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                        </select>
+                      </td>
+                      {!isViewMode && (
+                        <td className="px-4 py-2 text-center">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const newDetails = formData.details.filter((_, i) => i !== index);
+                              updateForm("details", newDetails.length > 0 ? newDetails : [{ costHead: "", amount: 0, relatedInvoice: "" }]);
+                            }}
+                            className="rounded-lg p-1.5 text-red-500 hover:bg-red-50 transition-colors"
+                          >
+                            <Trash2 size={16} />
+                          </button>
+                        </td>
+                      )}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!isViewMode && (
+                <div className="bg-slate-50 p-2 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => updateForm("details", [...formData.details, { costHead: "", amount: 0, relatedInvoice: "" }])}
+                    className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-accent-blue hover:bg-blue-100 transition-colors"
+                  >
+                    <Plus size={14} /> Add Cost Row
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
 
         <div className="space-y-6 lg:col-span-4">
@@ -342,10 +468,26 @@ function InventoryField({
           rows={4}
           className={inputClasses}
         />
+      ) : field.type === "select" ? (
+        <select
+          disabled={disabled}
+          required={field.required}
+          value={String(value ?? "")}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none`}
+        >
+          <option value="" disabled>Select {field.label}</option>
+          {field.options?.map((opt) => (
+            <option key={opt.value} value={opt.value}>
+              {opt.label} {opt.meta ? `(${opt.meta})` : ""}
+            </option>
+          ))}
+        </select>
       ) : (
         <input
           type={field.type}
-          disabled={disabled}
+          disabled={disabled || (field as any).readonly}
+          readOnly={(field as any).readonly}
           required={field.required}
           value={String(value ?? "")}
           onChange={(event) => onChange(event.target.value)}

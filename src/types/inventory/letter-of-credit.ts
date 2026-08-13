@@ -4,8 +4,8 @@ export interface LetterOfCreditRecord {
   lcDate: string;
   lcValue: number;
   currency: string;
-  bankName: string;
-  supplier: string;
+  issuingBank: string;
+  advisingBank: string;
   status: string;
 }
 
@@ -14,8 +14,11 @@ export interface LetterOfCreditFormData {
   lcDate: string;
   lcValue: string;
   currency: string;
-  bankName: string;
-  supplier: string;
+  exchangeRate: string;
+  issuingBank: string;
+  advisingBank: string;
+  portOfLoading: string;
+  portOfDischarge: string;
   expiryDate: string;
   status: string;
   remarks: string;
@@ -26,8 +29,11 @@ export interface LetterOfCreditPayload {
   lcDate?: string;
   lcValue?: number;
   currency?: string;
-  bankName?: string;
-  supplier?: string | { id: number };
+  exchangeRate?: number;
+  issuingBank?: string | { id: number };
+  advisingBank?: string;
+  portOfLoading?: string;
+  portOfDischarge?: string;
   expiryDate?: string;
   status?: string;
   remarks?: string;

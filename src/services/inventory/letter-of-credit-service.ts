@@ -147,25 +147,28 @@ export function mapLetterOfCreditRecord(record: unknown, index = 0): LetterOfCre
   return {
     id: toStringValue(item.id, `letter-of-credit-${index + 1}`),
     lcNumber: toStringValue(item.lcNumber ?? item.lcNo ?? item.code),
+    lcNumber: toStringValue(item.lcNumber ?? item.lcNo ?? item.code),
     lcDate: toStringValue(item.lcDate ?? item.openingDate ?? item.date),
     lcValue: toNumberValue(item.lcValue ?? item.value ?? item.amount),
     currency: toStringValue(item.currency, "BDT"),
-    bankName: toStringValue(item.bankName ?? item.bank),
-    supplier: readEntityLabel(supplier),
+    issuingBank: readEntityLabel(item.issuingBank),
+    advisingBank: toStringValue(item.advisingBank),
     status: toStringValue(item.status, "DRAFT"),
   };
 }
 
 export function mapLetterOfCreditToFormData(record: unknown): LetterOfCreditFormData {
   const item = (record || {}) as UnknownRecord;
-  const supplier = item.supplier ?? item.vendor ?? item.businessPartner;
   return {
     lcNumber: toStringValue(item.lcNumber ?? item.lcNo ?? item.code),
     lcDate: toStringValue(item.lcDate ?? item.openingDate ?? item.date, new Date().toISOString().split("T")[0]),
     lcValue: toStringValue(item.lcValue ?? item.value ?? item.amount, "0"),
     currency: toStringValue(item.currency, "BDT"),
-    bankName: toStringValue(item.bankName ?? item.bank),
-    supplier: readEntityValue(supplier, ["id", "name"]),
+    exchangeRate: toStringValue(item.exchangeRate, "1"),
+    issuingBank: readEntityValue(item.issuingBank, ["id", "name"]),
+    advisingBank: toStringValue(item.advisingBank),
+    portOfLoading: toStringValue(item.portOfLoading),
+    portOfDischarge: toStringValue(item.portOfDischarge),
     expiryDate: toStringValue(item.expiryDate ?? item.validTo),
     status: toStringValue(item.status, "DRAFT"),
     remarks: toStringValue(item.remarks ?? item.description),
@@ -178,8 +181,11 @@ export function buildLetterOfCreditPayload(formData: LetterOfCreditFormData): Le
     lcDate: toNullableString(formData.lcDate),
     lcValue: toNullableNumber(formData.lcValue),
     currency: toNullableString(formData.currency),
-    bankName: toNullableString(formData.bankName),
-    supplier: toEntityReference(formData.supplier) ?? toNullableString(formData.supplier),
+    exchangeRate: toNullableNumber(formData.exchangeRate),
+    issuingBank: toEntityReference(formData.issuingBank) ?? toNullableString(formData.issuingBank),
+    advisingBank: toNullableString(formData.advisingBank),
+    portOfLoading: toNullableString(formData.portOfLoading),
+    portOfDischarge: toNullableString(formData.portOfDischarge),
     expiryDate: toNullableString(formData.expiryDate),
     status: toNullableString(formData.status),
     remarks: toNullableString(formData.remarks),
@@ -209,4 +215,25 @@ export async function updateLetterOfCreditStatus(id: string | number, status: st
   const result = await api.put(`${BASE_PATH}/${id}/status?status=${encodeURIComponent(status)}`);
   if (!result.success) throw new Error(formatApiError(result, "Failed to update letter of credit status"));
   return result.data;
+}
+
+export async function fetchLetterOfCreditOptions() {
+  const result = await api.get(BASE_PATH);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to fetch letters of credit options"));
+  const response = normalizeListResponse<any>(result.data);
+  return response.data
+    .filter((item: any) => item.status === "OPENED")
+    .map((item: any) => ({
+      value: String(item.id),
+      label: item.lcNumber,
+      currency: item.currency,
+      exchangeRate: item.exchangeRate
+    }));
+}
+
+export async function getPOsByLetterOfCredit(id: string | number) {
+  const result = await api.get(`/api/inventory/purchase-orders/by-lc/${id}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to fetch linked purchase orders"));
+  const response = normalizeListResponse<any>(result.data);
+  return response.data;
 }

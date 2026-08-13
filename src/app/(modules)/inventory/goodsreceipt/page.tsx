@@ -136,6 +136,7 @@ export default function GoodsReceiptListPage() {
           onEdit={(item) => goToManage("edit", item)}
           onDelete={handleDelete}
           onView={(item) => goToManage("view", item)}
+          onPrint={(item) => window.open(`/print/inventory/goods-receipt/${item.id}`, '_blank')}
         />
       )}
     </div>
