@@ -11,6 +11,7 @@ import {
   WorkflowStepFormData,
   WorkflowRuleFormData
 } from "@/services/workflow/workflow-service";
+import { fetchUsers, fetchRoles } from "@/services/identity-access/iam-service";
 
 export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id?: string | null }) {
   const router = useRouter();
@@ -39,8 +40,18 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<"general" | "steps" | "rules">("general");
+  const [users, setUsers] = useState<any[]>([]);
+  const [roles, setRoles] = useState<any[]>([]);
 
   useEffect(() => {
+    Promise.all([
+      fetchUsers({ page: 1, limit: 100 }),
+      fetchRoles({ page: 1, limit: 100 })
+    ]).then(([usersRes, rolesRes]) => {
+      setUsers(usersRes.data || []);
+      setRoles(rolesRes.data || []);
+    }).catch(console.error);
+
     if (mode === "edit" && effectiveId) {
       fetchWorkflowDefinition(effectiveId)
         .then(data => {
@@ -210,7 +221,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <input
                 type="text"
                 name="code"
-                value={formData.code}
+                value={formData.code || ''}
                 onChange={handleChange}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
                 placeholder="e.g. PO_APPROVAL"
@@ -221,7 +232,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <input
                 type="text"
                 name="name"
-                value={formData.name}
+                value={formData.name || ''}
                 onChange={handleChange}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
                 placeholder="e.g. Purchase Order Approval"
@@ -232,7 +243,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <input
                 type="text"
                 name="module"
-                value={formData.module}
+                value={formData.module || ''}
                 onChange={handleChange}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
                 placeholder="e.g. Procurement"
@@ -243,7 +254,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <input
                 type="text"
                 name="entityName"
-                value={formData.entityName}
+                value={formData.entityName || ''}
                 onChange={handleChange}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
                 placeholder="e.g. PurchaseOrder"
@@ -298,13 +309,13 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                   ) : formData.steps.map((row, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3">
-                        <input type="number" value={row.stepNo} onChange={(e) => handleStepChange(idx, 'stepNo', parseInt(e.target.value))} className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        <input type="number" value={row.stepNo || ''} onChange={(e) => handleStepChange(idx, 'stepNo', parseInt(e.target.value))} className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
                       </td>
                       <td className="px-4 py-3">
-                        <input type="text" value={row.name} onChange={(e) => handleStepChange(idx, 'name', e.target.value)} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        <input type="text" value={row.name || ''} onChange={(e) => handleStepChange(idx, 'name', e.target.value)} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
                       </td>
                       <td className="px-4 py-3">
-                        <select value={row.approvalType} onChange={(e) => handleStepChange(idx, 'approvalType', e.target.value)} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                        <select value={row.approvalType || ''} onChange={(e) => handleStepChange(idx, 'approvalType', e.target.value)} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
                           <option value="ROLE">Role</option>
                           <option value="USER">User</option>
                           <option value="DYNAMIC">Dynamic</option>
@@ -312,10 +323,16 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                       </td>
                       <td className="px-4 py-3">
                         {row.approvalType === 'ROLE' && (
-                          <input type="number" placeholder="Role ID" value={row.roleId || ''} onChange={(e) => handleStepChange(idx, 'roleId', parseInt(e.target.value))} className="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                          <select value={row.roleId || ''} onChange={(e) => handleStepChange(idx, 'roleId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                            <option value="">Select Role</option>
+                            {roles.map(r => <option key={r.id} value={r.id}>{r.name || r.code || r.roleName || `Role ${r.id}`}</option>)}
+                          </select>
                         )}
                         {row.approvalType === 'USER' && (
-                          <input type="number" placeholder="User ID" value={row.userId || ''} onChange={(e) => handleStepChange(idx, 'userId', parseInt(e.target.value))} className="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                          <select value={row.userId || ''} onChange={(e) => handleStepChange(idx, 'userId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                            <option value="">Select User</option>
+                            {users.map(u => <option key={u.id} value={u.id}>{u.name || u.username || u.email || `User ${u.id}`}</option>)}
+                          </select>
                         )}
                         {row.approvalType === 'DYNAMIC' && <span className="text-slate-400 italic">Determined at runtime</span>}
                       </td>

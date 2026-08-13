@@ -55,7 +55,6 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
         { key: "status", label: "Status", type: "select", options: inventorySelectOptions.poStatus },
         { key: "orderType", label: "Order Type", type: "select", options: inventorySelectOptions.orderTypes },
         { key: "expectedDeliveryDate", label: "Expected Delivery", type: "date" },
-        { key: "workflowInstanceId", label: "Workflow Instance ID", type: "number" },
         { key: "totalAmount", label: "Total Amount", type: "number" },
         { key: "taxAmount", label: "Tax Amount", type: "number" },
         { key: "discountAmount", label: "Discount Amount", type: "number" },
