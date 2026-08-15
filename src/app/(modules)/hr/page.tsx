@@ -1,5 +1,6 @@
 "use client";
 
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowLeftRight,
@@ -21,180 +22,122 @@ import {
   TrendingUp,
   UserCheck,
   UserRound,
+  BarChart2,
+  Users,
+  Building,
+  FileClock,
+  Briefcase,
 } from "lucide-react";
-
-const hrCards = [
-  {
-    title: "Attendance",
-    href: "/hr/attendance",
-    icon: CalendarCheck,
-  },
-  {
-    title: "Mobile Attendance",
-    href: "/hr/mobileattendance",
-    icon: Smartphone,
-  },
-  {
-    title: "Department",
-    href: "/hr/department",
-    icon: Landmark,
-  },
-  {
-    title: "Designation",
-    href: "/hr/designation",
-    icon: MapPinned,
-  },
-  {
-    title: "Biometric Device",
-    href: "/hr/biometricdevice",
-    icon: Fingerprint,
-  },
-  {
-    title: "Biometric Raw Logs",
-    href: "/hr/biometricrawlog",
-    icon: Fingerprint,
-  },
-  {
-    title: "Employee",
-    href: "/hr/employee",
-    icon: UserRound,
-  },
-  {
-    title: "Employee Salary",
-    href: "/hr/employeesalary",
-    icon: Banknote,
-  },
-  {
-    title: "Employee Confirmation",
-    href: "/hr/employeeconfirmation",
-    icon: UserCheck,
-  },
-  {
-    title: "Employee Increment",
-    href: "/hr/employeeincrement",
-    icon: TrendingUp,
-  },
-  {
-    title: "Employee Promotion",
-    href: "/hr/employeepromotion",
-    icon: BadgeCheck,
-  },
-  {
-    title: "Employee Roster",
-    href: "/hr/employeeroster",
-    icon: CalendarDays,
-  },
-  {
-    title: "Employee Transfer",
-    href: "/hr/employeetransfer",
-    icon: ArrowLeftRight,
-  },
-  {
-    title: "Employee Loan",
-    href: "/hr/employeeloan",
-    icon: Banknote,
-  },
-  {
-    title: "Loan Installment",
-    href: "/hr/loaninstallment",
-    icon: Banknote,
-  },
-
-  {
-    title: "Holiday",
-    href: "/hr/holiday",
-    icon: CalendarOff,
-  },
-  {
-    title: "Weekend",
-    href: "/hr/weekend",
-    icon: CalendarDays,
-  },
-  {
-    title: "Leave Application",
-    href: "/hr/leaveapplication",
-    icon: ClipboardCheck,
-  },
-  {
-    title: "Leave Balance",
-    href: "/hr/leavebalance",
-    icon: CalendarCheck,
-  },
-  {
-    title: "Leave Type",
-    href: "/hr/leavetype",
-    icon: FileText,
-  },
-
-  {
-    title: "Salary Component",
-    href: "/hr/salarycomponent",
-    icon: Banknote,
-  },
-  {
-    title: "Provident Fund",
-    href: "/hr/providentfund",
-    icon: Banknote,
-  },
-  {
-    title: "Payslip",
-    href: "/hr/payslip",
-    icon: ReceiptText,
-  },
-  {
-    title: "Payslip Component",
-    href: "/hr/payslipcomponent",
-    icon: ReceiptText,
-  },
-  {
-    title: "Payroll Process",
-    href: "/hr/payrollprocess",
-    icon: ReceiptText,
-  },
-  {
-    title: "Shift",
-    href: "/hr/shift",
-    icon: Clock,
-  },
-  {
-    title: "Tax Slab",
-    href: "/hr/taxslab",
-    icon: Percent,
-  },
-];
+import { fetchEmployees } from "@/services/hr/employee-service";
+import { fetchDepartments } from "@/services/hr/department-service";
 
 export default function HrDashboardPage() {
+  const [stats, setStats] = useState({
+    totalEmployees: 0,
+    totalDepartments: 0,
+    activeShifts: 0,
+    pendingLeaves: 0,
+  });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    async function loadStats() {
+      try {
+        const [empRes, deptRes] = await Promise.all([
+          fetchEmployees({ limit: 1 }),
+          fetchDepartments({ limit: 1 }),
+        ]);
+
+        setStats({
+          totalEmployees: empRes.total || 0,
+          totalDepartments: deptRes.total || 0,
+          activeShifts: 3, // Mock data since no aggregated shift endpoint yet
+          pendingLeaves: 5, // Mock data since no aggregated leave endpoint yet
+        });
+      } catch (err) {
+        console.error("Failed to load HR stats:", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadStats();
+  }, []);
+
   return (
-    <div className="min-h-screen bg-white p-10 font-sans">
-      <div className="mb-10">
-        <h1 className="text-2xl font-semibold tracking-tight text-slate-900">HR Management</h1>
+    <div className="min-h-screen bg-slate-50 p-10 font-sans">
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+          HR Dashboard
+        </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Manage attendance, employee profile, leave, loan, payroll, shift and tax operations.
+          Overview of your human resources, attendance, and payroll operations.
         </p>
       </div>
 
-      <div className="grid gap-5 md:grid-cols-2 xl:grid-cols-3">
-        {hrCards.map((card) => {
-          const Icon = card.icon;
+      {/* KPI Stats Grid */}
+      <div className="grid gap-6 mb-8 md:grid-cols-2 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-4 mb-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-blue-50 text-blue-600">
+              <Users size={24} />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500">
+                Total Employees
+              </p>
+              <h3 className="text-2xl font-bold text-slate-800">
+                {loading ? "..." : stats.totalEmployees.toLocaleString()}
+              </h3>
+            </div>
+          </div>
+        </div>
 
-          return (
-            <Link
-              key={card.href}
-              href={card.href}
-              className="group rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50 transition-all hover:border-blue-100 hover:bg-blue-50/30"
-            >
-              <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-2xl bg-blue-50 text-accent-blue">
-                <Icon size={20} />
-              </div>
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <h2 className="text-sm font-bold uppercase tracking-tight text-slate-800">{card.title}</h2>
-                </div>
-                <ArrowRight size={18} className="mt-0.5 text-slate-300 transition-all group-hover:translate-x-1 group-hover:text-accent-blue" />
-              </div>
-            </Link>
-          );
-        })}
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-4 mb-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-indigo-50 text-indigo-600">
+              <Building size={24} />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500">Departments</p>
+              <h3 className="text-2xl font-bold text-slate-800">
+                {loading ? "..." : stats.totalDepartments.toLocaleString()}
+              </h3>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-4 mb-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-rose-600">
+              <FileClock size={24} />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500">
+                Pending Leaves
+              </p>
+              <h3 className="text-2xl font-bold text-slate-800">
+                {loading ? "..." : stats.pendingLeaves.toLocaleString()}
+              </h3>
+            </div>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+          <div className="flex items-center gap-4 mb-4">
+            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-50 text-emerald-600">
+              <Clock size={24} />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-slate-500">
+                Active Shifts
+              </p>
+              <h3 className="text-2xl font-bold text-slate-800">
+                {loading ? "..." : stats.activeShifts}
+              </h3>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   );

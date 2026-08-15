@@ -17,6 +17,7 @@ interface MenuDTO {
   icon: string;
   displayOrder: number;
   parentId: number | null;
+  isReportMenu?: boolean;
 }
 
 const IconMap: Record<string, React.ReactNode> = {
@@ -62,7 +63,15 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
 
   useEffect(() => {
     fetchMenusAction(moduleRoute)
-      .then(data => setMenus(data))
+      .then(data => {
+        // Hide report menus from the sidebar since they belong in the Reports Dashboard
+        // We keep the main "Reports" dashboard link itself
+        const sidebarMenus = data.filter((m: MenuDTO) => {
+          if (m.path === `${moduleRoute}/reports`) return true;
+          return !m.isReportMenu;
+        });
+        setMenus(sidebarMenus);
+      })
       .catch(err => console.error("Failed to load menus", err));
   }, [moduleRoute]);
 
