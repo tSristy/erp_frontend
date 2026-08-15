@@ -180,8 +180,6 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
         id: detailIndex + 1,
         productId: readEntityValue(product, ["id"]),
         productName: readEntityLabel(product),
-        serialTracked: Boolean((product as UnknownRecord | undefined)?.serialTracked ?? d.serialTracked ?? false),
-        batchTracked: Boolean((product as UnknownRecord | undefined)?.batchTracked ?? d.batchTracked ?? false),
         quantity: toStringValue(d.quantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
         batchNo: toStringValue((batch as UnknownRecord | undefined)?.batchNo ?? d.batchNo),

@@ -97,6 +97,11 @@ function mapJournalEntryLine(line: unknown, index: number): JournalEntryLineForm
     costCenter: readEntityValue(record.costCenter ?? record.costCenterId),
     profitCenter: readEntityValue(record.profitCenter ?? record.profitCenterId),
     branch: readEntityValue(record.branch ?? record.branchId),
+    businessPartner: readEntityValue(record.businessPartner ?? record.businessPartnerId),
+    project: readEntityValue(record.project ?? record.projectId),
+    internalOrder: readEntityValue(record.internalOrder ?? record.internalOrderId),
+    letterOfCredit: readEntityValue(record.letterOfCredit ?? record.letterOfCreditId),
+    loan: readEntityValue(record.loan ?? record.loanId),
   };
 }
 
@@ -151,6 +156,11 @@ export function buildJournalEntryPayload(formData: JournalEntryFormData): Journa
       costCenter: toEntityReference(line.costCenter),
       profitCenter: toEntityReference(line.profitCenter),
       branch: toEntityReference(line.branch),
+      businessPartner: toEntityReference(line.businessPartner),
+      project: toEntityReference(line.project),
+      internalOrder: toEntityReference(line.internalOrder),
+      letterOfCredit: toEntityReference(line.letterOfCredit),
+      loan: toEntityReference(line.loan),
     })),
   };
 }

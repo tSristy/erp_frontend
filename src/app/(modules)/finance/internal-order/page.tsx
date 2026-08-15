@@ -1,0 +1,165 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { Plus, Search } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
+import { DataTable, type Column } from "@/components/ui/DataTable";
+import { fetchInternalOrders } from "@/services/finance/internal-order-service";
+import type { InternalOrderData } from "@/types/finance/internal-order";
+
+export default function InternalOrderPage() {
+  const router = useRouter();
+  const [data, setData] = useState<InternalOrderData[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const itemsPerPage = 10;
+
+  const columns: Column<InternalOrderData>[] = [
+    {
+      header: "Code",
+      key: "code",
+      render: (item) => (
+        <span className="font-mono text-[13px] font-semibold text-slate-700">
+          {item.code}
+        </span>
+      ),
+    },
+    {
+      header: "Description",
+      key: "description",
+      render: (item) => (
+        <span className="font-semibold leading-tight text-slate-900">
+          {item.description}
+        </span>
+      ),
+    },
+    {
+      header: "Budget",
+      key: "budget",
+      render: (item) => (
+        <span className="text-slate-500">
+          ${Number(item.budget).toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      header: "Status",
+      key: "active",
+      render: (item) => (
+        <Badge variant={item.active ? "success" : "neutral"}>
+          {item.active ? "Active" : "Inactive"}
+        </Badge>
+      ),
+    },
+  ];
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadRecords() {
+      try {
+        setLoading(true);
+        const result = await fetchInternalOrders({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
+
+        if (!cancelled) {
+          setData(result.data);
+          setTotalItems(result.total);
+        }
+      } catch (error) {
+        console.error(error);
+        if (!cancelled) {
+          setData([]);
+          setTotalItems(0);
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadRecords();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, searchTerm]);
+
+  const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
+    if (mode === "create") {
+      router.push(`/finance/internal-order/new`);
+    } else if (item && item.id) {
+      const modeQuery = mode === "view" ? "?mode=view" : "";
+      router.push(`/finance/internal-order/${item.id}${modeQuery}`);
+    }
+  };
+
+  return (
+    <div className="min-h-screen bg-white p-10 font-sans">
+      <div className="mb-10 flex items-center justify-between">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            Internal Order Management
+          </h1>
+          <p className="text-xs font-medium text-slate-500">
+            Finance internal orders
+          </p>
+        </div>
+
+        <button
+          onClick={() => goToManage("create")}
+          className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+        >
+          <Plus size={16} strokeWidth={3} /> Add New Internal Order
+        </button>
+      </div>
+
+      <div className="relative mb-6">
+        <Search
+          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+          size={18}
+        />
+        <input
+          type="text"
+          value={searchTerm}
+          onChange={(event) => {
+            setSearchTerm(event.target.value);
+            setCurrentPage(1);
+          }}
+          placeholder="Search internal orders..."
+          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
+        />
+      </div>
+
+      {loading ? (
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="py-20 text-center text-sm text-slate-400 animate-pulse">
+            Synchronizing with server...
+          </div>
+        </div>
+      ) : (
+        <DataTable
+          columns={columns}
+          data={data}
+          currentPage={currentPage}
+          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+          onPageChange={setCurrentPage}
+          totalItems={totalItems}
+          itemsPerPage={itemsPerPage}
+          onEdit={(item) => goToManage("edit", item)}
+          onView={(item) => goToManage("view", item)}
+        />
+      )}
+    </div>
+  );
+}

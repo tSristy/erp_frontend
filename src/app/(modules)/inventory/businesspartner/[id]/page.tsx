@@ -1,6 +1,6 @@
 "use client";
 
-import { useParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import BusinessPartnerForm from "@/components/forms/inventory/BusinessPartnerForm";
 
 type InventoryRouteParams = {
@@ -9,11 +9,13 @@ type InventoryRouteParams = {
 
 export default function BusinessPartnerDetailsPage() {
   const params = useParams<InventoryRouteParams>();
+  const searchParams = useSearchParams();
+  const mode = searchParams.get("mode") === "edit" ? "edit" : "view";
 
   return (
     <BusinessPartnerForm
-      key={`view:${params.id ?? "new"}`}
-      mode="view"
+      key={`${mode}:${params.id ?? "new"}`}
+      mode={mode}
       id={params.id ?? null}
     />
   );

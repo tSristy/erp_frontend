@@ -33,6 +33,10 @@ export const emptyBusinessPartnerFormData: BusinessPartnerFormData = {
   bankAccount: "",
   grnClearingAccount: "",
   accountsReceivableAccount: "",
+  accountsPayableAccount: "",
+  equityPercentage: "",
+  equityAccount: "",
+  dividendPayableAccount: "",
 };
 
 type FetchBusinessPartnerParams = {
@@ -81,6 +85,12 @@ function formatApiError(result: { status?: number; message?: string; error?: unk
 
 function toStringValue(value: unknown, fallback = "") {
   if (value === null || value === undefined) return fallback;
+  if (typeof value === "object" && value !== null) {
+    const obj = value as Record<string, unknown>;
+    if (obj.code) return String(obj.code);
+    if (obj.id) return String(obj.id);
+    if (obj.name) return String(obj.name);
+  }
   return String(value);
 }
 
@@ -101,6 +111,15 @@ function toNullableNumber(value: string) {
 
   const numericValue = Number(trimmedValue);
   return Number.isFinite(numericValue) ? numericValue : null;
+}
+
+function getIdFromObject(value: unknown, fallback = "") {
+  if (value === null || value === undefined) return fallback;
+  if (typeof value === "object" && value !== null) {
+    const obj = value as Record<string, unknown>;
+    if (obj.id) return String(obj.id);
+  }
+  return String(value);
 }
 
 export function mapBusinessPartnerRecord(record: unknown, index = 0): BusinessPartnerRecord {
@@ -130,8 +149,14 @@ export function mapBusinessPartnerRecord(record: unknown, index = 0): BusinessPa
     taxNumber: toStringValue(item.taxNumber),
     vatNumber: toStringValue(item.vatNumber),
     bankAccount: toStringValue(item.bankAccount),
-    grnClearingAccount: toStringValue(item.grnClearingAccount),
-    accountsReceivableAccount: toStringValue(item.accountsReceivableAccount),
+    grnClearingAccount: getIdFromObject((item.vendorDetail as any)?.grnClearingAccount),
+    accountsReceivableAccount: getIdFromObject((item.customerDetail as any)?.accountsReceivableAccount),
+    accountsPayableAccount: getIdFromObject((item.vendorDetail as any)?.accountsPayableAccount),
+    creditLimit: toStringValue((item.customerDetail as any)?.creditLimit, "0"),
+    paymentTermDays: toStringValue((item.customerDetail as any)?.paymentTermDays ?? (item.vendorDetail as any)?.paymentTermDays, "0"),
+    equityPercentage: toStringValue((item.shareholderDetail as any)?.equityPercentage, "0"),
+    equityAccount: getIdFromObject((item.shareholderDetail as any)?.equityAccount),
+    dividendPayableAccount: getIdFromObject((item.shareholderDetail as any)?.dividendPayableAccount),
   };
 }
 
@@ -163,6 +188,10 @@ export function mapBusinessPartnerToFormData(record: unknown): BusinessPartnerFo
     bankAccount: item.bankAccount ?? "",
     grnClearingAccount: item.grnClearingAccount ?? "",
     accountsReceivableAccount: item.accountsReceivableAccount ?? "",
+    accountsPayableAccount: item.accountsPayableAccount ?? "",
+    equityPercentage: String(item.equityPercentage ?? ""),
+    equityAccount: item.equityAccount ?? "",
+    dividendPayableAccount: item.dividendPayableAccount ?? "",
   };
 }
 
@@ -190,8 +219,21 @@ export function buildBusinessPartnerPayload(formData: BusinessPartnerFormData): 
     taxNumber: toNullableString(formData.taxNumber),
     vatNumber: toNullableString(formData.vatNumber),
     bankAccount: toNullableString(formData.bankAccount),
-    grnClearingAccount: toNullableString(formData.grnClearingAccount),
-    accountsReceivableAccount: toNullableString(formData.accountsReceivableAccount),
+    customerDetail: ["CUSTOMER", "BOTH"].includes(formData.role) ? {
+      creditLimit: toNullableNumber(formData.creditLimit),
+      paymentTermDays: toNullableNumber(formData.paymentTermDays),
+      accountsReceivableAccount: formData.accountsReceivableAccount ? { id: Number(formData.accountsReceivableAccount) } : null,
+    } : null,
+    vendorDetail: ["VENDOR", "BOTH"].includes(formData.role) ? {
+      paymentTermDays: toNullableNumber(formData.paymentTermDays),
+      accountsPayableAccount: formData.accountsPayableAccount ? { id: Number(formData.accountsPayableAccount) } : null,
+      grnClearingAccount: formData.grnClearingAccount ? { id: Number(formData.grnClearingAccount) } : null,
+    } : null,
+    shareholderDetail: formData.role === "SHAREHOLDER" ? {
+      equityPercentage: toNullableNumber(formData.equityPercentage),
+      equityAccount: formData.equityAccount ? { id: Number(formData.equityAccount) } : null,
+      dividendPayableAccount: formData.dividendPayableAccount ? { id: Number(formData.dividendPayableAccount) } : null,
+    } : null,
   };
 }
 
@@ -225,6 +267,16 @@ export async function createBusinessPartner(data: BusinessPartnerPayload) {
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to create business partner"));
+  }
+
+  return result.data;
+}
+
+export async function updateBusinessPartner(code: string, data: BusinessPartnerPayload) {
+  const result = await api.put(`${BASE_PATH}/code/${encodeURIComponent(code)}`, data);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to update business partner"));
   }
 
   return result.data;

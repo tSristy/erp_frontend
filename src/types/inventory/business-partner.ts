@@ -29,6 +29,13 @@ export interface BusinessPartnerRecord {
   bankAccount?: string;
   grnClearingAccount?: string;
   accountsReceivableAccount?: string;
+  accountsPayableAccount?: string;
+  equityPercentage?: string | number;
+  equityAccount?: string;
+  dividendPayableAccount?: string;
+  customerDetail?: any;
+  vendorDetail?: any;
+  shareholderDetail?: any;
 }
 
 export interface BusinessPartnerFormData {
@@ -56,6 +63,10 @@ export interface BusinessPartnerFormData {
   bankAccount: string;
   grnClearingAccount: string;
   accountsReceivableAccount: string;
+  accountsPayableAccount: string;
+  equityPercentage: string;
+  equityAccount: string;
+  dividendPayableAccount: string;
 }
 
 export interface BusinessPartnerPayload {
@@ -78,11 +89,27 @@ export interface BusinessPartnerPayload {
   creditLimit: number | null;
   paymentTermDays: number | null;
   currency: string | null;
-  taxNumber: string | null;
-  vatNumber: string | null;
-  bankAccount: string | null;
-  grnClearingAccount: string | null;
-  accountsReceivableAccount: string | null;
+  taxNumber?: string | null;
+  vatNumber?: string | null;
+  bankAccount?: string | null;
+  
+  customerDetail?: {
+    creditLimit: number | null;
+    paymentTermDays: number | null;
+    accountsReceivableAccount: { id: number } | null;
+  } | null;
+  
+  vendorDetail?: {
+    paymentTermDays: number | null;
+    accountsPayableAccount: { id: number } | null;
+    grnClearingAccount: { id: number } | null;
+  } | null;
+
+  shareholderDetail?: {
+    equityPercentage: number | null;
+    equityAccount: { id: number } | null;
+    dividendPayableAccount: { id: number } | null;
+  } | null;
 }
 
 export type BusinessPartnerListResponse = InventoryListResponse<BusinessPartnerRecord>;

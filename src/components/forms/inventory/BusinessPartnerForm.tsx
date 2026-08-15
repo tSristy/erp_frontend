@@ -6,11 +6,13 @@ import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { BusinessPartnerFormData } from "@/types/inventory/business-partner";
 import { inventorySelectOptions } from "@/services/inventory/inventory-service";
+import { api } from "@/utils/api.service";
 import {
   buildBusinessPartnerPayload,
   createBusinessPartner,
   emptyBusinessPartnerFormData,
   getBusinessPartnerByCode,
+  updateBusinessPartner,
 } from "@/services/inventory/business-partner-service";
 
 type ManageMode = "create" | "edit" | "view";
@@ -73,6 +75,7 @@ const formSections: Array<{ title: string; description?: string; fields: Invento
       { key: "taxNumber", label: "Tax Number", type: "text" },
       { key: "vatNumber", label: "VAT Number", type: "text" },
       { key: "bankAccount", label: "Bank Account", type: "text" },
+      { key: "equityPercentage", label: "Equity Percentage (%)", type: "number" },
     ],
   },
   {
@@ -81,6 +84,9 @@ const formSections: Array<{ title: string; description?: string; fields: Invento
     fields: [
       { key: "grnClearingAccount", label: "GRN Clearing Account", type: "text" },
       { key: "accountsReceivableAccount", label: "Accounts Receivable Account", type: "text" },
+      { key: "accountsPayableAccount", label: "Accounts Payable Account", type: "text" },
+      { key: "equityAccount", label: "Equity GL Account", type: "text" },
+      { key: "dividendPayableAccount", label: "Dividend Payable GL", type: "text" },
     ],
   },
 ];
@@ -139,9 +145,60 @@ function BusinessPartnerManageForm({
   const [loading, setLoading] = useState(isViewMode || isEditMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [accountOptions, setAccountOptions] = useState<InventorySelectOption[]>([]);
+
+  const dynamicFormSections = useMemo(() => {
+    return formSections.map(section => {
+      let filteredFields = section.fields;
+
+      if (section.title === "Financial") {
+         filteredFields = filteredFields.filter(f => {
+            if (f.key === "creditLimit") return ["CUSTOMER", "BOTH"].includes(formData.role);
+            if (f.key === "paymentTermDays") return ["CUSTOMER", "VENDOR", "BOTH"].includes(formData.role);
+            if (f.key === "equityPercentage") return formData.role === "SHAREHOLDER";
+            return true;
+         });
+      }
+
+      if (section.title === "Accounts") {
+         filteredFields = filteredFields.filter(f => {
+            if (f.key === "accountsReceivableAccount") return ["CUSTOMER", "BOTH"].includes(formData.role);
+            if (f.key === "accountsPayableAccount" || f.key === "grnClearingAccount") return ["VENDOR", "BOTH"].includes(formData.role);
+            if (f.key === "equityAccount" || f.key === "dividendPayableAccount") return formData.role === "SHAREHOLDER";
+            return true;
+         });
+      }
+
+      return {
+        ...section,
+        fields: filteredFields.map(f => {
+          if (["grnClearingAccount", "accountsReceivableAccount", "accountsPayableAccount", "equityAccount", "dividendPayableAccount"].includes(f.key)) {
+            return { ...f, type: "select" as const, options: accountOptions };
+          }
+          return f;
+        })
+      };
+    }).filter(section => section.fields.length > 0);
+  }, [accountOptions, formData.role]);
 
   useEffect(() => {
     let cancelled = false;
+
+    async function loadOptions() {
+      try {
+        const res = await api.get('/api/finance/accounts?size=1000');
+        const items = res.data?.content || res.data || [];
+        if (!cancelled) {
+          setAccountOptions(items.map((acc: any) => ({
+            label: `${acc.name} (${acc.code})`,
+            value: String(acc.id)
+          })));
+        }
+      } catch (error) {
+        console.error("Failed to load accounts", error);
+      }
+    }
+    loadOptions();
 
     async function loadBusinessPartner() {
       if (!id || (!isEditMode && !isViewMode)) {
@@ -188,17 +245,18 @@ function BusinessPartnerManageForm({
       return;
     }
 
-    if (isEditMode) {
-      setErrorMessage("Business Partner update API is not available in the current backend documentation.");
-      return;
-    }
-
     try {
       setSaving(true);
       setErrorMessage("");
 
       const payload = buildBusinessPartnerPayload(formData);
-      await createBusinessPartner(payload);
+      
+      if (isEditMode) {
+        if (!id) throw new Error("Missing ID for update");
+        await updateBusinessPartner(id, payload);
+      } else {
+        await createBusinessPartner(payload);
+      }
 
       router.push("/inventory/businesspartner");
       router.refresh();
@@ -243,7 +301,7 @@ function BusinessPartnerManageForm({
             {isViewMode ? "Back" : "Discard"}
           </button>
 
-          {!isViewMode && !isEditMode && (
+          {!isViewMode && (
             <button
               type="submit"
               disabled={saving}
@@ -264,14 +322,14 @@ function BusinessPartnerManageForm({
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
-          {formSections.map((section) => (
+          {dynamicFormSections.map((section) => (
             <InventoryFormSection
               key={section.title}
               title={section.title}
               description={section.description}
               fields={section.fields}
               formData={formData}
-              disabled={isViewMode || isEditMode || saving}
+              disabled={isViewMode || saving}
               onChange={updateForm}
             />
           ))}
@@ -281,7 +339,7 @@ function BusinessPartnerManageForm({
           <SidebarToggleCard
             title="Partner Controls"
             values={formData}
-            disabled={isViewMode || isEditMode || saving}
+            disabled={isViewMode || saving}
             onChange={updateForm}
           />
         </div>

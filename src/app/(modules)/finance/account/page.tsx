@@ -92,11 +92,12 @@ export default function AccountPage() {
   }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: AccountRecord) => {
-    const params = new URLSearchParams({ mode });
-    if (item && item.id) {
-      params.set("id", String(item.id));
+    if (mode === "create") {
+      router.push(`/finance/account/new`);
+    } else if (item && item.id) {
+      const modeQuery = mode === "view" ? "?mode=view" : "";
+      router.push(`/finance/account/${item.id}${modeQuery}`);
     }
-    router.push(`/finance/account/manage?${params.toString()}`);
   };
 
   const handleDelete = async (item: AccountRecord) => {

@@ -86,8 +86,6 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
       const details = poData.details.map((d: any) => ({
         productId: d.product || "",
         productName: "",
-        serialTracked: false,
-        batchTracked: false,
         quantity: Math.max(Number(d.orderedQty || 0) - Number(d.receivedQty || 0), 0).toString(),
         unitCost: d.unitPrice || "0",
         batchNo: "",
@@ -118,8 +116,6 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
       {
         productId: "",
         productName: "",
-        serialTracked: false,
-        batchTracked: false,
         quantity: 0,
         unitCost: 0,
         batchNo: "",

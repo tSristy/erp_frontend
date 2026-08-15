@@ -8,4 +8,9 @@ export interface AccountRecord {
   parentId?: number;
   allowPosting?: boolean;
   active?: boolean;
+  businessPartnerRequired?: boolean;
+  costCenterRequired?: boolean;
+  projectRequired?: boolean;
+  lcRequired?: boolean;
+  loanRequired?: boolean;
 }

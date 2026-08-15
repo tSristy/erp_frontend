@@ -25,8 +25,6 @@ export const emptyProductFormData: ProductFormData = {
   brand: "",
   baseUom: "",
   costingMethod: "",
-  serialTracked: false,
-  batchTracked: false,
   isBatchManaged: false,
   isSerialManaged: false,
   inventoryItem: true,
@@ -36,27 +34,15 @@ export const emptyProductFormData: ProductFormData = {
   inventoryAccount: "",
   cogsAccount: "",
   salesAccount: "",
-  priceType: "",
-  currency: "BDT",
-  price: "0",
-  validFrom: "",
-  validTo: "",
-  supplier: "",
-  supplierSku: "",
-  costPrice: "0",
-  leadTimeDays: "0",
-  warehouse: "",
-  quantity: "0",
-  reservedQty: "0",
-  reorderLevel: "0",
-  attribute: "",
-  attributeValue: "",
-  batchNo: "",
-  expiryDate: "",
-  serialNo: "",
-  imageUrl: "",
-  isPrimary: false,
-  tax: "",
+
+  prices: [],
+  suppliers: [],
+  taxes: [],
+  images: [],
+  attributes: [],
+  variants: [],
+  uomConversions: [],
+  bundles: [],
 };
 
 function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
@@ -237,38 +223,86 @@ export function mapProductToFormData(record: unknown): ProductFormData {
     brand: readEntityValue(item.brand ?? item.brandId, ["id"]),
     baseUom: readEntityValue(item.baseUom ?? item.uom ?? item.unitOfMeasure ?? item.baseUomId, ["id"]),
     costingMethod: toStringValue(item.costingMethod),
-    serialTracked: toBooleanValue(item.serialTracked, false),
-    batchTracked: toBooleanValue(item.batchTracked, false),
     isBatchManaged: toBooleanValue(item.isBatchManaged ?? item.batchManaged, false),
     isSerialManaged: toBooleanValue(item.isSerialManaged ?? item.serialManaged, false),
     inventoryItem: toBooleanValue(item.inventoryItem, true),
     purchasable: toBooleanValue(item.purchasable, false),
     saleable: toBooleanValue(item.saleable, false),
     active: toBooleanValue(item.active, true),
-    inventoryAccount: readEntityLabel(item.inventoryAccount),
-    cogsAccount: readEntityLabel(item.cogsAccount),
-    salesAccount: readEntityLabel(item.salesAccount),
-    priceType: toStringValue(item.priceType),
-    currency: toStringValue(item.currency, "BDT"),
-    price: toStringValue(item.price ?? "0"),
-    validFrom: toStringValue(item.validFrom),
-    validTo: toStringValue(item.validTo),
-    supplier: readEntityValue(item.supplier ?? item.vendor ?? item.businessPartner ?? item.supplierId, ["id"]),
-    supplierSku: toStringValue(item.supplierSku),
-    costPrice: toStringValue(item.costPrice ?? "0"),
-    leadTimeDays: toStringValue(item.leadTimeDays ?? "0"),
-    warehouse: readEntityValue(item.warehouse ?? item.warehouseId, ["id"]),
-    quantity: toStringValue(item.quantity ?? "0"),
-    reservedQty: toStringValue(item.reservedQty ?? "0"),
-    reorderLevel: toStringValue(item.reorderLevel ?? "0"),
-    attribute: readEntityValue(item.attribute ?? item.attributeId, ["id"]),
-    attributeValue: toStringValue(item.attributeValue),
-    batchNo: toStringValue(item.batchNo),
-    expiryDate: toStringValue(item.expiryDate),
-    serialNo: toStringValue(item.serialNo),
-    imageUrl: toStringValue(item.imageUrl),
-    isPrimary: toBooleanValue(item.isPrimary, false),
-    tax: readEntityValue(item.tax ?? item.taxId, ["id"]),
+    inventoryAccount: readEntityValue(item.inventoryAccount, ["id"]),
+    cogsAccount: readEntityValue(item.cogsAccount, ["id"]),
+    salesAccount: readEntityValue(item.salesAccount, ["id"]),
+
+    prices: Array.isArray(item.prices)
+      ? item.prices.map((p: UnknownRecord) => ({
+          id: p.id as number,
+          priceType: toStringValue(p.priceType),
+          currency: toStringValue(p.currency, "BDT"),
+          price: toStringValue(p.price, "0"),
+          validFrom: toStringValue(p.validFrom),
+          validTo: toStringValue(p.validTo),
+        }))
+      : [],
+
+    suppliers: Array.isArray(item.suppliers)
+      ? item.suppliers.map((s: UnknownRecord) => ({
+          id: s.id as number,
+          supplier: readEntityValue(s.supplier ?? s.vendor ?? s.businessPartner, ["id"]),
+          supplierSku: toStringValue(s.supplierSku),
+          costPrice: toStringValue(s.costPrice, "0"),
+          leadTimeDays: toStringValue(s.leadTimeDays, "0"),
+        }))
+      : [],
+
+    taxes: Array.isArray(item.taxes)
+      ? item.taxes.map((t: UnknownRecord) => ({
+          id: t.id as number,
+          tax: readEntityValue(t.tax, ["id"]),
+        }))
+      : [],
+
+    images: Array.isArray(item.images)
+      ? item.images.map((img: UnknownRecord) => ({
+          id: img.id as number,
+          imageUrl: toStringValue(img.imageUrl),
+          isPrimary: toBooleanValue(img.isPrimary, false),
+        }))
+      : [],
+
+    attributes: Array.isArray(item.attributes)
+      ? item.attributes.map((attr: UnknownRecord) => ({
+          id: attr.id as number,
+          attribute: readEntityValue(attr.attribute, ["id"]),
+          value: toStringValue(attr.value),
+        }))
+      : [],
+
+    variants: Array.isArray(item.variants)
+      ? item.variants.map((v: UnknownRecord) => ({
+          id: v.id as number,
+          sku: toStringValue(v.sku),
+          barcode: toStringValue(v.barcode),
+          attributesJson: typeof v.attributesJson === "object" ? JSON.stringify(v.attributesJson) : toStringValue(v.attributesJson),
+          active: toBooleanValue(v.active, true),
+        }))
+      : [],
+
+    uomConversions: Array.isArray(item.uomConversions)
+      ? item.uomConversions.map((uom: UnknownRecord) => ({
+          id: uom.id as number,
+          fromUom: readEntityValue(uom.fromUom, ["id"]),
+          toUom: readEntityValue(uom.toUom, ["id"]),
+          conversionFactor: toStringValue(uom.conversionFactor, "1"),
+        }))
+      : [],
+
+    bundles: Array.isArray(item.bundles)
+      ? item.bundles.map((b: UnknownRecord) => ({
+          id: b.id as number,
+          childProduct: readEntityValue(b.childProduct, ["id"]),
+          quantity: toStringValue(b.quantity, "1"),
+        }))
+      : [],
   };
 }
 
@@ -282,38 +316,70 @@ export function buildProductPayload(formData: ProductFormData): ProductPayload {
     brand: toEntityReference(formData.brand),
     baseUom: toEntityReference(formData.baseUom),
     costingMethod: toNullableString(formData.costingMethod),
-    serialTracked: formData.serialTracked,
-    batchTracked: formData.batchTracked,
     isBatchManaged: formData.isBatchManaged,
     isSerialManaged: formData.isSerialManaged,
     inventoryItem: formData.inventoryItem,
     purchasable: formData.purchasable,
     saleable: formData.saleable,
     active: formData.active,
-    inventoryAccount: toNullableString(formData.inventoryAccount),
-    cogsAccount: toNullableString(formData.cogsAccount),
-    salesAccount: toNullableString(formData.salesAccount),
-    priceType: toNullableString(formData.priceType),
-    currency: toNullableString(formData.currency),
-    price: toNullableNumber(formData.price),
-    validFrom: formData.validFrom || null,
-    validTo: formData.validTo || null,
-    supplier: toEntityReference(formData.supplier),
-    supplierSku: toNullableString(formData.supplierSku),
-    costPrice: toNullableNumber(formData.costPrice),
-    leadTimeDays: toNullableNumber(formData.leadTimeDays),
-    warehouse: toEntityReference(formData.warehouse),
-    quantity: toNullableNumber(formData.quantity),
-    reservedQty: toNullableNumber(formData.reservedQty),
-    reorderLevel: toNullableNumber(formData.reorderLevel),
-    attribute: toEntityReference(formData.attribute),
-    attributeValue: toNullableString(formData.attributeValue),
-    batchNo: toNullableString(formData.batchNo),
-    expiryDate: formData.expiryDate || null,
-    serialNo: toNullableString(formData.serialNo),
-    imageUrl: toNullableString(formData.imageUrl),
-    isPrimary: formData.isPrimary,
-    tax: toEntityReference(formData.tax),
+    inventoryAccount: toEntityReference(formData.inventoryAccount),
+    cogsAccount: toEntityReference(formData.cogsAccount),
+    salesAccount: toEntityReference(formData.salesAccount),
+
+    prices: formData.prices.map((p) => cleanPayload({
+      id: p.id,
+      priceType: toNullableString(p.priceType),
+      currency: toNullableString(p.currency),
+      price: toNullableNumber(p.price),
+      validFrom: p.validFrom || null,
+      validTo: p.validTo || null,
+    })),
+
+    suppliers: formData.suppliers.map((s) => cleanPayload({
+      id: s.id,
+      supplier: toEntityReference(s.supplier),
+      supplierSku: toNullableString(s.supplierSku),
+      costPrice: toNullableNumber(s.costPrice),
+      leadTimeDays: toNullableNumber(s.leadTimeDays),
+    })),
+
+    taxes: formData.taxes.map((t) => cleanPayload({
+      id: t.id,
+      tax: toEntityReference(t.tax),
+    })),
+
+    images: formData.images.map((img) => cleanPayload({
+      id: img.id,
+      imageUrl: toNullableString(img.imageUrl),
+      isPrimary: img.isPrimary,
+    })),
+
+    attributes: formData.attributes.map((a) => cleanPayload({
+      id: a.id,
+      attribute: toEntityReference(a.attribute),
+      value: toNullableString(a.value),
+    })),
+
+    variants: formData.variants.map((v) => cleanPayload({
+      id: v.id,
+      sku: toNullableString(v.sku),
+      barcode: toNullableString(v.barcode),
+      attributesJson: toNullableString(v.attributesJson),
+      active: v.active,
+    })),
+
+    uomConversions: formData.uomConversions.map((u) => cleanPayload({
+      id: u.id,
+      fromUom: toEntityReference(u.fromUom),
+      toUom: toEntityReference(u.toUom),
+      conversionFactor: toNullableNumber(u.conversionFactor),
+    })),
+
+    bundles: formData.bundles.map((b) => cleanPayload({
+      id: b.id,
+      childProduct: toEntityReference(b.childProduct),
+      quantity: toNullableNumber(b.quantity),
+    })),
   });
 }
 

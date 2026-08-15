@@ -23,6 +23,61 @@ export interface ProductRecord {
   warehouseId?: string | number | null;
 }
 
+export interface ProductPriceFormData {
+  id?: number;
+  priceType: string;
+  currency: string;
+  price: string;
+  validFrom: string;
+  validTo: string;
+}
+
+export interface ProductSupplierFormData {
+  id?: number;
+  supplier: string;
+  supplierSku: string;
+  costPrice: string;
+  leadTimeDays: string;
+}
+
+export interface ProductTaxFormData {
+  id?: number;
+  tax: string;
+}
+
+export interface ProductImageFormData {
+  id?: number;
+  imageUrl: string;
+  isPrimary: boolean;
+}
+
+export interface ProductAttributeValueFormData {
+  id?: number;
+  attribute: string;
+  value: string;
+}
+
+export interface ProductVariantFormData {
+  id?: number;
+  sku: string;
+  barcode: string;
+  attributesJson: string;
+  active: boolean;
+}
+
+export interface ProductUomConversionFormData {
+  id?: number;
+  fromUom: string;
+  toUom: string;
+  conversionFactor: string;
+}
+
+export interface ProductBundleFormData {
+  id?: number;
+  childProduct: string;
+  quantity: string;
+}
+
 export interface ProductFormData {
   sku: string;
   name: string;
@@ -31,8 +86,6 @@ export interface ProductFormData {
   brand: string;
   baseUom: string;
   costingMethod: string;
-  serialTracked: boolean;
-  batchTracked: boolean;
   isBatchManaged: boolean;
   isSerialManaged: boolean;
   inventoryItem: boolean;
@@ -42,27 +95,70 @@ export interface ProductFormData {
   inventoryAccount: string;
   cogsAccount: string;
   salesAccount: string;
-  priceType: string;
-  currency: string;
-  price: string;
-  validFrom: string;
-  validTo: string;
-  supplier: string;
-  supplierSku: string;
-  costPrice: string;
-  leadTimeDays: string;
-  warehouse: string;
-  quantity: string;
-  reservedQty: string;
-  reorderLevel: string;
-  attribute: string;
-  attributeValue: string;
-  batchNo: string;
-  expiryDate: string;
-  serialNo: string;
-  imageUrl: string;
-  isPrimary: boolean;
-  tax: string;
+
+  prices: ProductPriceFormData[];
+  suppliers: ProductSupplierFormData[];
+  taxes: ProductTaxFormData[];
+  images: ProductImageFormData[];
+  attributes: ProductAttributeValueFormData[];
+  variants: ProductVariantFormData[];
+  uomConversions: ProductUomConversionFormData[];
+  bundles: ProductBundleFormData[];
+}
+
+export interface ProductPricePayload {
+  id?: number;
+  priceType?: string;
+  currency?: string;
+  price?: number;
+  validFrom?: string | null;
+  validTo?: string | null;
+}
+
+export interface ProductSupplierPayload {
+  id?: number;
+  supplier?: { id: number };
+  supplierSku?: string;
+  costPrice?: number;
+  leadTimeDays?: number;
+}
+
+export interface ProductTaxPayload {
+  id?: number;
+  tax?: { id: number };
+}
+
+export interface ProductImagePayload {
+  id?: number;
+  imageUrl?: string;
+  isPrimary?: boolean;
+}
+
+export interface ProductAttributeValuePayload {
+  id?: number;
+  attribute?: { id: number };
+  value?: string;
+}
+
+export interface ProductVariantPayload {
+  id?: number;
+  sku?: string;
+  barcode?: string;
+  attributesJson?: string;
+  active?: boolean;
+}
+
+export interface ProductUomConversionPayload {
+  id?: number;
+  fromUom?: { id: number };
+  toUom?: { id: number };
+  conversionFactor?: number;
+}
+
+export interface ProductBundlePayload {
+  id?: number;
+  childProduct?: { id: number };
+  quantity?: number;
 }
 
 export interface ProductPayload {
@@ -74,8 +170,6 @@ export interface ProductPayload {
   brand?: { id: number };
   baseUom?: { id: number };
   costingMethod?: string;
-  serialTracked: boolean;
-  batchTracked: boolean;
   isBatchManaged: boolean;
   isSerialManaged: boolean;
   inventoryItem: boolean;
@@ -85,27 +179,15 @@ export interface ProductPayload {
   inventoryAccount?: string;
   cogsAccount?: string;
   salesAccount?: string;
-  priceType?: string;
-  currency?: string;
-  price?: number;
-  validFrom?: string | null;
-  validTo?: string | null;
-  supplier?: { id: number };
-  supplierSku?: string;
-  costPrice?: number;
-  leadTimeDays?: number;
-  warehouse?: { id: number };
-  quantity?: number;
-  reservedQty?: number;
-  reorderLevel?: number;
-  attribute?: { id: number } | string;
-  attributeValue?: string;
-  batchNo?: string;
-  expiryDate?: string | null;
-  serialNo?: string;
-  imageUrl?: string;
-  isPrimary: boolean;
-  tax?: { id: number };
+
+  prices?: ProductPricePayload[];
+  suppliers?: ProductSupplierPayload[];
+  taxes?: ProductTaxPayload[];
+  images?: ProductImagePayload[];
+  attributes?: ProductAttributeValuePayload[];
+  variants?: ProductVariantPayload[];
+  uomConversions?: ProductUomConversionPayload[];
+  bundles?: ProductBundlePayload[];
 }
 
 export type ProductListResponse = InventoryListResponse<ProductRecord>;

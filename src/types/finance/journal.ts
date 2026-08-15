@@ -8,6 +8,11 @@ export interface JournalEntryLineFormData {
   costCenter: string;
   profitCenter: string;
   branch: string;
+  businessPartner: string;
+  project: string;
+  internalOrder: string;
+  letterOfCredit: string;
+  loan: string;
 }
 
 export interface JournalEntryData {
@@ -40,6 +45,11 @@ export interface JournalEntryPayloadLine {
   costCenter: { id: number } | null;
   profitCenter: { id: number } | null;
   branch: { id: number } | null;
+  businessPartner: { id: number } | null;
+  project: { id: number } | null;
+  internalOrder: { id: number } | null;
+  letterOfCredit: { id: number } | null;
+  loan: { id: number } | null;
 }
 
 export interface JournalEntryPayload {

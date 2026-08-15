@@ -51,7 +51,10 @@ export const inventorySelectOptions: Record<string, InventorySelectOption[]> = {
   roleTypes: [
     { value: "CUSTOMER", label: "Customer" },
     { value: "VENDOR", label: "Vendor" },
-    { value: "BOTH", label: "Both" },
+    { value: "BOTH", label: "Both (Customer & Vendor)" },
+    { value: "SHAREHOLDER", label: "Shareholder" },
+    { value: "EMPLOYEE", label: "Employee" },
+    { value: "BANK", label: "Bank" },
   ],
   businessPartners: [
     { value: "BP-001", label: "Techno Supplies Ltd", meta: "Vendor" },
@@ -244,8 +247,6 @@ export const emptyProductFormData: ProductFormData = {
   category: "",
   baseUom: "",
   costingMethod: "",
-  serialTracked: false,
-  batchTracked: false,
   isBatchManaged: false,
   isSerialManaged: false,
   inventoryItem: true,

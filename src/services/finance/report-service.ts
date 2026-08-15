@@ -44,5 +44,11 @@ export const ReportService = {
     const response = await api.get('/api/finance/reports/vendor-ledger', { params: { vendorCode, startDate, endDate } });
     if (!response.success) throw new Error(response.message || 'Failed to fetch vendor ledger');
     return response.data;
+  },
+
+  getSubledger: async (dimensionType: string, dimensionCode: string, startDate: string, endDate: string): Promise<LedgerRowDto[]> => {
+    const response = await api.get('/api/finance/reports/subledger', { params: { dimensionType, dimensionCode, startDate, endDate } });
+    if (!response.success) throw new Error(response.message || 'Failed to fetch subledger');
+    return response.data;
   }
 };

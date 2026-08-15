@@ -39,6 +39,11 @@ type JournalEntrySelectOptions = {
   costCenters: FinanceSelectOption[];
   profitCenters: FinanceSelectOption[];
   branches: FinanceSelectOption[];
+  businessPartners: FinanceSelectOption[];
+  projects: FinanceSelectOption[];
+  internalOrders: FinanceSelectOption[];
+  lettersOfCredit: FinanceSelectOption[];
+  loans: FinanceSelectOption[];
 };
 
 const inputClasses =
@@ -100,7 +105,13 @@ function JournalEntryManageForm({
       costCenters: financeSelectOptions.costCenters,
       profitCenters: financeSelectOptions.profitCenters,
       branches: financeSelectOptions.branches,
+      businessPartners: financeSelectOptions.businessPartners || [],
+      projects: financeSelectOptions.projects || [],
+      internalOrders: financeSelectOptions.internalOrders || [],
+      lettersOfCredit: financeSelectOptions.lettersOfCredit || [],
+      loans: financeSelectOptions.loans || [],
     });
+  const [rawAccounts, setRawAccounts] = useState<AccountRecord[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -121,6 +132,7 @@ function JournalEntryManageForm({
             accountResult.status === "fulfilled"
               ? accountResult.value.data
               : [];
+          setRawAccounts(accounts);
 
           const costCenters: CostCenterRecord[] =
             costCenterResult.status === "fulfilled"
@@ -478,7 +490,10 @@ function JournalEntryManageForm({
             </div>
 
             <div className="space-y-3">
-              {formData.lines.map((row, index) => (
+              {formData.lines.map((row, index) => {
+                const selectedAccount = rawAccounts.find((a) => String(a.id) === String(row.account));
+                
+                return (
                 <div
                   key={row.id}
                   className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-4 md:grid-cols-12"
@@ -531,7 +546,7 @@ function JournalEntryManageForm({
                     />
                   </div>
 
-                  <div className="flex items-end md:col-span-1">
+                  <div className="flex items-end justify-end md:col-span-1">
                     {!isViewMode && formData.lines.length > 1 && (
                       <button
                         type="button"
@@ -546,19 +561,6 @@ function JournalEntryManageForm({
 
                   <div className="md:col-span-4">
                     <SelectField
-                      label="Cost Center"
-                      disabled={isViewMode || saving}
-                      value={String(row.costCenter)}
-                      onChange={(value) =>
-                        updateLine(index, "costCenter", value)
-                      }
-                      options={selectOptions.costCenters}
-                      placeholder="Select Cost Center"
-                    />
-                  </div>
-
-                  <div className="md:col-span-4">
-                    <SelectField
                       label="Profit Center"
                       disabled={isViewMode || saving}
                       value={String(row.profitCenter)}
@@ -566,11 +568,83 @@ function JournalEntryManageForm({
                         updateLine(index, "profitCenter", value)
                       }
                       options={selectOptions.profitCenters}
-                      placeholder="Select Profit Center"
+                      placeholder="Select Profit Center (Optional)"
                     />
                   </div>
+
+                  {selectedAccount?.costCenterRequired && (
+                    <div className="md:col-span-4">
+                      <SelectField
+                        label="Cost Center *"
+                        disabled={isViewMode || saving}
+                        value={String(row.costCenter)}
+                        onChange={(value) =>
+                          updateLine(index, "costCenter", value)
+                        }
+                        options={selectOptions.costCenters}
+                        placeholder="Select Cost Center"
+                      />
+                    </div>
+                  )}
+
+                  {selectedAccount?.businessPartnerRequired && (
+                    <div className="md:col-span-4">
+                      <SelectField
+                        label="Business Partner *"
+                        disabled={isViewMode || saving}
+                        value={String(row.businessPartner)}
+                        onChange={(value) =>
+                          updateLine(index, "businessPartner", value)
+                        }
+                        options={selectOptions.businessPartners}
+                        placeholder="Select Business Partner"
+                      />
+                    </div>
+                  )}
+
+                  {selectedAccount?.projectRequired && (
+                    <div className="md:col-span-4">
+                      <SelectField
+                        label="Project *"
+                        disabled={isViewMode || saving}
+                        value={String(row.project)}
+                        onChange={(value) => updateLine(index, "project", value)}
+                        options={selectOptions.projects}
+                        placeholder="Select Project"
+                      />
+                    </div>
+                  )}
+
+                  {selectedAccount?.lcRequired && (
+                    <div className="md:col-span-4">
+                      <SelectField
+                        label="Letter of Credit *"
+                        disabled={isViewMode || saving}
+                        value={String(row.letterOfCredit)}
+                        onChange={(value) => updateLine(index, "letterOfCredit", value)}
+                        options={selectOptions.lettersOfCredit}
+                        placeholder="Select LC"
+                      />
+                    </div>
+                  )}
+
+                  {selectedAccount?.loanRequired && (
+                    <div className="md:col-span-4">
+                      <SelectField
+                        label="Loan *"
+                        disabled={isViewMode || saving}
+                        value={String(row.loan)}
+                        onChange={(value) => updateLine(index, "loan", value)}
+                        options={selectOptions.loans}
+                        placeholder="Select Loan"
+                      />
+                    </div>
+                  )}
+                  
+                  {/* Internal Order might not be linked to account boolean in our DB schema directly, or maybe it was? 
+                      Wait, we didn't add isInternalOrderRequired. So it's always optional if we want to show it, or we just don't show it for now. */}
                 </div>
-              ))}
+              )})}
             </div>
           </div>
         </div>

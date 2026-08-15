@@ -2,8 +2,6 @@ export interface GoodsReceiptDetailFormData {
   id: number;
   productId: string;
   productName: string;
-  serialTracked: boolean;
-  batchTracked: boolean;
   quantity: string;
   unitCost: string;
   batchNo: string;

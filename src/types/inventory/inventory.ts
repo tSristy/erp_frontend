@@ -223,8 +223,6 @@ export interface ProductFormData {
   category: string;
   baseUom: string;
   costingMethod: string;
-  serialTracked: boolean;
-  batchTracked: boolean;
   isBatchManaged: boolean;
   isSerialManaged: boolean;
   inventoryItem: boolean;

@@ -1,86 +1,97 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { Landmark, Save, Undo2 } from "lucide-react";
-import type { AccountFormData, FinanceFormMode, FinanceSelectOption } from "@/types/finance/finance";
-import { emptyAccountFormData, financeSelectOptions, findAccountFormData } from "@/services/finance/finance-service";
+import { Landmark, Save, Undo2, Settings2 } from "lucide-react";
+import {
+  createAccount,
+  updateAccount,
+  getAccountById,
+} from "@/services/finance/account-service";
+import type { AccountRecord } from "@/types/finance/account";
+import type { FinanceFormMode, FinanceSelectOption } from "@/types/finance/finance";
+import { financeSelectOptions } from "@/services/finance/finance-service";
 
-type AccountFormProps = {
-  mode?: FinanceFormMode;
-  id?: string | null;
-};
-
-const inputClasses =
+const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
-
 const labelClasses =
   "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
 
-export default function AccountForm({ mode = "create", id = null }: AccountFormProps) {
-  const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
-
-  const pageTitle = useMemo(() => {
-    if (isViewMode) return "View Account";
-    if (isEditMode) return "Edit Account";
-    return "Create New Account";
-  }, [isEditMode, isViewMode]);
-
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyAccountFormData } : findAccountFormData(id)),
-    [id, mode],
-  );
-
-  return (
-    <AccountManageForm
-      key={`${mode}:${id ?? "new"}`}
-      id={id}
-      pageTitle={pageTitle}
-      isViewMode={isViewMode}
-      isEditMode={isEditMode}
-      initialFormData={initialFormData}
-    />
-  );
-}
-
-function AccountManageForm({
-  id,
-  pageTitle,
-  isViewMode,
-  isEditMode,
-  initialFormData,
-}: {
-  id: string | null;
-  pageTitle: string;
-  isViewMode: boolean;
-  isEditMode: boolean;
-  initialFormData: AccountFormData;
-}) {
+export default function AccountForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
   const router = useRouter();
-  const [formData, setFormData] = useState<AccountFormData>(initialFormData);
+  const isView = mode === "view";
+  const isEdit = mode === "edit";
 
-  const updateForm = <K extends keyof AccountFormData>(key: K, value: AccountFormData[K]) => {
-    setFormData((previous) => ({ ...previous, [key]: value }));
+  const [loading, setLoading] = useState(isView || isEdit);
+  const [formData, setFormData] = useState<AccountRecord>({
+    code: "",
+    name: "",
+    accountType: "ASSET",
+    allowPosting: true,
+    active: true,
+    businessPartnerRequired: false,
+    costCenterRequired: false,
+    projectRequired: false,
+    lcRequired: false,
+    loanRequired: false,
+  });
+
+  const titlePrefix = mode === "edit" ? "Edit" : mode === "view" ? "View" : "Create New";
+
+  useEffect(() => {
+    async function loadData() {
+      if (id && (isView || isEdit)) {
+        try {
+          const data = await getAccountById(id);
+          setFormData({
+            ...data,
+            parentId: data.parent?.id, // map backend nested parent object to parentId
+          });
+        } catch (error) {
+          console.error("Failed to load account:", error);
+        } finally {
+          setLoading(false);
+        }
+      }
+    }
+    loadData();
+  }, [id, isView, isEdit]);
+
+  const saveRecord = async () => {
+    if (isView) return;
+    try {
+      // Map parentId back to nested object if backend requires it
+      const payload: any = { ...formData };
+      if (payload.parentId) {
+        payload.parent = { id: payload.parentId };
+      } else {
+        payload.parent = null;
+      }
+      delete payload.parentId;
+
+      if (mode === "edit" && id) {
+        await updateAccount(id, payload);
+      } else {
+        await createAccount(payload);
+      }
+      router.push("/finance/account");
+    } catch (error) {
+      console.error("Error saving account:", error);
+    }
   };
 
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
-
-    if (isViewMode) {
-      router.back();
-      return;
-    }
-
-    console.log(isEditMode ? "Updating account:" : "Creating account:", { id, ...formData });
-    router.push("/finance/account");
+    saveRecord();
   };
 
+  if (loading) return <div className="p-10 text-slate-500">Loading...</div>;
+
   return (
-    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
+    <div className="min-h-screen bg-white px-10 pb-36 font-sans">
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{titlePrefix} Account</h1>
           <p className="text-xs font-medium text-slate-500">Finance Management · Chart of Accounts</p>
         </div>
 
@@ -90,23 +101,21 @@ function AccountManageForm({
             onClick={() => router.back()}
             className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
           >
-            <Undo2 size={16} />
-            {isViewMode ? "Back" : "Discard"}
+            <Undo2 size={16} /> {isView ? "Back" : "Discard"}
           </button>
-
-          {!isViewMode && (
+          {!isView && (
             <button
-              type="submit"
+              type="button"
+              onClick={saveRecord}
               className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
             >
-              <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              <Save size={16} /> {isEdit ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
 
-      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
+      <form onSubmit={handleSubmit} className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
           <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
             <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
@@ -121,15 +130,15 @@ function AccountManageForm({
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
-                <label className={labelClasses}>Code *</label>
+                <label className={labelClasses}>Code</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
-                  required
-                  className={inputClasses}
-                  placeholder="1000"
-                  value={formData.code}
-                  onChange={(event) => updateForm("code", event.target.value)}
+                  disabled={isView || isEdit}
+                  required={!isEdit}
+                  className={simpleInputClasses}
+                  placeholder="Auto-generated if left blank"
+                  value={formData.code || ""}
+                  onChange={(event) => setFormData({ ...formData, code: event.target.value })}
                 />
               </div>
 
@@ -137,29 +146,29 @@ function AccountManageForm({
                 <label className={labelClasses}>Name *</label>
                 <input
                   type="text"
-                  disabled={isViewMode}
+                  disabled={isView}
                   required
-                  className={inputClasses}
+                  className={simpleInputClasses}
                   placeholder="Cash in Hand"
-                  value={formData.name}
-                  onChange={(event) => updateForm("name", event.target.value)}
+                  value={formData.name || ""}
+                  onChange={(event) => setFormData({ ...formData, name: event.target.value })}
                 />
               </div>
 
               <SelectField
                 label="Account Type *"
-                disabled={isViewMode}
-                value={formData.accountType}
-                onChange={(value) => updateForm("accountType", value)}
+                disabled={isView || isEdit}
+                value={formData.accountType || ""}
+                onChange={(value) => setFormData({ ...formData, accountType: value as any })}
                 options={financeSelectOptions.accountTypes}
                 placeholder="Select Account Type"
               />
 
               <SelectField
                 label="Parent Account"
-                disabled={isViewMode}
-                value={formData.parent}
-                onChange={(value) => updateForm("parent", value)}
+                disabled={isView}
+                value={formData.parentId ? String(formData.parentId) : ""}
+                onChange={(value) => setFormData({ ...formData, parentId: value ? Number(value) : undefined })}
                 options={financeSelectOptions.parentAccounts}
                 placeholder="Select Parent Account"
               />
@@ -169,50 +178,77 @@ function AccountManageForm({
 
         <div className="space-y-6 lg:col-span-4">
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <div className="mb-3 flex items-center gap-2">
-              <Landmark size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Account Setup</h3>
+            <div className="mb-6 flex items-center gap-2">
+              <Settings2 size={18} className="text-accent-blue" />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Account Flags</h3>
             </div>
-            <p className="text-xs leading-relaxed text-slate-500">
-              Account is used for journal posting, balances and statement mapping.
-            </p>
+            <div className="space-y-4">
+              <CheckboxField
+                label="Allow Posting"
+                description="Enable direct journal posting for this account."
+                disabled={isView}
+                checked={formData.allowPosting}
+                onChange={(checked) => setFormData({ ...formData, allowPosting: checked })}
+              />
+              <CheckboxField
+                label="Active"
+                description="Show this account in financial transactions."
+                disabled={isView}
+                checked={formData.active}
+                onChange={(checked) => setFormData({ ...formData, active: checked })}
+              />
+            </div>
           </div>
 
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">Account Flags</h3>
+            <div className="mb-6 flex items-center gap-2">
+              <Landmark size={18} className="text-accent-blue" />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Dimension Rules</h3>
+            </div>
+            <p className="mb-4 text-xs leading-relaxed text-slate-500">
+              Mandatory dimensions when posting journals to this account.
+            </p>
             <div className="space-y-4">
-              <label className="flex items-start gap-3 rounded-xl border border-slate-100 p-4 text-sm font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  disabled={isViewMode}
-                  checked={formData.allowPosting}
-                  onChange={(event) => updateForm("allowPosting", event.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-slate-300 text-accent-blue focus:ring-accent-blue"
-                />
-                <span>
-                  Allow Posting
-                  <span className="block text-xs font-normal text-slate-500">Enable direct journal posting for this account.</span>
-                </span>
-              </label>
-
-              <label className="flex items-start gap-3 rounded-xl border border-slate-100 p-4 text-sm font-medium text-slate-700">
-                <input
-                  type="checkbox"
-                  disabled={isViewMode}
-                  checked={formData.active}
-                  onChange={(event) => updateForm("active", event.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-slate-300 text-accent-blue focus:ring-accent-blue"
-                />
-                <span>
-                  Active
-                  <span className="block text-xs font-normal text-slate-500">Show this account in financial transactions.</span>
-                </span>
-              </label>
+              <CheckboxField
+                label="Business Partner"
+                description="Require Customer/Vendor tag."
+                disabled={isView}
+                checked={formData.businessPartnerRequired}
+                onChange={(checked) => setFormData({ ...formData, businessPartnerRequired: checked })}
+              />
+              <CheckboxField
+                label="Cost Center"
+                description="Require Cost Center tag."
+                disabled={isView}
+                checked={formData.costCenterRequired}
+                onChange={(checked) => setFormData({ ...formData, costCenterRequired: checked })}
+              />
+              <CheckboxField
+                label="Project"
+                description="Require Project tag."
+                disabled={isView}
+                checked={formData.projectRequired}
+                onChange={(checked) => setFormData({ ...formData, projectRequired: checked })}
+              />
+              <CheckboxField
+                label="Letter of Credit"
+                description="Require L/C tag."
+                disabled={isView}
+                checked={formData.lcRequired}
+                onChange={(checked) => setFormData({ ...formData, lcRequired: checked })}
+              />
+              <CheckboxField
+                label="Loan"
+                description="Require Loan tag."
+                disabled={isView}
+                checked={formData.loanRequired}
+                onChange={(checked) => setFormData({ ...formData, loanRequired: checked })}
+              />
             </div>
           </div>
         </div>
-      </div>
-    </form>
+      </form>
+    </div>
   );
 }
 
@@ -236,7 +272,7 @@ function SelectField({
       <label className={labelClasses}>{label}</label>
       <select
         disabled={disabled}
-        className={inputClasses}
+        className={simpleInputClasses}
         value={value}
         onChange={(event) => onChange(event.target.value)}
       >
@@ -248,5 +284,35 @@ function SelectField({
         ))}
       </select>
     </div>
+  );
+}
+
+function CheckboxField({
+  label,
+  description,
+  disabled,
+  checked,
+  onChange,
+}: {
+  label: string;
+  description: string;
+  disabled: boolean;
+  checked?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex items-start gap-3 rounded-xl border border-slate-100 p-4 text-sm font-medium text-slate-700">
+      <input
+        type="checkbox"
+        disabled={disabled}
+        checked={checked || false}
+        onChange={(event) => onChange(event.target.checked)}
+        className="mt-1 h-4 w-4 rounded border-slate-300 text-accent-blue focus:ring-accent-blue"
+      />
+      <span>
+        {label}
+        <span className="block text-xs font-normal text-slate-500">{description}</span>
+      </span>
+    </label>
   );
 }

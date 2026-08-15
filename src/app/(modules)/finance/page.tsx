@@ -182,6 +182,27 @@ export default function FinancePage() {
                 </div>
                 <ArrowUpRight size={16} className="text-slate-400 group-hover:text-accent-blue" />
              </a>
+             <a href="/finance/project" className="flex items-center justify-between rounded-xl border border-slate-100 p-4 transition-all hover:border-accent-blue hover:bg-blue-50/30 group">
+                <div>
+                   <p className="text-sm font-bold text-slate-800 group-hover:text-accent-blue">Projects</p>
+                   <p className="text-xs text-slate-500 mt-0.5">Manage project lifecycle</p>
+                </div>
+                <ArrowUpRight size={16} className="text-slate-400 group-hover:text-accent-blue" />
+             </a>
+             <a href="/finance/loan" className="flex items-center justify-between rounded-xl border border-slate-100 p-4 transition-all hover:border-accent-blue hover:bg-blue-50/30 group">
+                <div>
+                   <p className="text-sm font-bold text-slate-800 group-hover:text-accent-blue">Loans</p>
+                   <p className="text-xs text-slate-500 mt-0.5">Manage finance loans</p>
+                </div>
+                <ArrowUpRight size={16} className="text-slate-400 group-hover:text-accent-blue" />
+             </a>
+             <a href="/finance/internal-order" className="flex items-center justify-between rounded-xl border border-slate-100 p-4 transition-all hover:border-accent-blue hover:bg-blue-50/30 group">
+                <div>
+                   <p className="text-sm font-bold text-slate-800 group-hover:text-accent-blue">Internal Orders</p>
+                   <p className="text-xs text-slate-500 mt-0.5">Temporary cost collectors</p>
+                </div>
+                <ArrowUpRight size={16} className="text-slate-400 group-hover:text-accent-blue" />
+             </a>
           </div>
         </div>
       </div>

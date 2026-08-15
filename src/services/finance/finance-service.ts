@@ -105,6 +105,24 @@ export const financeSelectOptions: Record<string, FinanceSelectOption[]> = {
     { value: "PC-WHOLESALE", label: "Wholesale Business" },
     { value: "PC-PROJECT", label: "Project Business" },
   ],
+  businessPartners: [
+    { value: "BP-001", label: "Acme Corp (Customer)" },
+    { value: "BP-002", label: "Tech Supplier Inc (Vendor)" },
+    { value: "BP-003", label: "John Doe (Employee)" },
+  ],
+  projects: [
+    { value: "PRJ-ALPHA", label: "Project Alpha" },
+    { value: "PRJ-BETA", label: "Project Beta" },
+  ],
+  internalOrders: [
+    { value: "IO-100", label: "Marketing Event 2026" },
+  ],
+  lettersOfCredit: [
+    { value: "LC-8832", label: "Import LC #8832" },
+  ],
+  loans: [
+    { value: "LN-552", label: "Vehicle Loan" },
+  ],
 };
 
 const accountListSeed: AccountData[] = [
@@ -303,6 +321,11 @@ export function createJournalEntryLineRow(index: number): JournalEntryLineFormDa
     costCenter: "",
     profitCenter: "",
     branch: "",
+    businessPartner: "",
+    project: "",
+    internalOrder: "",
+    letterOfCredit: "",
+    loan: "",
   };
 }
 
@@ -433,6 +456,11 @@ export function findJournalEntryFormData(id: string | null): JournalEntryFormDat
         costCenter: "CC-ADMIN",
         profitCenter: "PC-RETAIL",
         branch: "HEAD-OFFICE",
+        businessPartner: "",
+        project: "",
+        internalOrder: "",
+        letterOfCredit: "",
+        loan: "",
       },
       {
         id: "journal-line-2",
@@ -442,6 +470,11 @@ export function findJournalEntryFormData(id: string | null): JournalEntryFormDat
         costCenter: "CC-SALES",
         profitCenter: "PC-RETAIL",
         branch: "HEAD-OFFICE",
+        businessPartner: "",
+        project: "",
+        internalOrder: "",
+        letterOfCredit: "",
+        loan: "",
       },
     ],
   };

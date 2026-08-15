@@ -11,13 +11,17 @@ export default function AccountDetailsPage() {
   const params = useParams<FinanceRouteParams>();
   const searchParams = useSearchParams();
 
+  // Handle legacy /manage?id=1 URLs gracefully
+  const legacyId = searchParams.get("id");
+  const actualId = params.id === "manage" ? (legacyId ?? null) : (params.id ?? null);
+  
   const isViewMode = searchParams.get("mode") === "view";
 
   return (
     <AccountForm
-      key={`${isViewMode ? "view" : "edit"}:${params.id ?? "new"}`}
+      key={`${isViewMode ? "view" : "edit"}:${actualId ?? "new"}`}
       mode={isViewMode ? "view" : "edit"}
-      id={params.id ?? null}
+      id={actualId}
     />
   );
 }

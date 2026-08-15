@@ -2,10 +2,21 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
+import { ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
 import type { InventoryFieldConfig, InventorySelectOption } from "@/types/inventory/inventory";
-import type { ProductFormData } from "@/types/inventory/product";
+import type { 
+  ProductFormData, 
+  ProductPriceFormData, 
+  ProductSupplierFormData, 
+  ProductTaxFormData, 
+  ProductImageFormData, 
+  ProductAttributeValueFormData, 
+  ProductVariantFormData, 
+  ProductUomConversionFormData, 
+  ProductBundleFormData 
+} from "@/types/inventory/product";
 import { fetchAttributes } from "@/services/inventory/attribute-service";
+import { fetchAccounts } from "@/services/finance/account-service";
 import { fetchBrands } from "@/services/inventory/brand-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 import { fetchCategories } from "@/services/inventory/category-service";
@@ -36,9 +47,10 @@ type ProductSelectOptions = {
   brands: InventorySelectOption[];
   uoms: InventorySelectOption[];
   suppliers: InventorySelectOption[];
-  warehouses: InventorySelectOption[];
   taxes: InventorySelectOption[];
   attributes: InventorySelectOption[];
+  products: InventorySelectOption[];
+  accounts: InventorySelectOption[];
 };
 
 const emptySelectOptions: ProductSelectOptions = {
@@ -48,9 +60,10 @@ const emptySelectOptions: ProductSelectOptions = {
   brands: [],
   uoms: [],
   suppliers: [],
-  warehouses: [],
   taxes: [],
   attributes: [],
+  products: [],
+  accounts: [],
 };
 
 const priceTypeOptions: InventorySelectOption[] = [
@@ -61,71 +74,6 @@ const priceTypeOptions: InventorySelectOption[] = [
 
 function toOption(value: string | number, label: string, meta?: string | number): InventorySelectOption {
   return { value: String(value), label, meta: meta === undefined ? undefined : String(meta) };
-}
-
-function buildFormSections(options: ProductSelectOptions): Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> {
-  return [
-    {
-      title: "Product Profile",
-      description: "Basic product identity, category and costing setup.",
-      fields: [
-        { key: "sku", label: "SKU", type: "text", required: true },
-        { key: "name", label: "Name", type: "text", required: true },
-        { key: "productType", label: "Product Type", type: "select", options: options.productTypes, required: true },
-        { key: "category", label: "Category", type: "select", options: options.categories },
-        { key: "brand", label: "Brand", type: "select", options: options.brands },
-        { key: "baseUom", label: "Base UOM", type: "select", options: options.uoms },
-        { key: "costingMethod", label: "Costing Method", type: "select", options: options.costingMethods },
-      ],
-    },
-    {
-      title: "Accounting",
-      description: "Account mapping for inventory, COGS and sales.",
-      fields: [
-        { key: "inventoryAccount", label: "Inventory Account", type: "text" },
-        { key: "cogsAccount", label: "COGS Account", type: "text" },
-        { key: "salesAccount", label: "Sales Account", type: "text" },
-      ],
-    },
-    {
-      title: "Price & Supplier",
-      description: "Pricing validity and supplier reference.",
-      fields: [
-        { key: "priceType", label: "Price Type", type: "select", options: priceTypeOptions },
-        { key: "currency", label: "Currency", type: "text" },
-        { key: "price", label: "Price", type: "number" },
-        { key: "validFrom", label: "Valid From", type: "date" },
-        { key: "validTo", label: "Valid To", type: "date" },
-        { key: "supplier", label: "Supplier", type: "select", options: options.suppliers },
-        { key: "supplierSku", label: "Supplier SKU", type: "text" },
-        { key: "costPrice", label: "Cost Price", type: "number" },
-        { key: "leadTimeDays", label: "Lead Time Days", type: "number" },
-      ],
-    },
-    {
-      title: "Inventory",
-      description: "Warehouse stock quantity and reorder setup.",
-      fields: [
-        { key: "warehouse", label: "Warehouse", type: "select", options: options.warehouses },
-        { key: "quantity", label: "Quantity", type: "number" },
-        { key: "reservedQty", label: "Reserved Qty", type: "number" },
-        { key: "reorderLevel", label: "Reorder Level", type: "number" },
-      ],
-    },
-    {
-      title: "Attributes, Batch & Media",
-      description: "Product attribute, batch, serial, image and tax details.",
-      fields: [
-        { key: "attribute", label: "Attribute", type: "select", options: options.attributes },
-        { key: "attributeValue", label: "Attribute Value", type: "textarea" },
-        { key: "batchNo", label: "Batch No", type: "text" },
-        { key: "expiryDate", label: "Expiry Date", type: "date" },
-        { key: "serialNo", label: "Serial No", type: "text" },
-        { key: "imageUrl", label: "Image URL", type: "textarea", colSpan: "full" },
-        { key: "tax", label: "Product Tax", type: "select", options: options.taxes },
-      ],
-    },
-  ];
 }
 
 const sidebarControlGroups: Array<{
@@ -139,8 +87,6 @@ const sidebarControlGroups: Array<{
   {
     title: "Tracking Controls",
     fields: [
-      { key: "serialTracked", label: "Serial Tracked" },
-      { key: "batchTracked", label: "Batch Tracked" },
       { key: "isBatchManaged", label: "Batch Managed" },
       { key: "isSerialManaged", label: "Serial Managed" },
     ],
@@ -152,10 +98,6 @@ const sidebarControlGroups: Array<{
       { key: "purchasable", label: "Purchasable" },
       { key: "saleable", label: "Saleable" },
     ],
-  },
-  {
-    title: "Media Controls",
-    fields: [{ key: "isPrimary", label: "Primary Image" }],
   },
 ];
 
@@ -197,6 +139,7 @@ function ProductManageForm({
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [activeTab, setActiveTab] = useState("general");
 
   useEffect(() => {
     let cancelled = false;
@@ -209,9 +152,9 @@ function ProductManageForm({
         brandsResult,
         uomsResult,
         suppliersResult,
-        warehousesResult,
         taxesResult,
         attributesResult,
+        accountsResult,
       ] = await Promise.allSettled([
         fetchProductTypeOptions(),
         fetchCostingMethodOptions(),
@@ -219,9 +162,9 @@ function ProductManageForm({
         fetchBrands({ page: 1, limit: 500 }),
         fetchUnitOfMeasures({ page: 1, limit: 500 }),
         fetchBusinessPartners({ page: 1, limit: 500 }),
-        fetchWarehouseOptions(),
         fetchTaxes({ page: 1, limit: 500 }),
         fetchAttributes({ page: 1, limit: 500 }),
+        fetchAccounts({ page: 1, limit: 500 }),
       ]);
 
       if (cancelled) return;
@@ -245,21 +188,23 @@ function ProductManageForm({
           suppliersResult.status === "fulfilled"
             ? suppliersResult.value.data.map((item) => toOption(item.id, item.name || item.code, item.role ?? item.partnerType))
             : [],
-        warehouses: warehousesResult.status === "fulfilled" ? warehousesResult.value : [],
         taxes:
           taxesResult.status === "fulfilled"
             ? taxesResult.value.data.map((item) => toOption(item.id, `${item.name}${item.rate ? ` (${item.rate}%)` : ""}`, item.rate))
             : [],
         attributes:
           attributesResult.status === "fulfilled"
-            ? attributesResult.value.data.map((item) => toOption(item.id, item.name))
+            ? attributesResult.value.data.map((item: any) => toOption(item.id, item.name))
             : [],
+        accounts:
+          accountsResult.status === "fulfilled"
+            ? accountsResult.value.data.map((item: any) => toOption(item.id, item.name, item.code))
+            : [],
+        products: [], // Loaded if needed
       });
     }
 
-    loadSelectOptions().catch((error) => {
-      console.error("Failed to load product dropdown data:", error);
-    });
+    loadSelectOptions().catch(console.error);
 
     return () => {
       cancelled = true;
@@ -286,7 +231,6 @@ function ProductManageForm({
         }
       } catch (error) {
         console.error("Failed to load product:", error);
-
         if (!cancelled) {
           setErrorMessage(error instanceof Error ? error.message : "Failed to load product.");
         }
@@ -302,10 +246,12 @@ function ProductManageForm({
     };
   }, [id, isEditMode, isViewMode]);
 
-  const formSections = useMemo(() => buildFormSections(selectOptions), [selectOptions]);
-
   const updateForm = <K extends keyof ProductFormData>(key: K, value: ProductFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
+  };
+
+  const updateList = <K extends keyof ProductFormData>(key: K, list: ProductFormData[K]) => {
+    setFormData((previous) => ({ ...previous, [key]: list }));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -331,8 +277,8 @@ function ProductManageForm({
       router.push("/inventory/product");
       router.refresh();
     } catch (error) {
-      console.error(isEditMode ? "Failed to update product:" : "Failed to create product:", error);
-      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update product." : "Failed to create product.");
+      console.error("Save error:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to save product.");
     } finally {
       setSaving(false);
     }
@@ -345,12 +291,24 @@ function ProductManageForm({
           <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
             <div className="h-full animate-linear-loading bg-blue-100" />
           </div>
-          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
-            Loading product...
-          </div>
         </div>
       </div>
     );
+  }
+
+  const tabs = [
+    { id: "general", label: "General" },
+    { id: "prices", label: "Prices" },
+    { id: "suppliers", label: "Suppliers" },
+    { id: "taxes", label: "Taxes" },
+    { id: "images", label: "Images" },
+    { id: "attributes", label: "Attributes" },
+    { id: "variants", label: "Variants" },
+    { id: "uoms", label: "UOM Conversions" },
+  ];
+
+  if (formData.productType === "BUNDLE") {
+    tabs.push({ id: "bundles", label: "Bundles" });
   }
 
   return (
@@ -391,21 +349,170 @@ function ProductManageForm({
       )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
-          {formSections.map((section) => (
-            <InventoryFormSection
-              key={section.title}
-              title={section.title}
-              description={section.description}
-              fields={section.fields}
-              formData={formData}
-              disabled={isViewMode || saving}
-              onChange={updateForm}
-            />
-          ))}
+        <div className="space-y-6 lg:col-span-9">
+          
+          <div className="flex space-x-1 rounded-xl bg-slate-100/50 p-1 overflow-x-auto">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
+                  activeTab === tab.id
+                    ? "bg-white text-accent-blue shadow-sm"
+                    : "text-slate-500 hover:text-slate-700 hover:bg-white/50"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+            {activeTab === "general" && (
+              <GeneralTab formData={formData} onChange={updateForm} options={selectOptions} disabled={isViewMode || saving} />
+            )}
+            {activeTab === "prices" && (
+              <DynamicList
+                title="Product Prices"
+                description="Manage cost, retail, and wholesale pricing with validity periods."
+                items={formData.prices}
+                emptyItem={{ priceType: "", currency: "BDT", price: "0", validFrom: "", validTo: "" }}
+                disabled={isViewMode || saving}
+                onChange={(list: any) => updateList("prices", list)}
+                renderRow={(item: any, updateItem: any) => (
+                  <>
+                    <InventoryField field={{ key: "priceType", label: "Price Type", type: "select", options: priceTypeOptions, required: true }} value={item.priceType} onChange={(v) => updateItem({ ...item, priceType: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "currency", label: "Currency", type: "text", required: true }} value={item.currency} onChange={(v) => updateItem({ ...item, currency: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "price", label: "Price", type: "number", required: true }} value={item.price} onChange={(v) => updateItem({ ...item, price: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "validFrom", label: "Valid From", type: "date" }} value={item.validFrom} onChange={(v) => updateItem({ ...item, validFrom: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "validTo", label: "Valid To", type: "date" }} value={item.validTo} onChange={(v) => updateItem({ ...item, validTo: v as string })} disabled={isViewMode || saving} />
+                  </>
+                )}
+              />
+            )}
+            {activeTab === "suppliers" && (
+              <DynamicList
+                title="Suppliers"
+                description="Map this product to multiple suppliers with their SKUs and costs."
+                items={formData.suppliers}
+                emptyItem={{ supplier: "", supplierSku: "", costPrice: "0", leadTimeDays: "0" }}
+                disabled={isViewMode || saving}
+                onChange={(list: any) => updateList("suppliers", list)}
+                renderRow={(item: any, updateItem: any) => (
+                  <>
+                    <InventoryField field={{ key: "supplier", label: "Supplier", type: "select", options: selectOptions.suppliers, required: true }} value={item.supplier} onChange={(v) => updateItem({ ...item, supplier: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "supplierSku", label: "Supplier SKU", type: "text" }} value={item.supplierSku} onChange={(v) => updateItem({ ...item, supplierSku: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "costPrice", label: "Cost Price", type: "number" }} value={item.costPrice} onChange={(v) => updateItem({ ...item, costPrice: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "leadTimeDays", label: "Lead Time Days", type: "number" }} value={item.leadTimeDays} onChange={(v) => updateItem({ ...item, leadTimeDays: v as string })} disabled={isViewMode || saving} />
+                  </>
+                )}
+              />
+            )}
+            {activeTab === "taxes" && (
+              <DynamicList
+                title="Taxes"
+                description="Assign applicable taxes to this product."
+                items={formData.taxes}
+                emptyItem={{ tax: "" }}
+                disabled={isViewMode || saving}
+                onChange={(list: any) => updateList("taxes", list)}
+                renderRow={(item: any, updateItem: any) => (
+                  <InventoryField field={{ key: "tax", label: "Tax", type: "select", options: selectOptions.taxes, required: true, colSpan: "full" }} value={item.tax} onChange={(v) => updateItem({ ...item, tax: v as string })} disabled={isViewMode || saving} />
+                )}
+              />
+            )}
+            {activeTab === "images" && (
+              <DynamicList
+                title="Images"
+                description="Add multiple images for the product."
+                items={formData.images}
+                emptyItem={{ imageUrl: "", isPrimary: false }}
+                disabled={isViewMode || saving}
+                onChange={(list: any) => updateList("images", list)}
+                renderRow={(item: any, updateItem: any, idx: number, list: any) => (
+                  <>
+                    <InventoryField field={{ key: "imageUrl", label: "Image URL", type: "text", required: true }} value={item.imageUrl} onChange={(v) => updateItem({ ...item, imageUrl: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "isPrimary", label: "Is Primary", type: "checkbox" }} value={item.isPrimary} onChange={(v) => {
+                      if (v) list.forEach((i: any) => i.isPrimary = false); // only one primary
+                      updateItem({ ...item, isPrimary: v as boolean });
+                    }} disabled={isViewMode || saving} />
+                  </>
+                )}
+              />
+            )}
+            {activeTab === "attributes" && (
+              <DynamicList
+                title="Attributes"
+                description="Define specific attributes for this product."
+                items={formData.attributes}
+                emptyItem={{ attribute: "", value: "" }}
+                disabled={isViewMode || saving}
+                onChange={(list: any) => updateList("attributes", list)}
+                renderRow={(item: any, updateItem: any) => (
+                  <>
+                    <InventoryField field={{ key: "attribute", label: "Attribute", type: "select", options: selectOptions.attributes, required: true }} value={item.attribute} onChange={(v) => updateItem({ ...item, attribute: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "value", label: "Value", type: "text", required: true }} value={item.value} onChange={(v) => updateItem({ ...item, value: v as string })} disabled={isViewMode || saving} />
+                  </>
+                )}
+              />
+            )}
+            {activeTab === "variants" && (
+              <DynamicList
+                title="Variants"
+                description="Manually manage specific SKU variants of this product."
+                items={formData.variants}
+                emptyItem={{ sku: "", barcode: "", attributesJson: "{}", active: true }}
+                disabled={isViewMode || saving}
+                onChange={(list: any) => updateList("variants", list)}
+                renderRow={(item: any, updateItem: any) => (
+                  <>
+                    <InventoryField field={{ key: "sku", label: "Variant SKU", type: "text", required: true }} value={item.sku} onChange={(v) => updateItem({ ...item, sku: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "barcode", label: "Barcode", type: "text" }} value={item.barcode} onChange={(v) => updateItem({ ...item, barcode: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "attributesJson", label: "Attributes (JSON)", type: "text" }} value={item.attributesJson} onChange={(v) => updateItem({ ...item, attributesJson: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "active", label: "Active", type: "checkbox" }} value={item.active} onChange={(v) => updateItem({ ...item, active: v as boolean })} disabled={isViewMode || saving} />
+                  </>
+                )}
+              />
+            )}
+            {activeTab === "uoms" && (
+              <DynamicList
+                title="UOM Conversions"
+                description="Define conversions between base UOM and other units."
+                items={formData.uomConversions}
+                emptyItem={{ fromUom: "", toUom: "", conversionFactor: "1" }}
+                disabled={isViewMode || saving}
+                onChange={(list: any) => updateList("uomConversions", list)}
+                renderRow={(item: any, updateItem: any) => (
+                  <>
+                    <InventoryField field={{ key: "fromUom", label: "From UOM", type: "select", options: selectOptions.uoms, required: true }} value={item.fromUom} onChange={(v) => updateItem({ ...item, fromUom: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "toUom", label: "To UOM", type: "select", options: selectOptions.uoms, required: true }} value={item.toUom} onChange={(v) => updateItem({ ...item, toUom: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "conversionFactor", label: "Factor", type: "number", required: true }} value={item.conversionFactor} onChange={(v) => updateItem({ ...item, conversionFactor: v as string })} disabled={isViewMode || saving} />
+                  </>
+                )}
+              />
+            )}
+            {activeTab === "bundles" && (
+              <DynamicList
+                title="Bundles"
+                description="Define the child products that make up this bundle."
+                items={formData.bundles}
+                emptyItem={{ childProduct: "", quantity: "1" }}
+                disabled={isViewMode || saving}
+                onChange={(list: any) => updateList("bundles", list)}
+                renderRow={(item: any, updateItem: any) => (
+                  <>
+                    <InventoryField field={{ key: "childProduct", label: "Child Product ID", type: "text", required: true }} value={item.childProduct} onChange={(v) => updateItem({ ...item, childProduct: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "quantity", label: "Quantity", type: "number", required: true }} value={item.quantity} onChange={(v) => updateItem({ ...item, quantity: v as string })} disabled={isViewMode || saving} />
+                  </>
+                )}
+              />
+            )}
+          </div>
+
         </div>
 
-        <div className="space-y-6 lg:col-span-4">
+        <div className="space-y-6 lg:col-span-3">
           {sidebarControlGroups.map((group) => (
             <SidebarControlCard
               key={group.title}
@@ -419,6 +526,85 @@ function ProductManageForm({
         </div>
       </div>
     </form>
+  );
+}
+
+function GeneralTab({ formData, onChange, options, disabled }: any) {
+  return (
+    <div className="space-y-8">
+      <div>
+        <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">Basic Profile</h3>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <InventoryField field={{ key: "sku", label: "SKU", type: "text", required: true }} value={formData.sku} onChange={(v) => onChange("sku", v)} disabled={disabled} />
+          <InventoryField field={{ key: "name", label: "Name", type: "text", required: true }} value={formData.name} onChange={(v) => onChange("name", v)} disabled={disabled} />
+          <InventoryField field={{ key: "productType", label: "Product Type", type: "select", options: options.productTypes, required: true }} value={formData.productType} onChange={(v) => onChange("productType", v)} disabled={disabled} />
+          <InventoryField field={{ key: "category", label: "Category", type: "select", options: options.categories }} value={formData.category} onChange={(v) => onChange("category", v)} disabled={disabled} />
+          <InventoryField field={{ key: "brand", label: "Brand", type: "select", options: options.brands }} value={formData.brand} onChange={(v) => onChange("brand", v)} disabled={disabled} />
+          <InventoryField field={{ key: "baseUom", label: "Base UOM", type: "select", options: options.uoms }} value={formData.baseUom} onChange={(v) => onChange("baseUom", v)} disabled={disabled} />
+          <InventoryField field={{ key: "costingMethod", label: "Costing Method", type: "select", options: options.costingMethods }} value={formData.costingMethod} onChange={(v) => onChange("costingMethod", v)} disabled={disabled} />
+        </div>
+      </div>
+
+      <div>
+        <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">Accounting Setup</h3>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <InventoryField field={{ key: "inventoryAccount", label: "Inventory Account", type: "select", options: options.accounts }} value={formData.inventoryAccount} onChange={(v) => onChange("inventoryAccount", v)} disabled={disabled} />
+          <InventoryField field={{ key: "cogsAccount", label: "COGS Account", type: "select", options: options.accounts }} value={formData.cogsAccount} onChange={(v) => onChange("cogsAccount", v)} disabled={disabled} />
+          <InventoryField field={{ key: "salesAccount", label: "Sales Account", type: "select", options: options.accounts }} value={formData.salesAccount} onChange={(v) => onChange("salesAccount", v)} disabled={disabled} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function DynamicList<T>({ title, description, items, emptyItem, disabled, onChange, renderRow }: any) {
+  return (
+    <div>
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
+          <p className="text-xs text-slate-500">{description}</p>
+        </div>
+        {!disabled && (
+          <button
+            type="button"
+            onClick={() => onChange([...items, { ...emptyItem }])}
+            className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 transition-all hover:bg-slate-200"
+          >
+            <Plus size={14} /> Add Row
+          </button>
+        )}
+      </div>
+
+      <div className="space-y-4">
+        {items.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 py-10 text-center text-sm text-slate-400">
+            No {title.toLowerCase()} added yet.
+          </div>
+        ) : (
+          items.map((item: T, idx: number) => (
+            <div key={idx} className="relative rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all focus-within:border-accent-blue/50 focus-within:bg-white hover:border-slate-200">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+                {renderRow(item, (updatedItem: T) => {
+                  const newItems = [...items];
+                  newItems[idx] = updatedItem;
+                  onChange(newItems);
+                }, idx, items)}
+              </div>
+              {!disabled && (
+                <button
+                  type="button"
+                  onClick={() => onChange(items.filter((_: any, i: number) => i !== idx))}
+                  className="absolute -right-3 -top-3 flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-red-500 shadow-sm transition-all hover:bg-red-50 hover:text-red-600"
+                >
+                  <Trash2 size={14} />
+                </button>
+              )}
+            </div>
+          ))
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -467,48 +653,6 @@ function SidebarControlCard({
   );
 }
 
-function InventoryFormSection<T extends object>({
-  title,
-  description,
-  fields,
-  formData,
-  disabled,
-  onChange,
-}: {
-  title: string;
-  description?: string;
-  fields: InventoryFieldConfig[];
-  formData: T;
-  disabled: boolean;
-  onChange: <K extends keyof T>(key: K, value: T[K]) => void;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
-      <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
-        <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
-          <Package size={18} />
-        </div>
-        <div>
-          <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
-          {description && <p className="text-xs text-slate-500">{description}</p>}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {fields.map((field) => (
-          <InventoryField
-            key={field.key}
-            field={field}
-            value={formData[field.key as keyof T]}
-            disabled={disabled}
-            onChange={(value) => onChange(field.key as keyof T, value as T[keyof T])}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function InventoryField({
   field,
   value,
@@ -521,22 +665,19 @@ function InventoryField({
   onChange: (value: string | boolean) => void;
 }) {
   const inputClasses =
-    "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
-  const wrapperClass = field.colSpan === "full" ? "md:col-span-2" : "";
+    "w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+  const wrapperClass = field.colSpan === "full" ? "md:col-span-full lg:col-span-full" : "";
 
   if (field.type === "checkbox") {
     return (
-      <label className={`${wrapperClass} group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white`}>
-        <div>
-          <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">{field.label}</p>
-          <p className="text-[10px] text-slate-500">Toggle this option for the record.</p>
-        </div>
+      <label className={`${wrapperClass} group flex h-full cursor-pointer items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-2 transition-all hover:border-slate-300`}>
+        <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">{field.label}</p>
         <input
           type="checkbox"
           disabled={disabled}
           checked={Boolean(value)}
           onChange={(event) => onChange(event.target.checked)}
-          className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+          className="h-4 w-4 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
         />
       </label>
     );
@@ -544,7 +685,7 @@ function InventoryField({
 
   return (
     <div className={wrapperClass}>
-      <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+      <label className="mb-1.5 ml-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
         {field.label}
       </label>
 
@@ -573,7 +714,7 @@ function InventoryField({
           value={String(value ?? "")}
           onChange={(event) => onChange(event.target.value)}
           placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}`}
-          rows={4}
+          rows={3}
           className={inputClasses}
         />
       ) : (

@@ -106,7 +106,9 @@ export default function BusinessPartnerPage() {
     };
   }, [loadRecords]);
 
-  const goToManage = (mode: "create" | "view", item?: BusinessPartnerRecord) => {
+  const canEdit = permissions.includes("inventory-edit");
+
+  const goToManage = (mode: "create" | "view" | "edit", item?: BusinessPartnerRecord) => {
     if (mode === "create") {
       router.push("/inventory/businesspartner/new");
       return;
@@ -114,7 +116,7 @@ export default function BusinessPartnerPage() {
 
     if (!item?.code) return;
 
-    router.push(`/inventory/businesspartner/${encodeURIComponent(item.code)}?mode=view`);
+    router.push(`/inventory/businesspartner/${encodeURIComponent(item.code)}?mode=${mode}`);
   };
 
   return (
@@ -187,6 +189,7 @@ export default function BusinessPartnerPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onView={(record) => goToManage("view", record)}
+          onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
         />
       )}
     </div>
