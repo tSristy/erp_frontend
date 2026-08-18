@@ -7,6 +7,9 @@ export interface InventorySelectOption {
   value: string;
   label: string;
   meta?: string;
+  vendorId?: string;
+  purchaseOrderId?: string;
+  totalAmount?: string;
 }
 
 export type InventoryFieldType =
@@ -25,6 +28,8 @@ export interface InventoryFieldConfig {
   placeholder?: string;
   options?: InventorySelectOption[];
   required?: boolean;
+  disabled?: boolean;
+  readOnly?: boolean;
   colSpan?: "full" | "half";
 }
 

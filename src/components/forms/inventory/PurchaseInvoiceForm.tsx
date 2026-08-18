@@ -93,16 +93,34 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
 
   const updateForm = <K extends keyof PurchaseInvoiceFormData>(key: K, value: PurchaseInvoiceFormData[K]) => setFormData((previous) => ({ ...previous, [key]: value }));
 
+  const filteredGoodsReceipts = useMemo(() => {
+    if (!formData.vendorId) return selectOptions.goodsReceipts;
+    return selectOptions.goodsReceipts.filter((grn) => grn.vendorId === formData.vendorId);
+  }, [formData.vendorId, selectOptions.goodsReceipts]);
+
+  useEffect(() => {
+    if (formData.goodsReceiptId) {
+      const selectedGrn = selectOptions.goodsReceipts.find((g) => g.value === formData.goodsReceiptId);
+      if (selectedGrn) {
+        setFormData((prev) => ({
+          ...prev,
+          purchaseOrderId: selectedGrn.purchaseOrderId || prev.purchaseOrderId,
+          totalAmount: selectedGrn.totalAmount || prev.totalAmount,
+        }));
+      }
+    }
+  }, [formData.goodsReceiptId, selectOptions.goodsReceipts]);
+
   const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }>>(() => [
     {
       title: "Purchase Invoice Information",
       description: "Create purchase invoice header and amount information.",
       fields: [
-        { key: "invoiceNo", label: "Invoice No", type: "text", required: true, colSpan: "half" },
+        { key: "invoiceNo", label: "Invoice No", type: "text", required: true, readOnly: true, colSpan: "half" },
         { key: "invoiceDate", label: "Invoice Date", type: "date", colSpan: "half" },
         { key: "vendorId", label: "Vendor", type: "select", options: selectOptions.vendors, colSpan: "half" },
         { key: "purchaseOrderId", label: "Purchase Order", type: "select", options: selectOptions.purchaseOrders, colSpan: "half" },
-        { key: "goodsReceiptId", label: "Goods Receipt", type: "select", options: selectOptions.goodsReceipts, colSpan: "half" },
+        { key: "goodsReceiptId", label: "Goods Receipt", type: "select", options: filteredGoodsReceipts, colSpan: "half" },
         { key: "totalAmount", label: "Total Amount", type: "number", colSpan: "half" },
         { key: "taxAmount", label: "Tax Amount", type: "number", colSpan: "half" },
         { key: "discountAmount", label: "Discount Amount", type: "number", colSpan: "half" },
@@ -110,7 +128,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
         { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
       ],
     },
-  ], [selectOptions]);
+  ], [selectOptions, filteredGoodsReceipts]);
 
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -173,24 +191,25 @@ function InventoryFormSection<T extends object>({ title, description, fields, fo
 }
 
 function InventoryField({ field, value, disabled, onChange }: { field: InventoryFieldConfig; value: unknown; disabled: boolean; onChange: (value: string | boolean) => void; }) {
-  const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+  const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500 read-only:cursor-not-allowed read-only:bg-slate-50 read-only:text-slate-500";
   const wrapperClass = field.colSpan === "full" ? "md:col-span-2" : "";
+  const isFieldDisabled = disabled || field.disabled;
 
   return (
     <div className={wrapperClass}>
       <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
       {field.type === "select" ? (
         <div className="relative">
-          <select disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
+          <select disabled={isFieldDisabled} required={field.required} value={String(value ?? "")} onChange={(e) => !field.readOnly && onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
             <option value="">Select {field.label}</option>
             {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
           </select>
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (
-        <textarea disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} rows={4} placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}`} className={inputClasses} />
+        <textarea disabled={isFieldDisabled} readOnly={field.readOnly} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} rows={4} placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}`} className={inputClasses} />
       ) : (
-        <input type={field.type} disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}`} className={inputClasses} />
+        <input type={field.type} disabled={isFieldDisabled} readOnly={field.readOnly} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} placeholder={field.placeholder ?? `Enter ${field.label.toLowerCase()}`} className={inputClasses} />
       )}
     </div>
   );

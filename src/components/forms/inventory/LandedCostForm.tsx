@@ -12,9 +12,10 @@ import {
   getLandedCostVoucherById,
   postLandedCostVoucher,
 } from "@/services/inventory/landed-cost-service";
-import { fetchGoodsReceiptOptions } from "@/services/inventory/goods-receipt-service";
+import { fetchGoodsReceiptOptions, getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
 import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
 import { fetchPurchaseInvoiceOptions } from "@/services/inventory/purchase-invoice-service";
+import { getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
 import { Trash2, Plus } from "lucide-react";
 
 type ManageMode = "create" | "edit" | "view";
@@ -122,6 +123,59 @@ function LandedCostManageForm({
     const total = formData.details.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
     setFormData((prev) => ({ ...prev, totalSecondaryCost: String(total) }));
   }, [formData.details]);
+
+  useEffect(() => {
+    if (isViewMode || !formData.goodsReceipt) return;
+
+    let cancelled = false;
+
+    async function autoCalculateCosts() {
+      try {
+        const grnData = await getGoodsReceiptById(formData.goodsReceipt as string);
+        if (cancelled || !grnData.purchaseOrderId) return;
+
+        const poData = await getPurchaseOrderById(grnData.purchaseOrderId);
+        if (cancelled) return;
+
+        const aggregatedCosts: Record<string, number> = {};
+
+        for (const grnDetail of grnData.details) {
+          const poDetail = poData.details.find(d => String(d.product) === String(grnDetail.productId));
+          if (poDetail && poDetail.costs) {
+            const poQty = Number(poDetail.orderedQty) || 1;
+            const proportion = Number(grnDetail.quantity) / poQty;
+            
+            for (const cost of poDetail.costs) {
+              if (cost.includedInInventoryCost && cost.costHead) {
+                const amount = (Number(cost.amount) || 0) * proportion;
+                if (!aggregatedCosts[cost.costHead]) {
+                  aggregatedCosts[cost.costHead] = 0;
+                }
+                aggregatedCosts[cost.costHead] += amount;
+              }
+            }
+          }
+        }
+
+        const newDetails = Object.keys(aggregatedCosts).map(costHead => ({
+          costHead: costHead,
+          amount: aggregatedCosts[costHead].toFixed(2),
+          relatedInvoice: "",
+        }));
+
+        if (newDetails.length > 0) {
+          setFormData(prev => ({ ...prev, details: newDetails }));
+        }
+
+      } catch (error) {
+        console.error("Failed to auto-calculate planned costs:", error);
+      }
+    }
+
+    autoCalculateCosts();
+
+    return () => { cancelled = true; };
+  }, [formData.goodsReceipt, isViewMode]);
 
   const activeFormSections = useMemo(() => {
     return formSections.map(section => ({

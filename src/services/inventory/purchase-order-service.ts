@@ -281,5 +281,6 @@ export async function fetchPurchaseOrderOptions(): Promise<InventorySelectOption
     value: String(order.id),
     label: String(order.poNo || order.id),
     meta: [order.vendor, order.status].filter(Boolean).join(" · "),
+    vendorId: String(order.vendorId),
   }));
 }

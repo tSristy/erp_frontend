@@ -8,7 +8,7 @@ import type {
 
 const BASE_PATH = "/api/inventory/goods-receipts";
 
-type FetchGoodsReceiptParams = { page?: number; limit?: number; search?: string };
+type FetchGoodsReceiptParams = { page?: number; limit?: number; search?: string; uninvoiced?: boolean };
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -215,7 +215,7 @@ export function buildGoodsReceiptPayload(formData: GoodsReceiptFormData): GoodsR
 }
 
 export async function fetchGoodsReceipts(params: FetchGoodsReceiptParams = {}): Promise<InventoryListResponse<GoodsReceiptRecord>> {
-  const result = await api.get(BASE_PATH, { params: { page: params.page ?? 1, limit: params.limit ?? 10, search: params.search ?? "" } });
+  const result = await api.get(BASE_PATH, { params: { page: params.page ?? 1, limit: params.limit ?? 10, search: params.search ?? "", uninvoiced: params.uninvoiced } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch goods receipts"));
   const response = normalizeListResponse<unknown>(result.data);
   return { data: response.data.map(mapGoodsReceiptRecord), total: response.total };
@@ -259,11 +259,14 @@ export async function createGoodsReceiptReturn(id: string | number) {
 
 
 export async function fetchGoodsReceiptOptions(): Promise<InventorySelectOption[]> {
-  const result = await fetchGoodsReceipts({ page: 1, limit: 500 });
+  const result = await fetchGoodsReceipts({ page: 1, limit: 500, uninvoiced: true });
 
   return result.data.map((receipt) => ({
     value: String(receipt.id),
     label: receipt.grnNo || String(receipt.id),
     meta: [receipt.vendor, receipt.status].filter(Boolean).join(" · "),
+    vendorId: String(receipt.vendorId),
+    purchaseOrderId: String(receipt.purchaseOrderId),
+    totalAmount: String(receipt.totalAmount),
   }));
 }

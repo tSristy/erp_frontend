@@ -240,10 +240,10 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                   className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm outline-none transition-all focus:border-accent-blue focus:bg-white"
                   value={formData.purchaseOrderId} 
                   onChange={(e) => handlePoChange(e.target.value)}
-                  disabled={isView || formData.details.length > 0}
+                  disabled={isView || !!formData.purchaseOrderId}
                 >
                   <option value="">Select PO...</option>
-                  {poOptions.map((po) => (
+                  {poOptions.filter(po => !formData.vendorId || po.vendorId === formData.vendorId).map((po) => (
                     <option key={po.value} value={po.value}>{po.label}{po.meta ? ` · ${po.meta}` : ""}</option>
                   ))}
                 </select>
@@ -294,7 +294,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
               <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">
                 Receipt Details
               </h2>
-              {!isView && (
+              {!isView && !formData.purchaseOrderId && (
                 <button 
                   type="button" 
                   className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"

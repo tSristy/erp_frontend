@@ -16,21 +16,41 @@ bun dev
 
 Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Username: superadmin@default
+Password: admin123 
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+# Landed Cost flow
+1. Purchase Order Stage (Estimating the Cost)
+What you do: You add the "Shipping Charge" to the PO line item under the costs section.
+Accounting Entry: None. A PO is just a commitment; no financial entry is created yet.
+2. Goods Receive Note (Receiving the Items)
+What you do: You receive the items into the warehouse.
+Accounting Entry:
+Debit: Inventory Account (Base item value)
+Credit: GRN Clearing Account (Base item value)
+(Notice: The shipping charge is still not posted. It remains an estimate until finalized).
+3. Purchase Invoice (Receiving the Bill from the Shipping Company)
+What you do: The shipping company (e.g., FedEx) sends you their bill. You create a regular Purchase Invoice in the system, selecting the Vendor as "FedEx".
+Accounting Entry:
+Debit: Shipping Expense / Cost Head Clearing Account
+Credit: Accounts Payable (FedEx)
+(Now the expense is in your books, but it hasn't been added to the inventory value yet).
+4. Landed Cost Voucher (Capitalizing the Cost)
+What you do: You create the Landed Cost Voucher and select the GRN.
+As we discussed, the system will auto-fill the estimated shipping charge from the PO.
+In the Related Invoice dropdown, you select the FedEx Purchase Invoice you created in Step 3!
+Accounting Entry:
+Debit: Inventory Account (Increasing the value of your physical stock)
+Credit: Shipping Expense / Cost Head Clearing Account (Neutralizing the expense account from Step 3).
 
-## Learn More
+---Shipping Invoice:
+For the Purchase Invoice from the Shipping Company, you do NOT need to select the PO or the GRN.
 
-To learn more about Next.js, take a look at the following resources:
+Here is what you do in that step:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Open the "Create Purchase Invoice" form.
+Select the Vendor (e.g., "FedEx").
+Leave the Purchase Order and Goods Receipt dropdowns completely blank.
+Enter the Freight amount.
+Why? Because this invoice is purely a "Service Invoice" for the freight cost. It is not an invoice for the physical items you bought. The only place you link this shipping invoice to the physical goods is inside the Landed Cost Voucher (using that "Related Invoice" dropdown we talked about earlier).
+#
