@@ -303,6 +303,7 @@ export function mapBillOfMaterialToFormData(record: unknown): BillOfMaterialForm
     finishedGoodSku: readEntitySku(finishedGood) || toStringValue(item.finishedGoodSku ?? item.sku),
     baseQuantity: toStringValue(item.baseQuantity ?? item.outputQuantity ?? item.quantity),
     active: toBooleanValue(item.active ?? item.isActive, true),
+    routingId: toStringValue(item.routingId) || "",
     items: rawItems.map((rawItem, index) => {
       const detail = (rawItem || {}) as UnknownRecord;
       const rawMaterial = detail.rawMaterial ?? detail.material ?? detail.component ?? detail.product;
@@ -360,10 +361,13 @@ export function buildBillOfMaterialPayload(formData: BillOfMaterialFormData): Bi
     };
   });
 
+  const routingId = formData.routingId ? Number(formData.routingId) : undefined;
+
   return {
     finishedGoodId,
     baseQuantity,
     active: Boolean(formData.active),
+    ...(routingId && !isNaN(routingId) ? { routingId } : {}),
     items,
   };
 }

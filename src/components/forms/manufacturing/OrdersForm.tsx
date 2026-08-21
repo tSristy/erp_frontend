@@ -12,10 +12,10 @@ import {
   buildManufacturingOrderPayload,
   createEmptyManufacturingOrderFormData,
   createManufacturingOrder,
-  fetchManufacturingOrderDependencies,
   getManufacturingOrderById,
   updateManufacturingOrder,
 } from "@/services/production/manufacturing-order-service";
+import { fetchRoutingOptions } from "@/services/production/routing-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -79,6 +79,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
   const [finishedGoodOptions, setFinishedGoodOptions] = useState<InventorySelectOption[]>([]);
   const [bomOptions, setBomOptions] = useState<ManufacturingBomOption[]>([]);
   const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [routingOptions, setRoutingOptions] = useState<InventorySelectOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -115,6 +116,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
         setFinishedGoodOptions(dependencies.finishedGoods);
         setBomOptions(dependencies.boms);
         setWarehouseOptions(dependencies.warehouses);
+        setRoutingOptions(dependencies.routings || []);
         setFormData(order);
       } catch (error) {
         console.error("Failed to load Manufacturing Order form:", error);
@@ -437,6 +439,13 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
                 value={formData.status}
                 disabled
                 onChange={() => undefined}
+              />
+
+              <SelectField
+                label="Routing"
+                value={formData.routingId || ""}
+                options={[{ value: "", label: "No Routing (Basic Assembly)" }, ...routingOptions]}
+                onChange={(value) => updateForm("routingId", value)}
               />
 
               <Field

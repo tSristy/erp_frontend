@@ -54,3 +54,57 @@ Leave the Purchase Order and Goods Receipt dropdowns completely blank.
 Enter the Freight amount.
 Why? Because this invoice is purely a "Service Invoice" for the freight cost. It is not an invoice for the physical items you bought. The only place you link this shipping invoice to the physical goods is inside the Landed Cost Voucher (using that "Related Invoice" dropdown we talked about earlier).
 #
+
+
+# Manufacturing Concept
+Here is a practical set of example data you can use to test the new Manufacturing setup. Let's assume you are manufacturing a Wooden Chair.
+
+1. Work Centers (Create these first)
+These represent the physical locations or stations where work happens, along with their costs.
+
+Work Center A:
+
+Name: Cutting Station
+Code: WC-001
+Cost Per Hour: 15.00
+Capacity Per Hour: 1
+Description: Station for cutting raw lumber into chair components.
+Work Center B:
+
+Name: Assembly Line
+Code: WC-002
+Cost Per Hour: 20.00
+Capacity Per Hour: 2
+Description: Main assembly area for joining parts.
+Work Center C:
+
+Name: Painting & Finishing
+Code: WC-003
+Cost Per Hour: 25.00
+Capacity Per Hour: 1
+Description: Spray booth for varnishing and final polish.
+2. Routing
+The Routing acts as the "recipe" for the process, tying multiple operations together.
+
+Name: Standard Chair Assembly
+Code: RT-CHAIR-01
+Description: Standard 3-step routing process for manufacturing wooden chairs.
+3. Routing Operations
+While creating the Routing above, you'll add these operations to define the sequence of events and link them to the Work Centers you just created.
+
+Operation 1:
+Sequence: 10 (It's standard practice to use increments of 10 in case you need to squeeze a step in between later)
+Operation Name: Cut Wood Components
+Work Center: Cutting Station (WC-001)
+Duration (Minutes): 30
+Operation 2:
+Sequence: 20
+Operation Name: Assemble Chair Frame
+Work Center: Assembly Line (WC-002)
+Duration (Minutes): 45
+Operation 3:
+Sequence: 30
+Operation Name: Varnish and Polish
+Work Center: Painting & Finishing (WC-003)
+Duration (Minutes): 60
+#

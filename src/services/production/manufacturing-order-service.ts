@@ -16,6 +16,7 @@ import type {
   ManufacturingOrderRecord,
   ManufacturingOrderStatus,
 } from "@/types/production/manufacturing-order";
+import { fetchRoutingOptions } from "@/services/production/routing-service";
 
 const BASE_PATH = "/api/production/manufacturing-orders";
 const MASTER_DATA_LIMIT = 500;
@@ -309,6 +310,9 @@ export function mapManufacturingOrderToFormData(record: unknown): ManufacturingO
     plannedQuantity: toStringValue(mapped.plannedQuantity, "1"),
     producedQuantity: toStringValue(mapped.producedQuantity, "0"),
     status: mapped.status,
+    batchId: mapped.batchId || "",
+    routingId: mapped.routingId || "",
+    serialNumbers: mapped.serialNumbers || [],
   };
 }
 
@@ -328,6 +332,7 @@ export function buildManufacturingOrderPayload(
     formData.producedQuantity,
     "Produced Quantity",
   );
+  const routingId = formData.routingId ? Number(formData.routingId) : undefined;
 
   return {
     orderNo,
@@ -338,6 +343,7 @@ export function buildManufacturingOrderPayload(
     plannedQuantity,
     producedQuantity,
     status: normalizeStatus(formData.status),
+    ...(routingId && !isNaN(routingId) ? { routingId } : {}),
   };
 }
 
@@ -517,10 +523,11 @@ export async function deleteManufacturingOrder(id: string | number) {
 }
 
 export async function fetchManufacturingOrderDependencies(): Promise<ManufacturingOrderDependencies> {
-  const [finishedGoods, bomResult, warehouses] = await Promise.all([
+  const [finishedGoods, bomResult, warehouses, routings] = await Promise.all([
     fetchFinishedGoodOptions(),
     fetchBillOfMaterials({ page: 1, limit: MASTER_DATA_LIMIT }),
     fetchWarehouseOptions(),
+    fetchRoutingOptions(),
   ]);
 
   const boms: ManufacturingBomOption[] = bomResult.data.map((bom) => ({
@@ -539,5 +546,5 @@ export async function fetchManufacturingOrderDependencies(): Promise<Manufacturi
     finishedGoodSku: bom.finishedGoodSku,
   }));
 
-  return { finishedGoods, boms, warehouses };
+  return { finishedGoods, boms, warehouses, routings };
 }

@@ -16,8 +16,17 @@ export interface BillOfMaterialFormData {
   finishedGoodSku?: string;
   baseQuantity: string;
   active: boolean;
+  routingId?: string;
   items: BomItemFormData[];
 }
+
+export const emptyBillOfMaterialFormData: BillOfMaterialFormData = {
+  finishedGoodId: "",
+  baseQuantity: "1",
+  active: true,
+  routingId: "",
+  items: [],
+};
 
 export interface BillOfMaterialRecord {
   id: string | number;
@@ -29,6 +38,7 @@ export interface BillOfMaterialRecord {
   finishedGoodSku: string;
   baseQuantity: number | null;
   active: boolean;
+  routingId?: string;
   itemCount: number | null;
 }
 
@@ -42,6 +52,7 @@ export interface BillOfMaterialPayload {
   finishedGoodId: number;
   baseQuantity: number;
   active: boolean;
+  routingId?: number;
   items: BomItemPayload[];
 }
 

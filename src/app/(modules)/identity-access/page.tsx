@@ -1,10 +1,66 @@
+import { Users, Shield, Key, Activity, ArrowRight } from "lucide-react";
+import Link from "next/link";
+
 export default function IdentityAccessPage() {
+  const stats = [
+    { label: "Total Users", value: "142", icon: Users, color: "text-blue-500", bg: "bg-blue-500/10" },
+    { label: "Active Roles", value: "12", icon: Shield, color: "text-indigo-500", bg: "bg-indigo-500/10" },
+    { label: "Permissions", value: "84", icon: Key, color: "text-emerald-500", bg: "bg-emerald-500/10" },
+    { label: "Login Events (24h)", value: "328", icon: Activity, color: "text-amber-500", bg: "bg-amber-500/10" },
+  ];
+
+  const quickLinks = [
+    { title: "Manage Users", desc: "Add, edit, or disable user accounts.", href: "/identity-access/user", icon: Users },
+    { title: "Role Configurations", desc: "Create and assign roles to users.", href: "/identity-access/role", icon: Shield },
+    { title: "Audit Logs", desc: "View recent login activities and access logs.", href: "/identity-access/loginaudit", icon: Activity },
+  ];
+
   return (
     <div className="p-8">
-         <h1 className="text-2xl font-bold text-text-primary">Identity & Access Management</h1>
-      <p className="text-text-secondary">
-        this page will be the dashboard for the Identity & Access Management module, where users can manage roles, permissions, and user accounts. It will have a similar layout to the User page, with a header section for actions and a main content area for listing and managing identities.
-      </p>
+      <div className="mb-8">
+        <h1 className="text-2xl font-bold text-text-primary">Identity & Access Management</h1>
+        <p className="text-sm text-text-secondary mt-1">
+          Monitor and manage user access, roles, and security policies across the system.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+        {stats.map((stat, i) => (
+          <div key={i} className="rounded-2xl border border-border-dim bg-white p-6 shadow-sm flex items-center gap-4">
+            <div className={`flex h-12 w-12 items-center justify-center rounded-xl ${stat.bg} ${stat.color}`}>
+              <stat.icon size={24} />
+            </div>
+            <div>
+              <p className="text-sm font-medium text-text-secondary">{stat.label}</p>
+              <h3 className="text-2xl font-bold text-text-primary">{stat.value}</h3>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="mb-6">
+        <h2 className="text-lg font-semibold text-text-primary mb-4">Quick Actions</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {quickLinks.map((link, i) => (
+            <Link 
+              href={link.href} 
+              key={i}
+              className="group flex flex-col justify-between rounded-2xl border border-border-dim bg-white p-5 shadow-sm transition-all hover:border-accent-blue/30 hover:shadow-md"
+            >
+              <div className="mb-4 flex items-center gap-3">
+                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-bg-surface text-accent-blue group-hover:bg-accent-blue/10">
+                  <link.icon size={20} />
+                </div>
+                <h3 className="font-semibold text-text-primary">{link.title}</h3>
+              </div>
+              <p className="text-sm text-text-secondary mb-4 flex-1">{link.desc}</p>
+              <div className="flex items-center text-sm font-medium text-accent-blue">
+                Go to module <ArrowRight size={16} className="ml-1 transition-transform group-hover:translate-x-1" />
+              </div>
+            </Link>
+          ))}
+        </div>
+      </div>
     </div>
   );
 }

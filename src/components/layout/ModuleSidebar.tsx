@@ -3,7 +3,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { 
-  Package, ShoppingCart, CreditCard, ShieldCheck, Settings, 
+  Package, ShoppingCart, CreditCard, ShieldCheck, //Settings, 
   Target, Headset, Factory, Store, Utensils, Users, ArrowLeft,
   Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut
 } from 'lucide-react';
@@ -25,7 +25,7 @@ const IconMap: Record<string, React.ReactNode> = {
   ShoppingCart: <ShoppingCart size={18} />,
   CreditCard: <CreditCard size={18} />,
   ShieldCheck: <ShieldCheck size={18} />,
-  Settings: <Settings size={18} />,
+  //Settings: <Settings size={18} />,
   Target: <Target size={18} />,
   Headset: <Headset size={18} />,
   Factory: <Factory size={18} />,
@@ -42,7 +42,7 @@ const HeaderIconMap: Record<string, React.ReactNode> = {
   ShoppingCart: <ShoppingCart size={24} className="text-accent-blue" />,
   CreditCard: <CreditCard size={24} className="text-accent-blue" />,
   ShieldCheck: <ShieldCheck size={24} className="text-accent-blue" />,
-  Settings: <Settings size={24} className="text-accent-blue" />,
+  //Settings: <Settings size={24} className="text-accent-blue" />,
   Target: <Target size={24} className="text-accent-blue" />,
   Headset: <Headset size={24} className="text-accent-blue" />,
   Factory: <Factory size={24} className="text-accent-blue" />,
@@ -116,10 +116,10 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
       </nav>
       
       <div className="p-4 border-t border-border-dim space-y-1">
-        <Link href={`/${moduleRoute}/settings`} className="flex items-center gap-3 px-4 py-2.5 w-full text-sm text-text-secondary hover:bg-bg-hover rounded-lg transition-all">
+        {/* <Link href={`/${moduleRoute}/settings`} className="flex items-center gap-3 px-4 py-2.5 w-full text-sm text-text-secondary hover:bg-bg-hover rounded-lg transition-all">
           <Settings size={18} />
           Settings
-        </Link>
+        </Link> */}
         <button onClick={() => logoutAction()} className="flex items-center gap-3 px-4 py-2.5 w-full text-sm text-text-secondary hover:text-red-500 hover:bg-red-500/10 rounded-lg transition-all text-left">
           <LogOut size={18} />
           Logout

@@ -18,6 +18,7 @@ import {
   getBillOfMaterialById,
   updateBillOfMaterial,
 } from "@/services/production/bill-of-material-service";
+import { fetchRoutingOptions } from "@/services/production/routing-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -65,6 +66,7 @@ export default function BillofmaterialsForm({
   const [formData, setFormData] = useState<BillOfMaterialFormData>(createInitialFormData);
   const [finishedGoodOptions, setFinishedGoodOptions] = useState<InventorySelectOption[]>([]);
   const [rawMaterialOptions, setRawMaterialOptions] = useState<InventorySelectOption[]>([]);
+  const [routingOptions, setRoutingOptions] = useState<InventorySelectOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -91,9 +93,10 @@ export default function BillofmaterialsForm({
             ? getBillOfMaterialById(id)
             : Promise.resolve(createInitialFormData());
 
-        const [finishedGoods, rawMaterials, bom] = await Promise.all([
+        const [finishedGoods, rawMaterials, routings, bom] = await Promise.all([
           fetchFinishedGoodOptions(),
           fetchRawMaterialOptions(),
+          fetchRoutingOptions(),
           bomRequest,
         ]);
 
@@ -101,6 +104,7 @@ export default function BillofmaterialsForm({
 
         setFinishedGoodOptions(finishedGoods);
         setRawMaterialOptions(rawMaterials);
+        setRoutingOptions(routings);
         setFormData({
           ...bom,
           items: bom.items.length ? bom.items : [],
@@ -336,6 +340,24 @@ export default function BillofmaterialsForm({
                 onChange={(event) => updateForm("baseQuantity", event.target.value)}
                 className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium text-slate-900 outline-none transition-all focus:border-indigo-400 disabled:cursor-not-allowed disabled:bg-slate-100"
               />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                Routing
+              </label>
+              <select
+                value={formData.routingId || ""}
+                onChange={(event) => updateForm("routingId", event.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-900 outline-none transition-all focus:border-indigo-400 disabled:cursor-not-allowed disabled:bg-slate-100"
+              >
+                <option value="">No Routing (Basic Assembly)</option>
+                {routingOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
             <label className="flex items-center gap-3">
