@@ -5,6 +5,7 @@ const nextConfig: NextConfig = {
   reactCompiler: true,
   allowedDevOrigins: [
     "27.147.132.236",
+    "172.20.10.2",
     "10.100.17.125",
     "localhost",
   ]

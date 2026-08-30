@@ -204,7 +204,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
           <button
             type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
@@ -214,7 +214,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed hover:cursor-pointer disabled:opacity-70"
             >
               <Save size={16} />
               {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
@@ -467,7 +467,7 @@ function PurchaseOrderDetailsSection({
           <div className="mb-5 flex items-center justify-between">
             <h4 className="text-xs font-black uppercase tracking-tight text-slate-700">Detail Line {index + 1}</h4>
             {!disabled && details.length > 1 && (
-              <button type="button" onClick={() => removeDetail(index)} className="rounded-lg p-2 text-red-500 hover:bg-red-50">
+              <button type="button" onClick={() => removeDetail(index)} className="rounded-lg p-2 text-red-500 hover:bg-red-50 hover:cursor-pointer">
                 <Trash2 size={16} />
               </button>
             )}
@@ -527,7 +527,7 @@ function PurchaseOrderCosts({
       <div className="mb-4 flex items-center justify-between">
         <h5 className="text-[11px] font-black uppercase tracking-widest text-slate-600">Detail Costs</h5>
         {!disabled && (
-          <button type="button" onClick={addCost} className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-[11px] font-bold uppercase text-accent-blue hover:bg-blue-100">
+          <button type="button" onClick={addCost} className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-[11px] font-bold uppercase text-accent-blue hover:bg-blue-100 hover:cursor-pointer">
             <Plus size={14} /> Add Cost
           </button>
         )}
@@ -567,7 +567,7 @@ function DynamicCard({
           <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
         </div>
         {onAdd && (
-          <button type="button" onClick={onAdd} className="flex items-center gap-2 rounded-lg bg-accent-blue px-4 py-2 text-xs font-bold uppercase text-white hover:bg-blue-700">
+          <button type="button" onClick={onAdd} className="flex items-center gap-2 rounded-lg bg-accent-blue px-4 py-2 text-xs font-bold uppercase text-white hover:bg-blue-700 hover:cursor-pointer">
             <Plus size={15} /> Add Line
           </button>
         )}

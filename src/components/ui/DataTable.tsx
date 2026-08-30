@@ -42,7 +42,7 @@ export function DataTable<T extends { id: string | number }>({
   }, []);
 
   return (
-    <div className="w-full">
+    <div className="w-full border border-slate-100 rounded-2xl bg-white shadow-sm">
       <div className="overflow-x-auto overflow-visible pb-24">
         <table className="w-full text-left border-collapse">
           <thead>
@@ -70,17 +70,17 @@ export function DataTable<T extends { id: string | number }>({
                 {hasRowActions && (
                   <td className="px-4 py-4 text-right relative">
                     <div className="flex items-center justify-end gap-1">
-                      {onEdit && <button onClick={() => onEdit(item)} className="p-2 text-slate-400 hover:text-accent-blue rounded-lg"><Edit2 size={16} /></button>}
+                      {onEdit && <button onClick={() => onEdit(item)} className="p-2 text-slate-400 hover:text-accent-blue rounded-lg hover:cursor-pointer"><Edit2 size={16} /></button>}
                       {hasDropdownActions && (
-                        <button onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)} className={`p-2 rounded-lg ${openMenuId === item.id ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:text-slate-900'}`}><MoreVertical size={18} /></button>
+                        <button onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)} className={`p-2 hover:cursor-pointer rounded-lg ${openMenuId === item.id ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:text-slate-900'}`}><MoreVertical size={18} /></button>
                       )}
                     </div>
                     {hasDropdownActions && openMenuId === item.id && (
                       <div ref={menuRef} className="absolute right-4 mt-2 w-36 bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1 text-left animate-in fade-in zoom-in-95 duration-100">
-                        {onView && <button onClick={() => onView(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"><Eye size={14} className="text-slate-400" /> Details</button>}
-                        {onPost && <button onClick={() => onPost(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><path d="M5 12l5 5l10 -10"></path></svg> Post</button>}
-                        {onPrint && <button onClick={() => onPrint(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2"><Printer size={14} className="text-slate-400" /> Print</button>}
-                        {onDelete && <button onClick={() => onDelete(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2"><Trash2 size={14} /> Delete</button>}
+                        {onView && <button onClick={() => onView(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><Eye size={14} className="text-slate-400" /> Details</button>}
+                        {onPost && <button onClick={() => onPost(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><path d="M5 12l5 5l10 -10"></path></svg> Post</button>}
+                        {onPrint && <button onClick={() => onPrint(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><Printer size={14} className="text-slate-400" /> Print</button>}
+                        {onDelete && <button onClick={() => onDelete(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2 hover:cursor-pointer"><Trash2 size={14} /> Delete</button>}
                       </div>
                     )}
                   </td>

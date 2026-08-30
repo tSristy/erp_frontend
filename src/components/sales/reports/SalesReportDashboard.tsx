@@ -1,7 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { Calendar, RefreshCw, Download, Filter, Users, Package, Home, UserCheck, DollarSign, BarChart2 } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { Calendar, RefreshCw, Download, Filter, Users, Package, Home, UserCheck, DollarSign, BarChart2, Search, ChevronDown } from "lucide-react";
 import {
   fetchDailySalesReport,
   fetchCustomerSalesReport,
@@ -33,12 +33,26 @@ import {
 
 type ReportType = "daily" | "customer" | "product" | "warehouse" | "salesperson" | "profitability";
 
+const REPORT_TABS = [
+  { id: "daily", name: "Daily Sales", icon: Calendar, fetcher: fetchDailySalesReport },
+  { id: "customer", name: "By Customer", icon: Users, fetcher: fetchCustomerSalesReport },
+  { id: "product", name: "By Product", icon: Package, fetcher: fetchProductSalesReport },
+  { id: "warehouse", name: "By Warehouse", icon: Home, fetcher: fetchWarehouseSalesReport },
+  { id: "salesperson", name: "By Salesperson", icon: UserCheck, fetcher: fetchSalespersonReport },
+  { id: "profitability", name: "Profitability", icon: DollarSign, fetcher: fetchProfitabilityReport },
+];
+
 export default function SalesReportDashboard() {
   const [activeTab, setActiveTab] = useState<ReportType>("daily");
   const [startDate, setStartDate] = useState<string>("");
   const [endDate, setEndDate] = useState<string>("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  // Searchable dropdown state for reports
+  const [isReportDropdownOpen, setIsReportDropdownOpen] = useState(false);
+  const [reportSearchQuery, setReportSearchQuery] = useState("");
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Data states
   const [dailyData, setDailyData] = useState<DailySalesReportDto[]>([]);
@@ -47,6 +61,17 @@ export default function SalesReportDashboard() {
   const [warehouseData, setWarehouseData] = useState<WarehouseSalesReportDto[]>([]);
   const [salespersonData, setSalespersonData] = useState<SalespersonReportDto[]>([]);
   const [profitabilityData, setProfitabilityData] = useState<ProfitabilityReportDto[]>([]);
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsReportDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   const loadData = async () => {
     setLoading(true);
@@ -74,111 +99,149 @@ export default function SalesReportDashboard() {
 
   useEffect(() => {
     loadData();
-    // eslint-disable-next-react-hooks/exhaustive-deps
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeTab]);
 
-  const tabs = [
-    { id: "daily", label: "Daily Sales", icon: Calendar },
-    { id: "customer", label: "By Customer", icon: Users },
-    { id: "product", label: "By Product", icon: Package },
-    { id: "warehouse", label: "By Warehouse", icon: Home },
-    { id: "salesperson", label: "By Salesperson", icon: UserCheck },
-    { id: "profitability", label: "Profitability", icon: DollarSign },
-  ];
+  const filteredReportTabs = REPORT_TABS.filter(tab =>
+    tab.name.toLowerCase().includes(reportSearchQuery.toLowerCase())
+  );
+
+  const activeReportObj = REPORT_TABS.find(t => t.id === activeTab) || REPORT_TABS[0];
+  const ActiveIcon = activeReportObj.icon;
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Controls */}
-      <div className="bg-white p-5 rounded-2xl shadow-sm border border-slate-100 flex flex-wrap items-end gap-4">
-        <div className="flex-1 min-w-[150px]">
-          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Start Date</label>
-          <input
-            type="date"
-            value={startDate}
-            onChange={(e) => setStartDate(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
-          />
-        </div>
-        <div className="flex-1 min-w-[150px]">
-          <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">End Date</label>
-          <input
-            type="date"
-            value={endDate}
-            onChange={(e) => setEndDate(e.target.value)}
-            className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
-          />
-        </div>
-        <button
-          onClick={loadData}
-          className="px-6 py-2.5 bg-slate-900 text-white font-bold text-sm rounded-xl hover:bg-slate-800 transition-colors shadow-md shadow-slate-900/10"
-        >
-          Generate
-        </button>
-        <button className="px-6 py-2.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-sm rounded-xl transition-colors shadow-sm flex items-center gap-2">
-          <Download className="h-4 w-4" />
-          Export CSV
-        </button>
-      </div>
+    <div className="min-h-screen bg-white p-10 font-sans">
+      <div className="mx-auto max-w-7xl">
 
-      <div className="flex gap-6">
-        {/* Sidebar Tabs */}
-        <div className="w-64 shrink-0">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 p-3 flex flex-col gap-1 sticky top-8">
-            {tabs.map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  onClick={() => setActiveTab(tab.id as ReportType)}
-                  className={`flex items-center gap-3 w-full text-left px-4 py-3 rounded-xl transition-all duration-200 text-sm font-semibold
-                    ${isActive 
-                      ? 'bg-slate-900 text-white shadow-md shadow-slate-900/10 scale-[1.02]' 
-                      : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                    }`}
-                >
-                  <Icon size={18} className={isActive ? "text-white" : "text-slate-400"} />
-                  {tab.label}
-                </button>
-              );
-            })}
+        {/* Header with Searchable Report Selector Parallel to Title */}
+        <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">Sales Reports</h1>
+            <p className="text-xs font-medium text-slate-500">Real-time revenue, performance, and profitability insights.</p>
+          </div>
+
+          {/* Searchable Report Selector Dropdown */}
+          <div className="relative" ref={dropdownRef}>
+            <button
+              onClick={() => setIsReportDropdownOpen(!isReportDropdownOpen)}
+              className="flex items-center justify-between gap-3 bg-slate-900 hover:bg-slate-800 border border-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-50 transition-all min-w-[240px]"
+            >
+              <div className="flex items-center gap-2">
+                <ActiveIcon size={18} className="text-slate-200" />
+                <span>{activeReportObj.name}</span>
+              </div>
+              <ChevronDown size={16} className={`text-slate-200 transition-transform ${isReportDropdownOpen ? "rotate-180" : ""}`} />
+            </button>
+
+            {isReportDropdownOpen && (
+              <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-100 p-2 z-50">
+                <div className="relative mb-2 px-2 pt-2">
+                  <Search size={14} className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search reports..."
+                    value={reportSearchQuery}
+                    onChange={(e) => setReportSearchQuery(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs outline-none focus:border-slate-400 text-slate-800"
+                    autoFocus
+                  />
+                </div>
+                <div className="max-h-64 overflow-y-auto flex flex-col gap-1">
+                  {filteredReportTabs.length === 0 ? (
+                    <div className="py-4 text-center text-xs text-slate-400">No reports found</div>
+                  ) : (
+                    filteredReportTabs.map(tab => {
+                      const Icon = tab.icon;
+                      const isSelected = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          onClick={() => {
+                            setActiveTab(tab.id as ReportType);
+                            setIsReportDropdownOpen(false);
+                            setReportSearchQuery("");
+                          }}
+                          className={`flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition-all
+                            ${isSelected ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}
+                          `}
+                        >
+                          <Icon size={14} className={isSelected ? "text-white" : "text-slate-400"} />
+                          {tab.name}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Content Area */}
-        <div className="flex-1 min-w-0">
-          <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
-            <div className="px-6 py-5 border-b border-slate-100 bg-white flex justify-between items-center">
-              <h2 className="text-lg font-bold text-slate-900 flex items-center gap-2">
-                {tabs.find(t => t.id === activeTab)?.label}
+        {/* Filters */}
+        <div className="bg-white p-5 rounded-2xl shadow-sm mb-6 flex flex-wrap items-end gap-4 border border-slate-100">
+          <div className="flex-1 min-w-[150px]">
+            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Start Date</label>
+            <input
+              type="date"
+              value={startDate}
+              onChange={(e) => setStartDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+            />
+          </div>
+          <div className="flex-1 min-w-[150px]">
+            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">End Date</label>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(e) => setEndDate(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+            />
+          </div>
+          <button
+            onClick={loadData}
+            className="rounded-lg bg-slate-900 px-5 py-2 mb-1 text-sm font-semibold uppercase text-white shadow-sm transition-all hover:bg-blue-700 hover:cursor-pointer"
+          >
+            Generate
+          </button>
+          <button className="px-5 py-2.5 mb-0.5 bg-white hover:bg-slate-50 text-slate-700 border border-slate-200 font-bold text-sm rounded-xl transition-colors shadow-sm flex items-center gap-2">
+            <Download className="h-4 w-4" />
+            Export CSV
+          </button>
+        </div>
+
+        {/* Data Table & Content Area */}
+        <div className="flex gap-6">
+          <div className="flex-1 min-w-0">
+            <div className="py-3 mb-5 border-b border-slate-100 bg-white flex justify-between items-center">
+              <h2 className="text-lg font-semibold tracking-tight text-slate-900 gap-2 flex items-center">
+                {activeReportObj.name}
               </h2>
             </div>
-            
-            <div className="p-6">
-              {loading ? (
-                <div className="flex justify-center items-center h-64 text-slate-400 text-sm font-medium">
-                  <div className="animate-pulse flex items-center gap-2">
-                    <div className="w-4 h-4 border-2 border-slate-300 border-t-slate-800 rounded-full animate-spin"></div>
-                    Generating report...
-                  </div>
+
+            {loading ? (
+              <div className="flex justify-center items-center h-64 text-slate-400 text-sm font-medium">
+                <div className="animate-pulse flex items-center gap-2">
+                  <div className="w-4 h-4 border border-slate-100 rounded-2xl bg-white shadow-sm animate-spin"></div>
+                  Generating report...
                 </div>
-              ) : error ? (
-                <div className="p-4 bg-red-50 text-red-600 rounded-lg border border-red-100">
-                  {error}
-                </div>
-              ) : (
-                <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
-                  {activeTab === "daily" && <DailyReportView data={dailyData} />}
-                  {activeTab === "customer" && <CustomerReportView data={customerData} />}
-                  {activeTab === "product" && <ProductReportView data={productData} />}
-                  {activeTab === "warehouse" && <WarehouseReportView data={warehouseData} />}
-                  {activeTab === "salesperson" && <SalespersonReportView data={salespersonData} />}
-                  {activeTab === "profitability" && <ProfitabilityReportView data={profitabilityData} />}
-                </div>
-              )}
-            </div>
+              </div>
+            ) : error ? (
+              <div className="p-4 bg-red-50 text-red-600 rounded-lg border border-red-100">
+                {error}
+              </div>
+            ) : (
+              <div className="animate-in fade-in slide-in-from-bottom-2 duration-300">
+                {activeTab === "daily" && <DailyReportView data={dailyData} />}
+                {activeTab === "customer" && <CustomerReportView data={customerData} />}
+                {activeTab === "product" && <ProductReportView data={productData} />}
+                {activeTab === "warehouse" && <WarehouseReportView data={warehouseData} />}
+                {activeTab === "salesperson" && <SalespersonReportView data={salespersonData} />}
+                {activeTab === "profitability" && <ProfitabilityReportView data={profitabilityData} />}
+              </div>
+            )}
           </div>
         </div>
+
       </div>
     </div>
   );
@@ -193,7 +256,7 @@ function DailyReportView({ data }: { data: DailySalesReportDto[] }) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="bg-slate-50 p-4 rounded-lg border border-slate-100 flex gap-12">
+      <div className="bg-slate-50 p-4 rounded-xl border border-slate-100 flex gap-12">
         <div>
           <p className="text-sm text-slate-500 font-medium mb-1">Total Revenue</p>
           <p className="text-2xl font-bold text-slate-800">${(totalRev || 0).toLocaleString()}</p>
@@ -204,7 +267,7 @@ function DailyReportView({ data }: { data: DailySalesReportDto[] }) {
         </div>
       </div>
 
-      <div className="h-80 w-full">
+      <div className="h-80 w-full bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
         <ResponsiveContainer width="100%" height="100%">
           <LineChart data={data} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
@@ -212,7 +275,7 @@ function DailyReportView({ data }: { data: DailySalesReportDto[] }) {
             <YAxis tick={{ fill: '#64748b', fontSize: 12 }} tickLine={false} axisLine={false} tickFormatter={(value) => `$${value}`} />
             <RechartsTooltip 
               contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-              formatter={(value: number) => [`$${(value || 0).toLocaleString()}`, 'Revenue']}
+              formatter={(value) => [`$${(value || 0).toLocaleString()}`, 'Revenue']}
             />
             <Legend iconType="circle" wrapperStyle={{ fontSize: 12 }} />
             <Line type="monotone" dataKey="totalRevenue" name="Daily Revenue" stroke="#2563eb" strokeWidth={3} dot={{ r: 4, fill: '#2563eb', strokeWidth: 2, stroke: '#fff' }} activeDot={{ r: 6 }} />
@@ -238,7 +301,7 @@ function CustomerReportView({ data }: { data: CustomerSalesReportDto[] }) {
   
   return (
     <div className="flex flex-col gap-6">
-      <div className="h-80 w-full">
+      <div className="h-80 w-full bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data.slice(0, 10)} layout="vertical" margin={{ top: 0, right: 0, left: 40, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" horizontal={true} vertical={false} stroke="#e2e8f0" />
@@ -268,7 +331,7 @@ function ProductReportView({ data }: { data: ProductSalesReportDto[] }) {
   if (!data?.length) return <EmptyState />;
   return (
     <div className="flex flex-col gap-6">
-      <div className="h-80 w-full">
+      <div className="h-80 w-full bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart data={data.slice(0, 15)} margin={{ top: 10, right: 10, left: 0, bottom: 0 }}>
             <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
@@ -352,7 +415,7 @@ function ProfitabilityReportView({ data }: { data: ProfitabilityReportDto[] }) {
 
 function EmptyState() {
   return (
-    <div className="flex flex-col items-center justify-center py-20 bg-slate-50 border border-slate-100 rounded-lg border-dashed">
+    <div className="flex flex-col items-center justify-center py-20 bg-slate-50 border border-slate-100 rounded-2xl border-dashed">
       <div className="h-12 w-12 bg-white rounded-full flex items-center justify-center shadow-sm mb-3">
         <Filter className="h-6 w-6 text-slate-300" />
       </div>
@@ -364,9 +427,9 @@ function EmptyState() {
 
 function ReportTable({ headers, rows }: { headers: string[], rows: React.ReactNode[][] }) {
   return (
-    <div className="overflow-x-auto rounded-lg border border-slate-200">
+    <div className="overflow-x-auto rounded-2xl border border-slate-100 bg-white shadow-sm">
       <table className="w-full text-sm text-left">
-        <thead className="bg-slate-50 text-slate-600 border-b border-slate-200">
+        <thead className="bg-slate-50 text-slate-600 border-b border-slate-100">
           <tr>
             {headers.map((h, i) => (
               <th key={i} className="px-6 py-3.5 font-medium whitespace-nowrap">{h}</th>

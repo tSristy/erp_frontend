@@ -119,7 +119,7 @@ export default function StockTransferPage() {
             type="button"
             disabled={completed || postingId === record.id}
             onClick={() => handleComplete(record)}
-            className="rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-700 transition-colors hover:border-accent-blue hover:text-accent-blue disabled:cursor-not-allowed disabled:opacity-50"
+            className="rounded-lg border border-blue-100 px-4 py-2 text-xs font-semibold uppercase text-blue-400 bg-blue-50 transition-colors hover:border-accent-blue hover:text-accent-blue disabled:cursor-not-allowed disabled:opacity-50 hover:cursor-pointer"
           >
             {postingId === record.id ? "Completing..." : completed ? "Completed" : "Complete"}
           </button>
@@ -150,10 +150,10 @@ export default function StockTransferPage() {
           <button
             type="button"
             onClick={() => goToManage("create")}
-            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
           >
             <Plus size={16} strokeWidth={3} />
-            Add Stock Transfer
+            Create new
           </button>
         )}
       </div>

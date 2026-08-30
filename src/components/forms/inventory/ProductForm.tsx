@@ -323,7 +323,7 @@ function ProductManageForm({
           <button
             type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
@@ -333,7 +333,7 @@ function ProductManageForm({
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
               {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
@@ -351,7 +351,7 @@ function ProductManageForm({
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-9">
           
-          <div className="flex space-x-1 rounded-xl bg-slate-100/50 p-1 overflow-x-auto">
+          <div className="flex space-x-1 rounded-xl bg-blue-50 p-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
@@ -359,8 +359,8 @@ function ProductManageForm({
                 onClick={() => setActiveTab(tab.id)}
                 className={`flex-shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
                   activeTab === tab.id
-                    ? "bg-white text-accent-blue shadow-sm"
-                    : "text-slate-500 hover:text-slate-700 hover:bg-white/50"
+                    ? "bg-white text-accent-blue shadow-lg shadow-blue-100/50"
+                    : "text-slate-500 hover:text-slate-700 hover:bg-white/50 hover:cursor-pointer"
                 }`}
               >
                 {tab.label}
@@ -569,7 +569,7 @@ function DynamicList<T>({ title, description, items, emptyItem, disabled, onChan
           <button
             type="button"
             onClick={() => onChange([...items, { ...emptyItem }])}
-            className="flex items-center gap-1 rounded-lg bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-600 transition-all hover:bg-slate-200"
+            className="flex items-center gap-1 rounded-lg bg-accent-blue px-3 py-1.5 text-xs font-semibold text-white transition-all hover:bg-blue-700 hover:cursor-pointer"
           >
             <Plus size={14} /> Add Row
           </button>
@@ -595,7 +595,7 @@ function DynamicList<T>({ title, description, items, emptyItem, disabled, onChan
                 <button
                   type="button"
                   onClick={() => onChange(items.filter((_: any, i: number) => i !== idx))}
-                  className="absolute -right-3 -top-3 flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-red-500 shadow-sm transition-all hover:bg-red-50 hover:text-red-600"
+                  className="absolute -right-3 -top-3 flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-red-500 shadow-sm transition-all hover:bg-red-50 hover:text-red-600 hover:cursor-pointer"
                 >
                   <Trash2 size={14} />
                 </button>

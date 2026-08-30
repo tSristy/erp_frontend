@@ -51,7 +51,7 @@ export default function ControlCenterClient({ initialModules }: { initialModules
           <div className="w-8 h-8 bg-accent-blue rounded-md flex items-center justify-center text-white shadow-lg shadow-accent-blue/20">
             <LayoutGrid size={18} />
           </div>
-          <h1 className="text-xl font-bold tracking-widest uppercase">BESPOKE</h1>
+          <h1 className="text-xl font-bold font-extraBold text-text-secondary">NexERP</h1>
         </div>
 
         <div className="flex-1 max-w-md mx-12 hidden md:block">
@@ -119,7 +119,7 @@ export default function ControlCenterClient({ initialModules }: { initialModules
       <footer className="h-10 px-10 border-t border-border-dim bg-bg-surface flex items-center justify-between text-[11px] text-text-secondary">
         <div className="flex items-center gap-2 uppercase">
           <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full shadow-[0_0_8px_#10b981]"></div>
-          System Online
+          Powered by TechnoBangla ERP
         </div>
         <p>V2.4.0 • ENTERPRISE CLOUD</p>
       </footer>

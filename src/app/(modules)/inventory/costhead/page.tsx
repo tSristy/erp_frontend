@@ -131,10 +131,10 @@ export default function CostHeadPage() {
           <button
             type="button"
             onClick={() => goToManage("create")}
-            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
-          >
-            <Plus size={16} strokeWidth={3} />
-            Add Cost Head
+            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+                      >
+                        <Plus size={16} strokeWidth={3} />
+                        Create new
           </button>
         )}
       </div>
