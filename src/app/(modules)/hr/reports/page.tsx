@@ -1,0 +1,283 @@
+"use client";
+
+import React, { useState, useEffect, useRef } from "react";
+import {
+  getEmployeeSummary,
+  getAttendanceReport,
+  getLeaveBalanceReport,
+  getPayrollSummary,
+  HRReportFilter
+} from "@/services/hr/hr-report-service";
+import { DataTable, type Column } from "@/components/ui/DataTable";
+import { Users, Clock, CalendarHeart, DollarSign, Filter, Search, ChevronDown, BarChart2 } from "lucide-react";
+import { api } from "@/utils/api.service";
+
+const REPORT_TABS = [
+  { id: "employee-summary", name: "Employee Summary", icon: Users, fetcher: getEmployeeSummary },
+  { id: "attendance", name: "Attendance Report", icon: Clock, fetcher: getAttendanceReport },
+  { id: "leave-balance", name: "Leave Balance", icon: CalendarHeart, fetcher: getLeaveBalanceReport },
+  { id: "payroll-summary", name: "Payroll Summary", icon: DollarSign, fetcher: getPayrollSummary },
+];
+
+export default function HRReportsPage() {
+  const [activeTab, setActiveTab] = useState(REPORT_TABS[0].id);
+  const [data, setData] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [columns, setColumns] = useState<Column<any>[]>([]);
+
+  // searchable dropdown state for reports
+  const [isReportDropdownOpen, setIsReportDropdownOpen] = useState(false);
+  const [reportSearchQuery, setReportSearchQuery] = useState("");
+  const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Filters state
+  const [filters, setFilters] = useState<HRReportFilter>({});
+  const [departments, setDepartments] = useState<any[]>([]);
+  const [designations, setDesignations] = useState<any[]>([]);
+
+  // Pagination
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 20;
+
+  // Close dropdown when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
+        setIsReportDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    // Fetch filter lookups
+    api.get("/api/hr/departments?size=100").then(res => {
+      if (res.success) {
+        setDepartments(res.data?.content || res.data || []);
+      }
+    });
+    api.get("/api/hr/designations?size=100").then(res => {
+      if (res.success) {
+        setDesignations(res.data?.content || res.data || []);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    fetchReportData();
+  }, [activeTab]);
+
+  const fetchReportData = async () => {
+    setLoading(true);
+    setCurrentPage(1);
+    try {
+      const activeReport = REPORT_TABS.find(t => t.id === activeTab);
+      if (activeReport) {
+        const result = await activeReport.fetcher(filters);
+
+        // Dynamically build columns based on the first row of data
+        if (result && result.length > 0) {
+          const firstRow = result[0];
+          const dynamicColumns = Object.keys(firstRow).map(key => {
+            return {
+              header: key.replace(/([A-Z])/g, ' $1').trim(), // Convert camelCase to Title Case
+              key: key,
+              render: (row: any) => {
+                const val = row[key];
+                if (typeof val === 'number' && key.toLowerCase().includes('date') === false) {
+                  return <span className="font-medium text-slate-800">{val.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>;
+                }
+                if (key.toLowerCase().includes('date') && val) {
+                  return <span className="text-slate-600">{new Date(val).toLocaleDateString()}</span>;
+                }
+                return <span className="text-slate-700">{val || '-'}</span>;
+              }
+            };
+          });
+          setColumns(dynamicColumns);
+        } else {
+          setColumns([]);
+        }
+
+        setData(result || []);
+      }
+    } catch (error) {
+      console.error("Failed to fetch report", error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleFilterChange = (key: keyof HRReportFilter, value: any) => {
+    setFilters(prev => ({ ...prev, [key]: value || undefined }));
+  };
+
+  const filteredReportTabs = REPORT_TABS.filter(tab =>
+    tab.name.toLowerCase().includes(reportSearchQuery.toLowerCase())
+  );
+
+  const activeReportObj = REPORT_TABS.find(t => t.id === activeTab) || REPORT_TABS[0];
+  const ActiveIcon = activeReportObj.icon;
+
+  // Client-side pagination
+  const paginatedData = data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const totalPages = Math.max(1, Math.ceil(data.length / itemsPerPage));
+
+  return (
+    <div className="min-h-screen bg-white p-10 font-sans">
+      <div className="mx-auto max-w-7xl">
+
+        {/* Header with Searchable Report Selector Parallel to Title  */}
+        <div className="mb-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">HR Reports</h1>
+            <p className="text-xs font-medium text-slate-500">Insights into your workforce, attendance, and payroll.</p>
+          </div>
+
+          {/* Searchable Report Selector Dropdown */}
+          <div className="relative" ref={dropdownRef}>
+            <button
+              onClick={() => setIsReportDropdownOpen(!isReportDropdownOpen)}
+              className="flex items-center justify-between gap-3 bg-slate-900 hover:bg-slate-800  border border-slate-200 px-4 py-2.5 rounded-xl text-sm font-semibold text-slate-50 transition-all min-w-[240px]"
+            >
+              <div className="flex items-center gap-2">
+                <ActiveIcon size={18} className="text-slate-200" />
+                <span>{activeReportObj.name}</span>
+              </div>
+              <ChevronDown size={16} className={`text-slate-200 transition-transform ${isReportDropdownOpen ? "rotate-180" : ""}`} />
+            </button>
+
+            {isReportDropdownOpen && (
+              <div className="absolute right-0 mt-2 w-72 bg-white rounded-2xl shadow-xl border border-slate-100 p-2 z-50">
+                <div className="relative mb-2 px-2 pt-2">
+                  <Search size={14} className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="Search reports..."
+                    value={reportSearchQuery}
+                    onChange={(e) => setReportSearchQuery(e.target.value)}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-3 py-2 text-xs outline-none focus:border-slate-400 text-slate-800"
+                    autoFocus
+                  />
+                </div>
+                <div className="max-h-64 overflow-y-auto flex flex-col gap-1">
+                  {filteredReportTabs.length === 0 ? (
+                    <div className="py-4 text-center text-xs text-slate-400">No reports found</div>
+                  ) : (
+                    filteredReportTabs.map(tab => {
+                      const Icon = tab.icon;
+                      const isSelected = activeTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          onClick={() => {
+                            setActiveTab(tab.id);
+                            setIsReportDropdownOpen(false);
+                            setReportSearchQuery("");
+                          }}
+                          className={`flex items-center gap-2.5 w-full text-left px-3 py-2 rounded-xl text-xs font-semibold transition-all
+                    ${isSelected ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'}
+                  `}
+                        >
+                          <Icon size={14} className={isSelected ? "text-white" : "text-slate-400"} />
+                          {tab.name}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Filters */}
+        <div className="bg-white p-5 rounded-2xl shadow-sm mb-6 flex flex-wrap items-end gap-4">
+          <div className="flex-1 min-w-[200px]">
+            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><Filter size={12} /> Department</label>
+            <select
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+              onChange={(e) => handleFilterChange('departmentId', e.target.value)}
+              value={filters.departmentId || ""}
+            >
+              <option value="">All Departments</option>
+              {departments.map(d => <option key={d.id} value={d.id}>{d.name || d.departmentName}</option>)}
+            </select>
+          </div>
+          <div className="flex-1 min-w-[200px]">
+            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Designation</label>
+            <select
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+              onChange={(e) => handleFilterChange('designationId', e.target.value)}
+              value={filters.designationId || ""}
+            >
+              <option value="">All Designations</option>
+              {designations.map(d => <option key={d.id} value={d.id}>{d.name || d.designationName}</option>)}
+            </select>
+          </div>
+          <div className="flex-1 min-w-[150px]">
+            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Start Date</label>
+            <input
+              type="date"
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+              onChange={(e) => handleFilterChange('startDate', e.target.value)}
+              value={filters.startDate || ""}
+            />
+          </div>
+          <div className="flex-1 min-w-[150px]">
+            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">End Date</label>
+            <input
+              type="date"
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+              onChange={(e) => handleFilterChange('endDate', e.target.value)}
+              value={filters.endDate || ""}
+            />
+          </div>
+
+          <button
+            onClick={fetchReportData}
+            className="rounded-lg bg-slate-900 px-5 py-2 mb-1 text-sm font-semibold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+          >
+            Generate
+          </button>
+        </div>
+        
+        <div className="flex gap-6">
+          {/* Data Table Area */}
+          <div className="flex-1 min-w-0">
+            <div className="py-3 mb-5 border-b border-slate-100 bg-white flex justify-between items-center">
+              <h1 className="text-lg font-semibold tracking-tight text-slate-900 gap-2 flex items-center">
+                {REPORT_TABS.find(t => t.id === activeTab)?.name}
+                <span className="text-xs font-bold bg-slate-900 text-slate-200 px-2 py-1 rounded-full">{data.length} records</span>
+              </h1>
+            </div>
+            {loading ? (
+              <div className="flex justify-center items-center h-64 text-slate-400 text-sm font-medium">
+                <div className="animate-pulse flex items-center gap-2">
+                  <div className="w-4 h-4 border border-slate-100 rounded-2xl bg-white shadow-sm animate-spin"></div>
+                  Generating report...
+                </div>
+              </div>
+            ) : data.length === 0 ? (
+              <div className="flex flex-col border border-slate-100 rounded-2xl bg-white shadow-sm justify-center items-center h-64 text-slate-400">
+                <BarChart2 size={48} className="mb-4 text-slate-200" strokeWidth={1} />
+                <p className="text-sm font-medium text-slate-500">No data found for the selected criteria.</p>
+              </div>
+            ) : (
+              <DataTable
+                columns={columns}
+                data={paginatedData}
+                currentPage={currentPage}
+                totalPages={totalPages}
+                onPageChange={setCurrentPage}
+                totalItems={data.length}
+                itemsPerPage={itemsPerPage}
+              />
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
