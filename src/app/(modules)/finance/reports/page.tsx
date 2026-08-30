@@ -21,19 +21,24 @@ import { api } from '@/utils/api.service';
 import FinancialStatementViewer from './FinancialStatementViewer';
 import { formatCurrency } from '@/utils/formatters';
 import { useRouter } from 'next/navigation';
+import { fetchMenusAction } from '@/app/actions';
+import { getCustomerAging, getVendorAging } from "@/services/finance/aging-service";
+import * as Icons from "lucide-react";
 
-const REPORT_TABS = [
-  { id: "balance-sheet", name: "Balance Sheet", icon: Building2, type: "statement", apiType: "BALANCE_SHEET" },
-  { id: "income-statement", name: "Income Statement", icon: TrendingUp, type: "statement", apiType: "INCOME_STATEMENT" },
-  { id: "cash-flow", name: "Cash Flow", icon: PieChart, type: "statement", apiType: "CASH_FLOW" },
-  { id: "trial-balance", name: "Trial Balance", icon: ClipboardList, type: "trial-balance" },
-  { id: "gl-ledger", name: "GL Ledger", icon: BookOpen, type: "ledger" },
-  { id: "customer-ledger", name: "Customer Ledger", icon: Users, type: "ledger" },
-  { id: "vendor-ledger", name: "Vendor Ledger", icon: Building2, type: "ledger" },
-  { id: "subledger", name: "Universal Subledger", icon: Layers, type: "subledger" },
-  { id: "customer-aging", name: "Customer Aging", icon: Users, type: "link", path: "/finance/aging/customer" },
-  { id: "vendor-aging", name: "Vendor Aging", icon: Building2, type: "link", path: "/finance/aging/vendor" },
-];
+const REPORT_CONFIGS: Record<string, any> = {
+  "balance-sheet": { type: "statement", apiType: "BALANCE_SHEET" },
+  "income-statement": { type: "statement", apiType: "INCOME_STATEMENT" },
+  "cash-flow": { type: "statement", apiType: "CASH_FLOW" },
+  "trial-balance": { type: "trial-balance" },
+  "gl-ledger": { type: "ledger" },
+  "customer-ledger": { type: "ledger" },
+  "vendor-ledger": { type: "ledger" },
+  "subledger": { type: "subledger" },
+  "customer-aging": { type: "aging", apiType: "CUSTOMER" },
+  "vendor-aging": { type: "aging", apiType: "VENDOR" },
+  "customer": { type: "aging", apiType: "CUSTOMER" },
+  "vendor": { type: "aging", apiType: "VENDOR" },
+};
 
 const DIMENSION_OPTIONS = [
   { label: 'Project', value: 'PROJECT', api: '/api/finance/projects' },
@@ -49,7 +54,9 @@ const DIMENSION_OPTIONS = [
 
 export default function FinanceReportsPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState(REPORT_TABS[0].id);
+  const [reportTabs, setReportTabs] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState("");
+  const [agingData, setAgingData] = useState<any[]>([]);
   
   // Data states
   const [statementData, setStatementData] = useState<FinancialStatementRowDto[]>([]);
@@ -86,6 +93,22 @@ export default function FinanceReportsPage() {
     };
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  useEffect(() => {
+    fetchMenusAction('finance').then(menus => {
+      const reportMenus = menus.filter((m: any) => m.isReportMenu);
+      const tabs = reportMenus.map((m: any) => {
+        const id = m.path.split('/').pop() || '';
+        const config = REPORT_CONFIGS[id] || {};
+        const Icon = (Icons as any)[m.icon] || Icons.FileText;
+        return { id, name: m.name, icon: Icon, path: m.path, ...config };
+      });
+      setReportTabs(tabs);
+      if (tabs.length > 0 && !activeTab) {
+        setActiveTab(tabs[0].id);
+      }
+    });
   }, []);
 
   // Fetch Fiscal Years (used by statements and trial balance)
@@ -140,43 +163,51 @@ export default function FinanceReportsPage() {
     setStatementData([]);
     setLedgerData([]);
     setTrialBalanceData([]);
+    setAgingData([]);
     setError(null);
   }, [activeTab]);
 
-  const activeReportObj = REPORT_TABS.find(t => t.id === activeTab) || REPORT_TABS[0];
-  const ActiveIcon = activeReportObj.icon;
+  const activeReportObj = reportTabs.find(t => t.id === activeTab) || reportTabs[0];
+  const ActiveIcon = activeReportObj?.icon || Icons.FileText;
+  if (!activeReportObj) return <div className="p-10">Loading reports...</div>;
 
   const fetchReportData = async () => {
     setLoading(true);
     setError(null);
     try {
       if (activeReportObj.type === "statement") {
-        if (!periodId) throw new Error("Please select a fiscal period");
+        if (!periodId) { setError("Please select a fiscal period"); setLoading(false); return; }
         const result = await generateFinancialStatement(activeReportObj.apiType as any, periodId);
         setStatementData(result.filter(r => r.visible !== false));
       } 
       else if (activeReportObj.type === "trial-balance") {
-        if (!periodId) throw new Error("Please select a fiscal period");
+        if (!periodId) { setError("Please select a fiscal period"); setLoading(false); return; }
         const result = await ReportService.getTrialBalance(Number(periodId));
         setTrialBalanceData(result);
       }
       else if (activeTab === "gl-ledger") {
-        if (!glCode) throw new Error("Please enter a GL Code");
+        if (!glCode) { setError("Please enter a GL Code"); setLoading(false); return; }
         const result = await ReportService.getGlLedger(glCode, startDate, endDate);
         setLedgerData(result);
       }
       else if (activeTab === "customer-ledger") {
-        if (!customerCode) throw new Error("Please enter a Customer Code");
+        if (!customerCode) { setError("Please enter a Customer Code"); setLoading(false); return; }
         const result = await ReportService.getCustomerLedger(customerCode, startDate, endDate);
         setLedgerData(result);
       }
       else if (activeTab === "vendor-ledger") {
-        if (!vendorCode) throw new Error("Please enter a Vendor Code");
+        if (!vendorCode) { setError("Please enter a Vendor Code"); setLoading(false); return; }
         const result = await ReportService.getVendorLedger(vendorCode, startDate, endDate);
         setLedgerData(result);
       }
+      else if (activeReportObj.type === "aging") {
+        const result = activeReportObj.apiType === "CUSTOMER" 
+            ? await getCustomerAging()
+            : await getVendorAging();
+        setAgingData(result);
+      }
       else if (activeTab === "subledger") {
-        if (!dimensionCode) throw new Error("Please select an entity");
+        if (!dimensionCode) { setError("Please select an entity"); setLoading(false); return; }
         const result = await ReportService.getSubledger(dimensionType, dimensionCode, startDate, endDate);
         setLedgerData(result);
       }
@@ -188,7 +219,7 @@ export default function FinanceReportsPage() {
     }
   };
 
-  const filteredReportTabs = REPORT_TABS.filter(tab =>
+  const filteredReportTabs = reportTabs.filter(tab =>
     tab.name.toLowerCase().includes(reportSearchQuery.toLowerCase())
   );
 
@@ -475,6 +506,60 @@ export default function FinanceReportsPage() {
                         </>
                       )}
                     </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            
+            {/* Aging Report */}
+            {activeReportObj?.type === "aging" && (
+              <div className="rounded-xl border border-slate-200 bg-white shadow-sm overflow-hidden">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-sm text-slate-600">
+                    <thead className="bg-slate-50 text-xs font-semibold uppercase text-slate-500">
+                      <tr>
+                        <th className="px-6 py-4">{activeReportObj.apiType === 'CUSTOMER' ? 'Customer' : 'Vendor'}</th>
+                        <th className="px-6 py-4 text-right">Current</th>
+                        <th className="px-6 py-4 text-right">0-30 Days</th>
+                        <th className="px-6 py-4 text-right">31-60 Days</th>
+                        <th className="px-6 py-4 text-right">61-90 Days</th>
+                        <th className="px-6 py-4 text-right">Over 90 Days</th>
+                        <th className="px-6 py-4 text-right text-slate-900 font-bold">Total Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {loading ? (
+                        <tr><td colSpan={7} className="px-6 py-12 text-center text-slate-400">Loading data...</td></tr>
+                      ) : agingData.length === 0 ? (
+                        <tr><td colSpan={7} className="px-6 py-12 text-center text-slate-400">No overdue balances found.</td></tr>
+                      ) : (
+                        agingData.map((row) => (
+                          <tr key={row.partnerId} className="hover:bg-slate-50/50">
+                            <td className="px-6 py-4 font-medium text-slate-900">{row.partnerName}</td>
+                            <td className="px-6 py-4 text-right">{row.currentBalance?.toFixed(2) || '0.00'}</td>
+                            <td className="px-6 py-4 text-right">{row.days30?.toFixed(2) || '0.00'}</td>
+                            <td className="px-6 py-4 text-right">{row.days60?.toFixed(2) || '0.00'}</td>
+                            <td className="px-6 py-4 text-right">{row.days90?.toFixed(2) || '0.00'}</td>
+                            <td className="px-6 py-4 text-right text-red-500">{row.daysOver90?.toFixed(2) || '0.00'}</td>
+                            <td className="px-6 py-4 text-right font-bold text-slate-900">{row.totalBalance?.toFixed(2) || '0.00'}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                    {!loading && agingData.length > 0 && (
+                        <tfoot className="bg-slate-50/80 border-t border-slate-200">
+                            <tr>
+                                <td className="px-6 py-4 font-bold text-slate-900">Totals</td>
+                                <td className="px-6 py-4 text-right font-bold">{agingData.reduce((sum, row) => sum + row.currentBalance, 0).toFixed(2)}</td>
+                                <td className="px-6 py-4 text-right font-bold">{agingData.reduce((sum, row) => sum + row.days30, 0).toFixed(2)}</td>
+                                <td className="px-6 py-4 text-right font-bold">{agingData.reduce((sum, row) => sum + row.days60, 0).toFixed(2)}</td>
+                                <td className="px-6 py-4 text-right font-bold">{agingData.reduce((sum, row) => sum + row.days90, 0).toFixed(2)}</td>
+                                <td className="px-6 py-4 text-right font-bold text-red-600">{agingData.reduce((sum, row) => sum + row.daysOver90, 0).toFixed(2)}</td>
+                                <td className="px-6 py-4 text-right font-bold text-slate-900 text-lg">{agingData.reduce((sum, row) => sum + row.totalBalance, 0).toFixed(2)}</td>
+                            </tr>
+                        </tfoot>
+                    )}
                   </table>
                 </div>
               </div>

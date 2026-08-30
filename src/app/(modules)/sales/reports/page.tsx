@@ -11,23 +11,26 @@ import {
 } from "@/services/sales/sales-report-service";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Calendar, Users, Package, Home, UserCheck, DollarSign, BarChart2, Search, ChevronDown, Filter } from "lucide-react";
+import { fetchMenusAction } from "@/app/actions";
+import * as Icons from "lucide-react";
 
 export type ReportFilter = {
   startDate?: string;
   endDate?: string;
 };
 
-const REPORT_TABS = [
-  { id: "daily", name: "Daily Sales", icon: Calendar, fetcher: fetchDailySalesReport },
-  { id: "customer", name: "By Customer", icon: Users, fetcher: fetchCustomerSalesReport },
-  { id: "product", name: "By Product", icon: Package, fetcher: fetchProductSalesReport },
-  { id: "warehouse", name: "By Warehouse", icon: Home, fetcher: fetchWarehouseSalesReport },
-  { id: "salesperson", name: "By Salesperson", icon: UserCheck, fetcher: fetchSalespersonReport },
-  { id: "profitability", name: "Profitability", icon: DollarSign, fetcher: fetchProfitabilityReport },
-];
+const REPORT_CONFIGS: Record<string, any> = {
+  "daily": { fetcher: fetchDailySalesReport },
+  "customer": { fetcher: fetchCustomerSalesReport },
+  "product": { fetcher: fetchProductSalesReport },
+  "warehouse": { fetcher: fetchWarehouseSalesReport },
+  "salesperson": { fetcher: fetchSalespersonReport },
+  "profitability": { fetcher: fetchProfitabilityReport },
+};
 
 export default function SalesReportsPage() {
-  const [activeTab, setActiveTab] = useState(REPORT_TABS[0].id);
+  const [reportTabs, setReportTabs] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState("");
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [columns, setColumns] = useState<Column<any>[]>([]);
@@ -56,14 +59,30 @@ export default function SalesReportsPage() {
   }, []);
 
   useEffect(() => {
-    fetchReportData();
+    fetchMenusAction('sales').then(menus => {
+      const reportMenus = menus.filter((m: any) => m.isReportMenu);
+      const tabs = reportMenus.map((m: any) => {
+        const id = m.path.split('/').pop() || '';
+        const config = REPORT_CONFIGS[id] || {};
+        const Icon = (Icons as any)[m.icon] || Icons.FileText;
+        return { id, name: m.name, icon: Icon, path: m.path, ...config };
+      });
+      setReportTabs(tabs);
+      if (tabs.length > 0) {
+        setActiveTab(tabs[0].id);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if(activeTab) fetchReportData();
   }, [activeTab]);
 
   const fetchReportData = async () => {
     setLoading(true);
     setCurrentPage(1);
     try {
-      const activeReport = REPORT_TABS.find(t => t.id === activeTab);
+      const activeReport = reportTabs.find(t => t.id === activeTab);
       if (activeReport) {
         const result = await activeReport.fetcher(filters.startDate, filters.endDate);
 
@@ -104,12 +123,13 @@ export default function SalesReportsPage() {
     setFilters(prev => ({ ...prev, [key]: value || undefined }));
   };
 
-  const filteredReportTabs = REPORT_TABS.filter(tab =>
+  const filteredReportTabs = reportTabs.filter(tab =>
     tab.name.toLowerCase().includes(reportSearchQuery.toLowerCase())
   );
 
-  const activeReportObj = REPORT_TABS.find(t => t.id === activeTab) || REPORT_TABS[0];
-  const ActiveIcon = activeReportObj.icon;
+  const activeReportObj = reportTabs.find(t => t.id === activeTab) || reportTabs[0];
+  const ActiveIcon = activeReportObj?.icon || Icons.FileText;
+  if (!activeReportObj) return <div className="p-10">Loading reports...</div>;
 
   // Client-side pagination
   const paginatedData = data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -217,7 +237,7 @@ export default function SalesReportsPage() {
           <div className="flex-1 min-w-0">
             <div className="py-3 mb-5 border-b border-slate-100 bg-white flex justify-between items-center">
               <h1 className="text-lg font-semibold tracking-tight text-slate-900 gap-2 flex items-center">
-                {REPORT_TABS.find(t => t.id === activeTab)?.name}
+                {reportTabs.find(t => t.id === activeTab)?.name}
                 <span className="text-xs font-bold bg-slate-900 text-slate-200 px-2 py-1 rounded-full">{data.length} records</span>
               </h1>
             </div>

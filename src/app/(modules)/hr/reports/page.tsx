@@ -11,16 +11,19 @@ import {
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Users, Clock, CalendarHeart, DollarSign, Filter, Search, ChevronDown, BarChart2 } from "lucide-react";
 import { api } from "@/utils/api.service";
+import { fetchMenusAction } from "@/app/actions";
+import * as Icons from "lucide-react";
 
-const REPORT_TABS = [
-  { id: "employee-summary", name: "Employee Summary", icon: Users, fetcher: getEmployeeSummary },
-  { id: "attendance", name: "Attendance Report", icon: Clock, fetcher: getAttendanceReport },
-  { id: "leave-balance", name: "Leave Balance", icon: CalendarHeart, fetcher: getLeaveBalanceReport },
-  { id: "payroll-summary", name: "Payroll Summary", icon: DollarSign, fetcher: getPayrollSummary },
-];
+const REPORT_CONFIGS: Record<string, any> = {
+  "employee-summary": { fetcher: getEmployeeSummary },
+  "attendance": { fetcher: getAttendanceReport },
+  "leave-balance": { fetcher: getLeaveBalanceReport },
+  "payroll-summary": { fetcher: getPayrollSummary },
+};
 
 export default function HRReportsPage() {
-  const [activeTab, setActiveTab] = useState(REPORT_TABS[0].id);
+  const [reportTabs, setReportTabs] = useState<any[]>([]);
+  const [activeTab, setActiveTab] = useState("");
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [columns, setColumns] = useState<Column<any>[]>([]);
@@ -65,14 +68,30 @@ export default function HRReportsPage() {
   }, []);
 
   useEffect(() => {
-    fetchReportData();
+    fetchMenusAction('hr').then(menus => {
+      const reportMenus = menus.filter((m: any) => m.isReportMenu);
+      const tabs = reportMenus.map((m: any) => {
+        const id = m.path.split('/').pop() || '';
+        const config = REPORT_CONFIGS[id] || {};
+        const Icon = (Icons as any)[m.icon] || Icons.FileText;
+        return { id, name: m.name, icon: Icon, path: m.path, ...config };
+      });
+      setReportTabs(tabs);
+      if (tabs.length > 0) {
+        setActiveTab(tabs[0].id);
+      }
+    });
+  }, []);
+
+  useEffect(() => {
+    if(activeTab) fetchReportData();
   }, [activeTab]);
 
   const fetchReportData = async () => {
     setLoading(true);
     setCurrentPage(1);
     try {
-      const activeReport = REPORT_TABS.find(t => t.id === activeTab);
+      const activeReport = reportTabs.find(t => t.id === activeTab);
       if (activeReport) {
         const result = await activeReport.fetcher(filters);
 
@@ -113,12 +132,13 @@ export default function HRReportsPage() {
     setFilters(prev => ({ ...prev, [key]: value || undefined }));
   };
 
-  const filteredReportTabs = REPORT_TABS.filter(tab =>
+  const filteredReportTabs = reportTabs.filter(tab =>
     tab.name.toLowerCase().includes(reportSearchQuery.toLowerCase())
   );
 
-  const activeReportObj = REPORT_TABS.find(t => t.id === activeTab) || REPORT_TABS[0];
-  const ActiveIcon = activeReportObj.icon;
+  const activeReportObj = reportTabs.find(t => t.id === activeTab) || reportTabs[0];
+  const ActiveIcon = activeReportObj?.icon || Icons.FileText;
+  if (!activeReportObj) return <div className="p-10">Loading reports...</div>;
 
   // Client-side pagination
   const paginatedData = data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
@@ -248,7 +268,7 @@ export default function HRReportsPage() {
           <div className="flex-1 min-w-0">
             <div className="py-3 mb-5 border-b border-slate-100 bg-white flex justify-between items-center">
               <h1 className="text-lg font-semibold tracking-tight text-slate-900 gap-2 flex items-center">
-                {REPORT_TABS.find(t => t.id === activeTab)?.name}
+                {reportTabs.find(t => t.id === activeTab)?.name}
                 <span className="text-xs font-bold bg-slate-900 text-slate-200 px-2 py-1 rounded-full">{data.length} records</span>
               </h1>
             </div>
