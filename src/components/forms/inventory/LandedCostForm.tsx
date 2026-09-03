@@ -318,7 +318,7 @@ function LandedCostManageForm({
 
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-4 py-3">Cost Head</th>
                     <th className="px-4 py-3 w-48">Amount</th>
@@ -511,7 +511,7 @@ function InventoryField({
 
   return (
     <div className={wrapperClass}>
-      <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
+      <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
       {field.type === "textarea" ? (
         <textarea
           disabled={disabled}

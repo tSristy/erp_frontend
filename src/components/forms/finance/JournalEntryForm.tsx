@@ -50,7 +50,7 @@ const inputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 
 const labelClasses =
-  "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+  "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 const defaultJournalEntryFormData = (): JournalEntryFormData => ({
   ...emptyJournalEntryFormData,
@@ -356,7 +356,7 @@ function JournalEntryManageForm({
           <button
             type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
@@ -366,7 +366,7 @@ function JournalEntryManageForm({
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
               {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
@@ -481,7 +481,7 @@ function JournalEntryManageForm({
                   type="button"
                   onClick={addLineRow}
                   disabled={saving}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70"
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
                 >
                   <Plus size={15} />
                   Add Line
@@ -552,7 +552,7 @@ function JournalEntryManageForm({
                         type="button"
                         onClick={() => removeLineRow(index)}
                         disabled={saving}
-                        className="rounded-lg p-2 text-red-500 transition-all hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-70"
+                        className="rounded-lg p-2 text-red-500 transition-all hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
                       >
                         <Trash2 size={17} />
                       </button>

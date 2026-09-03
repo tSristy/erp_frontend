@@ -740,7 +740,7 @@ function ReturnLine({
 function ReadOnlyValue({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <label className="mb-2 block text-[11px] font-bold uppercase text-slate-500">
+      <label className="mb-2 block text-xs font-bold uppercase text-slate-500">
         {label}
       </label>
       <div className="field-input bg-slate-50 text-slate-600">{value}</div>
@@ -759,7 +759,7 @@ function Field({
 }) {
   return (
     <div>
-      <label className="mb-2 block text-[11px] font-bold uppercase text-slate-500">
+      <label className="mb-2 block text-xs font-bold uppercase text-slate-500">
         {label}
         {required ? <span className="text-red-500"> *</span> : null}
       </label>

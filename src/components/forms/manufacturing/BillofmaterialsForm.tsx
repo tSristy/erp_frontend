@@ -399,7 +399,7 @@ export default function BillofmaterialsForm({
                   className="grid grid-cols-1 items-end gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 md:grid-cols-[minmax(0,1fr)_9rem_auto]"
                 >
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
                       Component {index + 1}
                     </label>
                     <select
@@ -420,7 +420,7 @@ export default function BillofmaterialsForm({
                   </div>
 
                   <div>
-                    <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
                       Quantity
                     </label>
                     <input

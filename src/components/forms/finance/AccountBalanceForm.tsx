@@ -15,7 +15,7 @@ const inputClasses =
   "w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-600 outline-none disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 
 const labelClasses =
-  "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+  "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 export default function AccountBalanceForm({ id = null }: AccountBalanceFormProps) {
   const initialFormData = useMemo(() => findAccountBalanceFormData(id), [id]);

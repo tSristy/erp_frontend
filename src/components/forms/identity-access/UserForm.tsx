@@ -258,7 +258,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
     "w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 
   const labelClasses =
-    "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+    "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
   return (
     <form
@@ -279,7 +279,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
           <button
             type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
@@ -289,7 +289,7 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60 hover:cursor-pointer"
             >
               <Save size={16} />
               {saving
@@ -613,20 +613,20 @@ function SearchableMultiSelect({
       className="relative overflow-visible rounded-2xl border border-slate-100 bg-white p-5 shadow-sm shadow-slate-100/50"
     >
       <div className="mb-4 flex items-start justify-between gap-4">
-        <div className="flex items-start gap-3">
-          <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
-            {icon}
-          </div>
+         <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+              <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                {icon}
+              </div>
 
-          <div>
-            <h4 className="text-xs font-black uppercase tracking-tight text-slate-900">
-              {label}
-            </h4>
-            <p className="mt-1 text-[11px] leading-relaxed text-slate-500">
-              {description}
-            </p>
-          </div>
-        </div>
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                  {label}
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {description}
+                </p>
+              </div>
+            </div>
 
         <span className="shrink-0 rounded-full bg-slate-100 px-3 py-1 text-[10px] font-black text-slate-500">
           {values.length} selected
@@ -638,7 +638,7 @@ function SearchableMultiSelect({
           {selectedOptions.map((option) => (
             <span
               key={option.value}
-              className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700"
+              className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700"
             >
               {option.label}
 
@@ -655,7 +655,7 @@ function SearchableMultiSelect({
           ))}
         </div>
       ) : (
-        <p className="mb-4 text-[11px] font-bold text-slate-400">
+        <p className="mb-4 text-xs font-bold text-slate-400">
           No {label.toLowerCase()} assigned yet
         </p>
       )}

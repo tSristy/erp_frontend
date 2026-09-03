@@ -194,7 +194,7 @@ function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { i
             </div>
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                <thead className="bg-slate-50 text-xs font-bold uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-4 py-3">PO No</th>
                     <th className="px-4 py-3">Date</th>
@@ -250,7 +250,7 @@ function InventoryField({ field, value, disabled, onChange }: { field: Inventory
 
   return (
     <div className={wrapperClass}>
-      <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
+      <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
       {field.type === "select" ? (
         <div className="relative">
           <select disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>

@@ -152,7 +152,7 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {fields.map((field) => (
               <div key={field.key} className={field.colSpan === "full" ? "md:col-span-2" : ""}>
-                <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
+                <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
                 {field.type === "select" ? (
                   <select
                     disabled={isViewMode}
@@ -202,7 +202,7 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[800px] text-left text-sm">
                   <thead>
-                    <tr className="border-b border-slate-100 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    <tr className="border-b border-slate-100 text-xs font-bold uppercase tracking-wider text-slate-500">
                       <th className="pb-3 pl-4 pr-4 w-20">Seq</th>
                       <th className="pb-3 pr-4">Operation Name</th>
                       <th className="pb-3 pr-4 w-64">Work Center</th>

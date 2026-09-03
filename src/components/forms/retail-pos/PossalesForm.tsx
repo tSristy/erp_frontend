@@ -828,7 +828,7 @@ function Field({
 }) {
   return (
     <div>
-      <label className="mb-2 block text-[11px] font-bold uppercase text-slate-500">
+      <label className="mb-2 block text-xs font-bold uppercase text-slate-500">
         {label}{required ? <span className="text-red-500"> *</span> : null}
       </label>
       {children}

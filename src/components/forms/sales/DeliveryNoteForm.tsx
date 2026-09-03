@@ -663,7 +663,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           <button
             type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
@@ -674,7 +674,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
               type="button"
               onClick={handleConfirmInboundReturn}
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <CheckCircle2 size={16} />
               {saving ? "Confirming..." : "Confirm Return Delivery"}
@@ -685,7 +685,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
               {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
@@ -841,7 +841,7 @@ function DeliveryDetailSection({
           <button
             type="button"
             onClick={onAdd}
-            className="flex items-center gap-2 rounded-lg bg-accent-blue px-4 py-2 text-xs font-bold uppercase text-white transition-all hover:bg-blue-700"
+            className="flex items-center gap-2 rounded-lg bg-accent-blue px-4 py-2 text-xs font-bold uppercase text-white transition-all hover:bg-blue-700 hover:cursor-pointer"
           >
             <Plus size={14} /> Add Line
           </button>
@@ -915,7 +915,7 @@ function DeliveryField({
 
   return (
     <div className={wrapperClass}>
-      <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+      <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
         {field.label}
       </label>
 
@@ -1037,7 +1037,7 @@ function SerialNumbersField({
   return (
     <div className="md:col-span-2">
       <div className="mb-1.5 ml-1 flex items-center justify-between gap-3">
-        <label className="block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+        <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
           Serial Numbers
         </label>
         <span className={`rounded-full px-2 py-0.5 text-[10px] font-black uppercase ${hasSerialCountError ? "bg-red-50 text-red-600" : "bg-slate-100 text-slate-500"}`}>
@@ -1049,7 +1049,7 @@ function SerialNumbersField({
         {uniqueSerials.length > 0 ? (
           <div className="mb-3 flex flex-wrap gap-2">
             {uniqueSerials.map((serial) => (
-              <span key={normalizeSerialKey(serial)} className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-[11px] font-bold text-blue-700">
+              <span key={normalizeSerialKey(serial)} className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
                 {serial}
                 {!disabled && (
                   <button type="button" onClick={() => removeSerial(serial)} className="rounded-full text-blue-500 transition-colors hover:text-blue-800">
@@ -1060,7 +1060,7 @@ function SerialNumbersField({
             ))}
           </div>
         ) : (
-          <p className="mb-3 text-[11px] font-bold text-slate-400">No serial numbers added.</p>
+          <p className="mb-3 text-xs font-bold text-slate-400">No serial numbers added.</p>
         )}
 
         {!disabled && (
@@ -1085,7 +1085,7 @@ function SerialNumbersField({
                   ? `${productName} is serial tracked. Quantity ${requiredCount || quantity} requires exactly ${requiredCount || quantity} unique serial number${Number(quantity) === 1 ? "" : "s"}.`
                   : "Example: SN-001 SN-002 or paste one serial per line. Duplicate serials are ignored."}
               </p>
-              <button type="button" onClick={addSerials} className="shrink-0 rounded-xl bg-accent-blue px-4 py-2.5 text-xs font-bold uppercase text-white transition-all hover:bg-blue-700">
+              <button type="button" onClick={addSerials} className="shrink-0 rounded-xl bg-accent-blue px-4 py-2.5 text-xs font-bold uppercase text-white transition-all hover:bg-blue-700 hover:cursor-pointer">
                 Add Serials
               </button>
             </div>

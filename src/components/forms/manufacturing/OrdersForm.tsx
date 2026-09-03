@@ -498,7 +498,7 @@ function Field({
 }: FieldProps) {
   return (
     <div>
-      <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+      <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
         {label} {required && <span className="text-red-500">*</span>}
       </label>
       <input
@@ -532,7 +532,7 @@ function SelectField({
 }: SelectFieldProps) {
   return (
     <div>
-      <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+      <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
         {label} {required && <span className="text-red-500">*</span>}
       </label>
       <select

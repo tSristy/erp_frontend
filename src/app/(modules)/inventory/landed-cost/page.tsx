@@ -134,7 +134,7 @@ export default function LandedCostPage() {
             type="button"
             disabled={isPosted || postingId === item.id}
             onClick={() => handlePost(item)}
-            className="rounded-lg border border-slate-200 px-3 py-1.5 text-[11px] font-bold uppercase text-slate-600 transition-colors hover:border-accent-blue hover:text-accent-blue disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-bold uppercase text-slate-600 transition-colors hover:border-accent-blue hover:text-accent-blue disabled:cursor-not-allowed disabled:opacity-40"
           >
             {isPosted ? "Posted" : postingId === item.id ? "Posting..." : "Post"}
           </button>

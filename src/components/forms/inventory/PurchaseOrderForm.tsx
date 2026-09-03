@@ -256,7 +256,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               </div>
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
-                  <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Letter of Credit</label>
+                  <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Letter of Credit</label>
                   <select
                     disabled={isViewMode || saving}
                     value={formData.letterOfCredit ?? ""}
@@ -272,7 +272,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Currency</label>
+                  <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Currency</label>
                   <input
                     disabled={isViewMode || saving}
                     value={formData.currency ?? ""}
@@ -281,7 +281,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Exchange Rate</label>
+                  <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Exchange Rate</label>
                   <input
                     type="number"
                     step="0.01"
@@ -397,7 +397,7 @@ function InventoryField({
 
   return (
     <div className={wrapperClass}>
-      <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+      <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
         {field.label}
       </label>
 
@@ -527,7 +527,7 @@ function PurchaseOrderCosts({
       <div className="mb-4 flex items-center justify-between">
         <h5 className="text-[11px] font-black uppercase tracking-widest text-slate-600">Detail Costs</h5>
         {!disabled && (
-          <button type="button" onClick={addCost} className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-[11px] font-bold uppercase text-accent-blue hover:bg-blue-100 hover:cursor-pointer">
+          <button type="button" onClick={addCost} className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold uppercase text-accent-blue hover:bg-blue-100 hover:cursor-pointer">
             <Plus size={14} /> Add Cost
           </button>
         )}

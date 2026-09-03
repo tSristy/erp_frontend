@@ -15,7 +15,7 @@ import { financeSelectOptions } from "@/services/finance/finance-service";
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses =
-  "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+  "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 export default function AccountForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
   const router = useRouter();
@@ -99,7 +99,7 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
           <button
             type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
             <Undo2 size={16} /> {isView ? "Back" : "Discard"}
           </button>
@@ -107,7 +107,7 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
             <button
               type="button"
               onClick={saveRecord}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
             >
               <Save size={16} /> {isEdit ? "Update now" : "Save now"}
             </button>

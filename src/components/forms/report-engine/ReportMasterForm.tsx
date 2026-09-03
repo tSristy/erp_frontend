@@ -228,7 +228,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
                     
                     <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-4">
                       <div className="flex flex-col">
-                        <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Param Name *</label>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Param Name *</label>
                         <input
                           required
                           type="text"
@@ -238,7 +238,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
                         />
                       </div>
                       <div className="flex flex-col">
-                        <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Title *</label>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Title *</label>
                         <input
                           required
                           type="text"
@@ -248,7 +248,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
                         />
                       </div>
                       <div className="flex flex-col">
-                        <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Type *</label>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Type *</label>
                         <select
                           className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-slate-400"
                           value={param.paramType}
@@ -263,7 +263,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
                         </select>
                       </div>
                       <div className="flex flex-col">
-                        <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Default Value</label>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Default Value</label>
                         <input
                           type="text"
                           className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-slate-400"
@@ -274,7 +274,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
                       
                       {(param.paramType === 'SELECT' || param.paramType === 'MULTISELECT') && (
                         <div className="flex flex-col md:col-span-3">
-                          <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Options Query (for dropdowns) *</label>
+                          <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Options Query (for dropdowns) *</label>
                           <textarea
                             required
                             rows={2}
@@ -287,7 +287,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
                       )}
                       
                       <div className="flex flex-col">
-                        <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Depends On (ParamName)</label>
+                        <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Depends On (ParamName)</label>
                         <input
                           type="text"
                           className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-slate-400"

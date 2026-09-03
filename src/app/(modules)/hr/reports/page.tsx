@@ -215,7 +215,7 @@ export default function HRReportsPage() {
         {/* Filters */}
         <div className="bg-white p-5 rounded-2xl shadow-sm mb-6 flex flex-wrap items-end gap-4">
           <div className="flex-1 min-w-[200px]">
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><Filter size={12} /> Department</label>
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500 flex items-center gap-1.5"><Filter size={12} /> Department</label>
             <select
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
               onChange={(e) => handleFilterChange('departmentId', e.target.value)}
@@ -226,7 +226,7 @@ export default function HRReportsPage() {
             </select>
           </div>
           <div className="flex-1 min-w-[200px]">
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Designation</label>
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Designation</label>
             <select
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
               onChange={(e) => handleFilterChange('designationId', e.target.value)}
@@ -237,7 +237,7 @@ export default function HRReportsPage() {
             </select>
           </div>
           <div className="flex-1 min-w-[150px]">
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Start Date</label>
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Start Date</label>
             <input
               type="date"
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
@@ -246,7 +246,7 @@ export default function HRReportsPage() {
             />
           </div>
           <div className="flex-1 min-w-[150px]">
-            <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">End Date</label>
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">End Date</label>
             <input
               type="date"
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"

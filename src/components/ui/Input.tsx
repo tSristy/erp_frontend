@@ -9,7 +9,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div>
         {label && (
-          <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
             {label}
           </label>
         )}

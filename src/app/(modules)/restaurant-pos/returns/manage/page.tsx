@@ -224,7 +224,7 @@ function Field({ field, value, disabled, onChange }: any) {
   const inputClasses = "w-full rounded-xl border border-slate-200 px-4 py-2 text-sm disabled:bg-slate-50 focus:border-red-600 focus:ring-1 focus:ring-red-600 outline-none";
   return (
     <div>
-      <label className="block mb-1 text-[11px] font-bold uppercase text-slate-500">{field.label}</label>
+      <label className="block mb-1 text-xs font-bold uppercase text-slate-500">{field.label}</label>
       {field.type === "select" ? (
         <select disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
           <option value="">Select...</option>

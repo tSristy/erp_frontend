@@ -92,7 +92,7 @@ export function DataTable<T extends { id: string | number }>({
       </div>
 
       {/* Pagination */}
-      <div className="flex items-center justify-between mt-6 text-[11px] font-bold text-slate-500 px-4 uppercase tracking-wider">
+      <div className="flex items-center justify-between mt-6 text-xs font-bold text-slate-500 px-4 uppercase tracking-wider">
         <span>Rows per page: {itemsPerPage}</span>
         <div className="flex items-center gap-6">
           <span className="tabular-nums">{(currentPage - 1) * itemsPerPage + 1}-{Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems}</span>

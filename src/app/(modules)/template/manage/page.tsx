@@ -30,7 +30,7 @@ export default function UserFormPage() {
 
   // Shared Styles to match your List Page Template
   const inputClasses = "w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm outline-none focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 transition-all placeholder:text-slate-400 text-slate-900";
-  const labelClasses = "block text-[11px] font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1";
+  const labelClasses = "block text-xs font-bold text-slate-500 uppercase tracking-wider mb-1.5 ml-1";
 
   return (
     <div className="px-10 pb-10 bg-white min-h-screen font-sans">

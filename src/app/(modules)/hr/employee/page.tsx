@@ -40,7 +40,7 @@ export default function EmployeePage() {
           <span className="font-semibold leading-tight text-slate-900">
             {record.fullName || "—"}
           </span>
-          <span className="font-mono text-[11px] text-slate-500">
+          <span className="font-mono text-xs text-slate-500">
             {record.employeeCode || "—"}
           </span>
         </div>
@@ -248,7 +248,7 @@ export default function EmployeePage() {
         >
           <Filter size={18} />
         </button>
-        <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase tracking-wide text-white">
+        <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-xs font-bold uppercase tracking-wide text-white">
           API Connected <X size={14} className="cursor-pointer" />
         </div>
         {["Department", "Designation", "Branch"].map((filter) => (

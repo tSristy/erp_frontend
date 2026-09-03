@@ -95,7 +95,7 @@ export default function SalaryComponentPage() {
       </div>
       <div className="mb-8 flex items-center gap-2">
         <button className="rounded-lg border border-slate-200 p-2 text-slate-500"><Filter size={18} /></button>
-        <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-[11px] font-bold uppercase text-white">API Connected <X size={14} /></div>
+        <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-xs font-bold uppercase text-white">API Connected <X size={14} /></div>
         {["Type", "Method"].map((item) => <button key={item} className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs text-slate-600">{item}<ChevronDown size={14} /></button>)}
       </div>
       {loading ? <div className="py-20 text-center text-sm text-slate-400">Synchronizing with server...</div> : <DataTable columns={columns} data={data} currentPage={currentPage} totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))} onPageChange={setCurrentPage} totalItems={totalItems} itemsPerPage={itemsPerPage} onEdit={(record) => goToManage("edit", record.id)} onDelete={handleDelete} onView={(record) => goToManage("view", record.id)} />}

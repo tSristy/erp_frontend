@@ -305,7 +305,7 @@ export default function FinanceReportsPage() {
           {/* Period Filter (Statements & Trial Balance) */}
           {(activeReportObj.type === "statement" || activeReportObj.type === "trial-balance") && (
             <div className="flex-1 min-w-[200px]">
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Fiscal Period</label>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Fiscal Period</label>
               <select 
                 value={periodId} 
                 onChange={(e) => setPeriodId(e.target.value === '' ? '' : Number(e.target.value))}
@@ -328,7 +328,7 @@ export default function FinanceReportsPage() {
           {/* GL Code (GL Ledger) */}
           {activeTab === "gl-ledger" && (
             <div className="flex-1 min-w-[150px]">
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">GL Code</label>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">GL Code</label>
               <input 
                 type="text" 
                 value={glCode} 
@@ -342,7 +342,7 @@ export default function FinanceReportsPage() {
           {/* Customer Code (Customer Ledger) */}
           {activeTab === "customer-ledger" && (
             <div className="flex-1 min-w-[150px]">
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Customer Code</label>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Customer Code</label>
               <input 
                 type="text" 
                 value={customerCode} 
@@ -356,7 +356,7 @@ export default function FinanceReportsPage() {
           {/* Vendor Code (Vendor Ledger) */}
           {activeTab === "vendor-ledger" && (
             <div className="flex-1 min-w-[150px]">
-              <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Vendor Code</label>
+              <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Vendor Code</label>
               <input 
                 type="text" 
                 value={vendorCode} 
@@ -371,7 +371,7 @@ export default function FinanceReportsPage() {
           {activeTab === "subledger" && (
             <>
               <div className="flex-1 min-w-[150px]">
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Dimension</label>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Dimension</label>
                 <select 
                   value={dimensionType} 
                   onChange={(e) => setDimensionType(e.target.value)}
@@ -383,7 +383,7 @@ export default function FinanceReportsPage() {
                 </select>
               </div>
               <div className="flex-1 min-w-[150px]">
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{selectedDimLabel} Entity</label>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">{selectedDimLabel} Entity</label>
                 <select 
                   value={dimensionCode} 
                   onChange={(e) => setDimensionCode(e.target.value)}
@@ -407,7 +407,7 @@ export default function FinanceReportsPage() {
           {(activeReportObj.type === "ledger" || activeReportObj.type === "subledger") && (
             <>
               <div className="flex-1 min-w-[150px]">
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Start Date</label>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Start Date</label>
                 <input 
                   type="date" 
                   value={startDate} 
@@ -416,7 +416,7 @@ export default function FinanceReportsPage() {
                 />
               </div>
               <div className="flex-1 min-w-[150px]">
-                <label className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">End Date</label>
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">End Date</label>
                 <input 
                   type="date" 
                   value={endDate} 

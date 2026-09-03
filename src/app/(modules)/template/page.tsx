@@ -149,7 +149,7 @@ export default function TemplatePage() {
 
       <div className="flex items-center gap-2 mb-8">
         <button className="p-2 border border-slate-200 rounded-lg text-slate-500 hover:bg-slate-50 transition-colors"><Filter size={18} /></button>
-        <div className="flex items-center gap-2 bg-accent-blue text-white px-3 py-1.5 rounded-full text-[11px] font-bold uppercase tracking-wide">
+        <div className="flex items-center gap-2 bg-accent-blue text-white px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide">
           Active <X size={14} className="cursor-pointer" />
         </div>
         {['Role', 'Department'].map(f => (

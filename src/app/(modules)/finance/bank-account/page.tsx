@@ -66,10 +66,10 @@ export default function BankAccountListPage() {
 
         <Link
           href="/finance/bank-account/new"
-          className="flex items-center justify-center gap-2 rounded-lg bg-accent-blue px-4 py-2.5 text-sm font-bold text-white shadow-sm shadow-accent-blue/20 transition-all hover:bg-blue-700"
-        >
-          <Plus size={18} />
-          Add Bank Account
+          className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+                                >
+                                  <Plus size={16} strokeWidth={3} />
+                                  Create new
         </Link>
       </div>
 

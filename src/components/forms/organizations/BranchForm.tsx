@@ -20,7 +20,7 @@ type BranchFormProps = { mode?: ManageMode; id?: string | null };
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses =
-  "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+  "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 export default function BranchForm({ mode = "create", id = null }: BranchFormProps) {
   const router = useRouter();
@@ -129,7 +129,7 @@ export default function BranchForm({ mode = "create", id = null }: BranchFormPro
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-10 font-sans">
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div><h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1><p className="text-xs font-medium text-slate-500">Organization Management · Branch</p></div>
-        <div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"><Undo2 size={16} /> {isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving || companyOptionsLoading} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"><Save size={16} /> {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}</button>}</div>
+        <div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"><Undo2 size={16} /> {isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving || companyOptionsLoading} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"><Save size={16} /> {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}</button>}</div>
       </div>
 
       {errorMessage && <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">{errorMessage}</div>}

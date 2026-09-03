@@ -124,7 +124,7 @@ export default function WorkCenterForm({ mode = "create", id = null }: { mode?: 
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {fields.map((field) => (
               <div key={field.key} className={field.colSpan === "full" ? "md:col-span-2" : ""}>
-                <label className="mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
+                <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
                 {field.type === "select" ? (
                   <select
                     disabled={isViewMode}

@@ -127,7 +127,7 @@ export default function PaymentVoucherForm({ mode = "create", id }: { mode?: Fin
     }
   };
 
-  const labelClasses = "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+  const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
   const simpleInputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:bg-slate-50 disabled:text-slate-500";
 
   return (

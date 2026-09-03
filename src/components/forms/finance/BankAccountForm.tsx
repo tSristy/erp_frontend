@@ -15,7 +15,7 @@ import type { AccountRecord } from "@/types/finance/account";
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses =
-  "mb-1.5 ml-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500";
+  "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 import type { FinanceFormMode } from "@/types/finance/finance";
 
 export default function BankAccountForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
@@ -99,7 +99,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
           <button
             type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
             <Undo2 size={16} /> Discard
           </button>
@@ -107,7 +107,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
             <button
               type="button"
               onClick={saveRecord}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
             >
               <Save size={16} /> Save now
             </button>
@@ -175,7 +175,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
           
           <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
             <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
-              <div className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
+              <div className="rounded-lg bg-blue-50 p-2 text-blue-600">
                 <Landmark size={18} />
               </div>
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">

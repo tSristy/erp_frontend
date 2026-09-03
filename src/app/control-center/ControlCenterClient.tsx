@@ -116,7 +116,7 @@ export default function ControlCenterClient({ initialModules }: { initialModules
       </main>
 
       {/* Footer */}
-      <footer className="h-10 px-10 border-t border-border-dim bg-bg-surface flex items-center justify-between text-[11px] text-text-secondary">
+      <footer className="h-10 px-10 border-t border-border-dim bg-bg-surface flex items-center justify-between text-xs text-text-secondary">
         <div className="flex items-center gap-2 uppercase">
           <div className="w-1.5 h-1.5 bg-emerald-500 rounded-full shadow-[0_0_8px_#10b981]"></div>
           Powered by TechnoBangla ERP
