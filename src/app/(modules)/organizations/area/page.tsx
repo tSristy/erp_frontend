@@ -130,7 +130,7 @@ export default function SettingsAreaPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
     if (mode === "create") {
-      router.push("/settings/area/new");
+      router.push("/organizations/area/new");
       return;
     }
     if (id === undefined || id === null || String(id).trim() === "") return;

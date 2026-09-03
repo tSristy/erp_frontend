@@ -139,7 +139,7 @@ export default function SettingsTerritoryPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
     if (mode === "create") {
-      router.push("/settings/territory/new");
+      router.push("/organizations/territory/new");
       return;
     }
     if (id === undefined || id === null || String(id).trim() === "") return;

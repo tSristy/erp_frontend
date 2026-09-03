@@ -90,7 +90,7 @@ export default function SettingsZonePage() {
 
   const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
     if (mode === "create") {
-      router.push("/settings/zone/new");
+      router.push("/organizations/zone/new");
       return;
     }
     if (id === undefined || id === null || String(id).trim() === "") return;
