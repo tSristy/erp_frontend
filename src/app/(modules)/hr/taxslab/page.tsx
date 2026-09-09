@@ -79,8 +79,10 @@ export default function TaxSlabPage() {
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Tax Slab Management</h1>
           <p className="text-xs font-medium text-slate-500">Maintain payroll tax slab range and percentage setup.</p>
         </div>
-        <button type="button" onClick={() => goToManage("create")} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white hover:bg-blue-700">
-          <Plus size={16} strokeWidth={3} /> Add Tax Slab
+        <button type="button" onClick={() => goToManage("create")} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+                                >
+                                  <Plus size={16} strokeWidth={3} />
+                                  Create new
         </button>
       </div>
       {errorMessage && <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">{errorMessage}</div>}

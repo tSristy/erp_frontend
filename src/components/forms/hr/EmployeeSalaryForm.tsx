@@ -176,7 +176,7 @@ export default function EmployeeSalaryForm({
           <button
             type="button"
             onClick={() => router.back()}
-            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
@@ -185,7 +185,7 @@ export default function EmployeeSalaryForm({
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white transition-all hover:bg-blue-700 disabled:opacity-70"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white transition-all hover:bg-blue-700 disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
               {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}

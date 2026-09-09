@@ -411,7 +411,7 @@ function Header({
         <button
           type="button"
           onClick={onBack}
-          className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 hover:bg-slate-50"
+          className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 hover:bg-slate-50 hover:cursor-pointer"
         >
           <Undo2 size={16} />
           {isViewMode ? "Back" : "Discard"}
@@ -421,7 +421,7 @@ function Header({
           <button
             type="submit"
             disabled={saving}
-            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white disabled:opacity-60"
+            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white disabled:opacity-60 hover:cursor-pointer"
           >
             <Save size={16} />
             {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}

@@ -68,9 +68,10 @@ export default function LoyaltyprogramsPage() {
           <p className="text-xs font-medium text-slate-500">Manage customer loyalty points and rewards.</p>
         </div>
 
-        <button onClick={() => router.push("/sales-crm/loyalty/manage?mode=create")} className="flex items-center gap-2 rounded-lg bg-indigo-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-indigo-700">
-          <Plus size={16} strokeWidth={3} />
-          Create New
+        <button onClick={() => router.push("/sales-crm/loyalty/manage?mode=create")} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+                                        >
+                                          <Plus size={16} strokeWidth={3} />
+                                          Create new
         </button>
       </div>
 
