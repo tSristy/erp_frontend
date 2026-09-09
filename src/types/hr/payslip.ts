@@ -15,6 +15,14 @@ export interface PayslipData {
   status: string;
 }
 
+export interface PayslipComponentInline {
+  id: string | number;
+  salaryComponentId: string | number;
+  salaryComponentName: string;
+  type: string;
+  amount: string | number;
+}
+
 export interface PayslipFormData {
   employeeId: string;
   payrollProcessId: string;
@@ -25,6 +33,7 @@ export interface PayslipFormData {
   totalDeduction: string;
   netPayable: string;
   status: string;
+  components?: PayslipComponentInline[];
 }
 
 export interface PayslipPayload {

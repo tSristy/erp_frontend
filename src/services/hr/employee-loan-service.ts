@@ -181,6 +181,7 @@ export function mapEmployeeLoanRecord(record: unknown): EmployeeLoanData {
     installment: toStringValue(item.installment, "0"),
     months: toStringValue(item.months, "0"),
     paidMonths: toStringValue(item.paidMonths, "0"),
+    status: toStringValue(item.status, "Active"),
   };
 }
 
@@ -188,6 +189,17 @@ export function mapEmployeeLoanToFormData(
   record: unknown,
 ): EmployeeLoanFormData {
   const item = mapEmployeeLoanRecord(record);
+  const root = getObject(record) ?? {};
+  
+  let installments: any[] = [];
+  if (Array.isArray(root.installments)) {
+    installments = root.installments.map((inst: any) => ({
+      id: inst.id,
+      dueDate: toStringValue(inst.dueDate),
+      amount: inst.amount,
+      status: inst.status || "Pending",
+    }));
+  }
 
   return {
     employeeId:
@@ -198,6 +210,8 @@ export function mapEmployeeLoanToFormData(
     installment: toStringValue(item.installment, "0"),
     months: toStringValue(item.months, "0"),
     paidMonths: toStringValue(item.paidMonths, "0"),
+    status: item.status || "Active",
+    installments,
   };
 }
 
@@ -209,16 +223,12 @@ export function buildEmployeeLoanPayload(
   const installment = Number(formData.installment);
   const months = parsePositiveInteger(formData.months, "Months");
   const paidMonths = parseNonNegativeInteger(
-    formData.paidMonths,
+    formData.paidMonths || "0",
     "Paid months",
   );
 
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new Error("Loan amount must be greater than zero.");
-  }
-
-  if (!Number.isFinite(installment) || installment <= 0) {
-    throw new Error("Installment amount must be greater than zero.");
   }
 
   if (paidMonths > months) {
@@ -231,6 +241,7 @@ export function buildEmployeeLoanPayload(
     installment,
     months,
     paidMonths,
+    status: formData.status || "Active",
   };
 }
 

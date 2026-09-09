@@ -94,7 +94,25 @@ export default function PayslipForm({ mode = "create", id = null }: Props) {
       <NumberField label="Total Earning *" value={formData.totalEarning} disabled={isViewMode || saving} onChange={(value) => updateForm("totalEarning", value)}/>
       <NumberField label="Total Deduction *" value={formData.totalDeduction} disabled={isViewMode || saving} onChange={(value) => updateForm("totalDeduction", value)}/>
       <NumberField label="Net Payable *" value={formData.netPayable} disabled={isViewMode || saving} onChange={(value) => updateForm("netPayable", value)}/>
-    </div></div></div><div className="lg:col-span-4"><div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm"><div className="mb-3 flex items-center gap-2"><ReceiptText size={18} className="text-accent-blue"/><h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Payslip Components</h3></div><p className="text-xs leading-relaxed text-slate-500">Payslip components have their own backend CRUD endpoint, so they are managed as a separate persisted entity rather than browser-only nested rows.</p><Link href="/hr/payslipcomponent" className="mt-5 inline-flex rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 hover:bg-slate-50">Manage Components</Link></div></div></div>
+    </div></div></div><div className="lg:col-span-4"><div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm"><div className="mb-3 flex items-center gap-2"><ReceiptText size={18} className="text-accent-blue"/><h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Payslip Components</h3></div><p className="text-xs leading-relaxed text-slate-500">Calculated earnings and deductions for this payslip.</p>
+    {formData.components && formData.components.length > 0 ? (
+      <div className="mt-4 flex flex-col gap-2">
+        {formData.components.map((c) => (
+          <div key={c.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm">
+            <div>
+              <p className="font-medium text-slate-900">{c.salaryComponentName || `Component #${c.salaryComponentId}`}</p>
+              <p className="text-xs text-slate-500">{c.type}</p>
+            </div>
+            <div className={`font-semibold ${c.type === 'Earning' ? 'text-green-600' : 'text-red-600'}`}>
+              {c.type === 'Earning' ? '+' : '-'}{c.amount}
+            </div>
+          </div>
+        ))}
+      </div>
+    ) : (
+      <div className="mt-4 rounded-xl border border-dashed border-slate-200 p-4 text-center text-xs text-slate-500">No components generated yet.</div>
+    )}
+    </div></div></div>
   </form>;
 }
 

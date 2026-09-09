@@ -222,23 +222,6 @@ export default function EmployeeLoanForm({
         </div>
 
         <div className="flex items-center gap-3">
-          {(isEditMode || isViewMode) && (
-            <button
-              type="button"
-              onClick={() =>
-                router.push(
-                  `/hr/loaninstallment/new?loanId=${encodeURIComponent(
-                    String(id),
-                  )}`,
-                )
-              }
-              className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-colors hover:bg-slate-50"
-            >
-              <ListChecks size={16} />
-              Add Installment
-            </button>
-          )}
-
           <button
             type="button"
             onClick={() => router.back()}
@@ -328,21 +311,13 @@ export default function EmployeeLoanForm({
                 />
               </Field>
 
-              <Field label="Installment Amount *">
+              <Field label="Installment Amount">
                 <input
-                  type="number"
-                  min="0.01"
-                  step="0.01"
-                  disabled={isViewMode || saving}
-                  required
+                  type="text"
+                  disabled={true}
                   className={inputClasses}
-                  value={formData.installment}
-                  onChange={(event) =>
-                    updateForm(
-                      "installment",
-                      event.target.value,
-                    )
-                  }
+                  value={formData.installment || "Auto-calculated"}
+                  readOnly
                 />
               </Field>
 
@@ -351,7 +326,7 @@ export default function EmployeeLoanForm({
                   type="number"
                   min="1"
                   step="1"
-                  disabled={isViewMode || saving}
+                  disabled={isViewMode || saving || isEditMode}
                   required
                   className={inputClasses}
                   value={formData.months}
@@ -363,18 +338,11 @@ export default function EmployeeLoanForm({
 
               <Field label="Paid Months">
                 <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  disabled={isViewMode || saving}
+                  type="text"
+                  disabled={true}
                   className={inputClasses}
-                  value={formData.paidMonths}
-                  onChange={(event) =>
-                    updateForm(
-                      "paidMonths",
-                      event.target.value,
-                    )
-                  }
+                  value={formData.paidMonths || "0"}
+                  readOnly
                 />
               </Field>
             </div>
@@ -394,29 +362,52 @@ export default function EmployeeLoanForm({
             </div>
 
             <p className="text-xs leading-relaxed text-slate-500">
-              Employee Loan and Loan Installment are separate persisted
-              API entities. Save the loan first, then manage its
-              installment records.
+              Loan installment records are automatically generated when the loan is created.
+              Repayments are deducted during the monthly payroll process.
             </p>
 
             <div className="mt-6 space-y-3 rounded-xl border border-slate-100 bg-slate-50/50 p-4 text-xs text-slate-600">
               <SummaryRow
-                label="Loan Amount"
+                label="Loan Status"
+                value={formData.status || "Active"}
+              />
+              <SummaryRow
+                label="Total Loan Amount"
                 value={totalLoanAmount}
               />
               <SummaryRow
-                label="Paid Amount Preview"
+                label="Paid Amount"
                 value={paidAmount}
               />
               <SummaryRow
-                label="Remaining Preview"
+                label="Remaining Balance"
                 value={remainingAmount}
               />
             </div>
 
+            {formData.installments && formData.installments.length > 0 && (
+              <div className="mt-6">
+                <h4 className="mb-3 text-xs font-bold uppercase tracking-wider text-slate-500">Repayment Schedule</h4>
+                <div className="flex max-h-64 flex-col gap-2 overflow-y-auto">
+                  {formData.installments.map((inst) => (
+                    <div key={inst.id} className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50 p-3 text-sm">
+                      <div>
+                        <p className="font-medium text-slate-900">Installment #{inst.id}</p>
+                        <p className="text-xs text-slate-500">Due: {inst.dueDate}</p>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-semibold text-slate-900">{inst.amount}</div>
+                        <div className={`text-xs font-bold uppercase ${inst.status === 'Paid' ? 'text-green-600' : 'text-amber-500'}`}>{inst.status}</div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {mode === "create" && (
               <p className="mt-4 text-xs text-slate-400">
-                Save this loan before creating installment records.
+                Installment schedule will be generated automatically upon saving.
               </p>
             )}
           </div>
@@ -468,7 +459,7 @@ function SummaryRow({
   value,
 }: {
   label: string;
-  value: number;
+  value: number | string;
 }) {
   return (
     <div className="flex justify-between gap-3">
@@ -476,7 +467,7 @@ function SummaryRow({
         {label}
       </span>
       <span className="font-mono text-slate-900">
-        {value.toFixed(2)}
+        {typeof value === "number" ? value.toFixed(2) : value}
       </span>
     </div>
   );

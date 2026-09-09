@@ -103,6 +103,18 @@ export function mapPayslipRecord(record: unknown): PayslipData {
 
 export function mapPayslipToFormData(record: unknown): PayslipFormData {
   const item = mapPayslipRecord(record);
+  const root = getObject(record) ?? {};
+  let components: any[] = [];
+  if (Array.isArray(root.components)) {
+    components = root.components.map((c: any) => ({
+      id: c.id,
+      salaryComponentId: c.salaryComponentId,
+      salaryComponentName: c.salaryComponentName,
+      type: c.type,
+      amount: c.amount,
+    }));
+  }
+
   return {
     employeeId: item.employeeId === null ? "" : String(item.employeeId),
     payrollProcessId: item.payrollProcessId === null ? "" : String(item.payrollProcessId),
@@ -113,6 +125,7 @@ export function mapPayslipToFormData(record: unknown): PayslipFormData {
     totalDeduction: toStringValue(item.totalDeduction, "0"),
     netPayable: toStringValue(item.netPayable, "0"),
     status: item.status || "Draft",
+    components,
   };
 }
 

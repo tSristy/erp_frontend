@@ -10,12 +10,21 @@ export interface EmployeeLoanData {
   paidMonths: string | number;
 }
 
+export interface LoanInstallmentInline {
+  id: string | number;
+  dueDate: string;
+  amount: string | number;
+  status: string;
+}
+
 export interface EmployeeLoanFormData {
   employeeId: string;
   amount: string;
   installment: string;
   months: string;
   paidMonths: string;
+  status: string;
+  installments?: LoanInstallmentInline[];
 }
 
 export interface EmployeeLoanPayload {
@@ -24,6 +33,7 @@ export interface EmployeeLoanPayload {
   installment: number;
   months: number;
   paidMonths: number;
+  status: string;
 }
 
 export interface FetchEmployeeLoanParams {
