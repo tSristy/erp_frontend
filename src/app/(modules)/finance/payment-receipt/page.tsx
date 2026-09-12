@@ -122,6 +122,7 @@ export default function PaymentReceiptPage() {
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
           onView={(item) => goToManage("view", item)}
+          onPrint={(item) => window.open(`/print/finance/payment-receipt/${item.id}`, '_blank')}
         />
       )}
     </div>

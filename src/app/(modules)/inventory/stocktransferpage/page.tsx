@@ -214,6 +214,7 @@ export default function StockTransferPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onView={(record) => goToManage("view", record.id)}
+          onPrint={(record) => window.open(`/print/inventory/stock-transfer/${record.id}`, '_blank')}
         />
       )}
     </div>

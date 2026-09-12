@@ -166,6 +166,7 @@ export default function JournalentryPage() {
           onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
           onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToManage("view", record)}
+          onPrint={(record) => window.open(`/print/finance/journal-voucher/${record.id}`, '_blank')}
         />
       )}
     </div>

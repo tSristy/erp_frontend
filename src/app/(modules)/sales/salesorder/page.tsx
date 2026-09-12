@@ -224,6 +224,7 @@ export default function OrderPage() {
           onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
           onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToView(record.id)}
+          onPrint={(record) => window.open(`/print/sales/order/${record.id}`, '_blank')}
         />
       )}
     </div>

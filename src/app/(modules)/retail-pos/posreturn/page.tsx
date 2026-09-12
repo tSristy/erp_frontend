@@ -269,6 +269,9 @@ export default function PosReturnPage() {
           onView={(record) =>
             router.push(`/retail-pos/posreturn/${record.id}?mode=view`)
           }
+          onPrint={(record) =>
+            window.open(`/print/pos/return/${record.id}`, "_blank")
+          }
         />
       )}
     </div>

@@ -44,7 +44,7 @@ export default function SalesInvoicePrintPage() {
   }
 
   return (
-    <PrintLayout title="Sales Invoice" documentNo={data.invoiceNo}>
+    <PrintLayout title={data.invoiceType === "CREDIT_MEMO" || data.invoiceType === "CREDIT MEMO" ? "Credit Memo" : "Sales Invoice"} documentNo={data.invoiceNo}>
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Billed To</h3>
