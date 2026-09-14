@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { fetchLoans } from "@/services/finance/loan-service";
+import { fetchLoans, deleteLoan } from "@/services/finance/loan-service";
 import type { LoanData } from "@/types/finance/loan";
 
 export default function LoanPage() {
@@ -101,6 +101,23 @@ export default function LoanPage() {
     };
   }, [currentPage, searchTerm]);
 
+
+  const handleDelete = async (item: any) => {
+    if (confirm("Are you sure you want to delete this loan?")) {
+      try {
+        await deleteLoan(item.id);
+        // Reload data
+        setCurrentPage(1);
+        const result = await fetchLoans({ page: 1, limit: itemsPerPage, search: searchTerm });
+        setData(result.data);
+        setTotalItems(result.total);
+      } catch (error) {
+        console.error("Failed to delete loan:", error);
+        alert("Could not delete loan. It may be in use.");
+      }
+    }
+  };
+
   const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
     if (mode === "create") {
       router.push(`/finance/loan/new`);
@@ -168,6 +185,7 @@ className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs f
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
           onView={(item) => goToManage("view", item)}
+          onDelete={handleDelete}
         />
       )}
     </div>

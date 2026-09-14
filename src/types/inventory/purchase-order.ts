@@ -25,6 +25,7 @@ export interface PurchaseOrderPayloadDetailCost {
 
 export interface PurchaseOrderPayloadDetail {
   productId?: number;
+  variantId?: number;
   qty?: number;
   receivedQty?: number;
   returnedQty?: number;

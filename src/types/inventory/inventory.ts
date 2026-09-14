@@ -47,8 +47,10 @@ export interface PurchaseOrderDetailCostFormData {
 }
 
 export interface PurchaseOrderDetailFormData {
-  id: number;
+  id: string | number;
   product: string;
+  variant: string;
+  variantId: string;
   orderedQty: string;
   receivedQty: string;
   returnedQty: string;

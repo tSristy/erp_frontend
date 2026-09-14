@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { fetchInternalOrders } from "@/services/finance/internal-order-service";
+import { fetchInternalOrders, deleteInternalOrder } from "@/services/finance/internal-order-service";
 import type { InternalOrderData } from "@/types/finance/internal-order";
 
 export default function InternalOrderPage() {
@@ -92,6 +92,23 @@ export default function InternalOrderPage() {
     };
   }, [currentPage, searchTerm]);
 
+
+  const handleDelete = async (item: any) => {
+    if (confirm("Are you sure you want to delete this internal order?")) {
+      try {
+        await deleteInternalOrder(item.id);
+        // Reload data
+        setCurrentPage(1);
+        const result = await fetchInternalOrders({ page: 1, limit: itemsPerPage, search: searchTerm });
+        setData(result.data);
+        setTotalItems(result.total);
+      } catch (error) {
+        console.error("Failed to delete internal order:", error);
+        alert("Could not delete internal order. It may be in use.");
+      }
+    }
+  };
+
   const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
     if (mode === "create") {
       router.push(`/finance/internal-order/new`);
@@ -159,6 +176,7 @@ export default function InternalOrderPage() {
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
           onView={(item) => goToManage("view", item)}
+          onDelete={handleDelete}
         />
       )}
     </div>

@@ -118,8 +118,8 @@ export default function ProjectForm({ mode = "create", id }: { mode?: FinanceFor
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
-                <label className={labelClasses}>Code *</label>
-                <input required disabled={isView} className={simpleInputClasses} placeholder="PRJ-001" value={formData.code} onChange={(event) => setFormData({ ...formData, code: event.target.value })} />
+                <label className={labelClasses}>Code</label>
+                <input disabled={isView || isEdit} className={simpleInputClasses} placeholder="Auto-generated if left blank" value={formData.code || ""} onChange={(event) => setFormData({ ...formData, code: event.target.value })} />
               </div>
               <div>
                 <label className={labelClasses}>Name *</label>

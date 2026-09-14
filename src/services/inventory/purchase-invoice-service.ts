@@ -159,8 +159,8 @@ export function mapPurchaseInvoiceRecord(record: unknown, index = 0): PurchaseIn
 export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFormData {
   const item = (record || {}) as UnknownRecord;
   const vendor = item.vendor ?? item.businessPartner ?? item.supplier;
-  const po = item.purchaseOrder;
-  const grn = item.goodsReceipt;
+  const grn = item.goodsReceipt as any;
+  const po = item.purchaseOrder ?? grn?.purchaseOrder;
   return {
     invoiceNo: toStringValue(item.invoiceNo ?? item.billNo ?? item.code),
     invoiceDate: toStringValue(item.invoiceDate ?? item.billDate ?? item.postingDate, new Date().toISOString().split("T")[0]),

@@ -7,6 +7,7 @@ export interface FinanceSelectOption {
   value: string;
   label: string;
   meta?: string;
+  disabled?: boolean;
 }
 
 export type FinanceFormMode = "create" | "edit" | "view";

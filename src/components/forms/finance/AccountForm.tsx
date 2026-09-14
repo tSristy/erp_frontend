@@ -7,6 +7,7 @@ import {
   createAccount,
   updateAccount,
   getAccountById,
+  fetchAccounts,
 } from "@/services/finance/account-service";
 import type { AccountRecord } from "@/types/finance/account";
 import type { FinanceFormMode, FinanceSelectOption } from "@/types/finance/finance";
@@ -23,6 +24,7 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
   const isEdit = mode === "edit";
 
   const [loading, setLoading] = useState(isView || isEdit);
+  const [accountOptions, setAccountOptions] = useState<FinanceSelectOption[]>([]);
   const [formData, setFormData] = useState<AccountRecord>({
     code: "",
     name: "",
@@ -55,6 +57,55 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
       }
     }
     loadData();
+
+    async function loadAccounts() {
+      try {
+        const { data } = await fetchAccounts({ limit: 2000 });
+        
+        // Build tree
+        const map = new Map<number, any>();
+        const roots: any[] = [];
+        
+        data.forEach((acc: any) => {
+          map.set(acc.id, { ...acc, children: [] });
+        });
+        
+        data.forEach((acc: any) => {
+          const node = map.get(acc.id);
+          const parentId = acc.parent?.id || acc.parentId;
+          if (parentId && map.has(parentId)) {
+            map.get(parentId).children.push(node);
+          } else {
+            roots.push(node);
+          }
+        });
+        
+        // Flatten tree for select
+        const options: FinanceSelectOption[] = [];
+        
+        function traverse(node: any, level: number, isDisabled: boolean = false) {
+          const prefix = level > 0 ? "\u00A0\u00A0\u00A0\u00A0".repeat(level) + "└─ " : "";
+          // Disable if the account is the current one (to prevent cyclical parents) or if its parent is disabled
+          const disableNode = isDisabled || (id && String(node.id) === String(id));
+          
+          options.push({
+            value: String(node.id),
+            label: prefix + node.code + " - " + node.name,
+            meta: node.accountType,
+            disabled: disableNode
+          } as any);
+          node.children.forEach((child: any) => traverse(child, level + 1, disableNode as boolean));
+        }
+        
+        roots.forEach(root => traverse(root, 0));
+        
+        setAccountOptions(options);
+      } catch (e) {
+        console.error("Failed to load parent accounts:", e);
+      }
+    }
+    loadAccounts();
+
   }, [id, isView, isEdit]);
 
   const saveRecord = async () => {
@@ -169,7 +220,7 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
                 disabled={isView}
                 value={formData.parentId ? String(formData.parentId) : ""}
                 onChange={(value) => setFormData({ ...formData, parentId: value ? Number(value) : undefined })}
-                options={financeSelectOptions.parentAccounts}
+                options={accountOptions}
                 placeholder="Select Parent Account"
               />
             </div>
@@ -277,8 +328,8 @@ function SelectField({
         onChange={(event) => onChange(event.target.value)}
       >
         <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value || option.label} value={option.value}>
+        {options.map((option: any) => (
+          <option key={option.value || option.label} value={option.value} disabled={option.disabled}>
             {option.label}{option.meta ? ` · ${option.meta}` : ""}
           </option>
         ))}

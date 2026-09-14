@@ -98,14 +98,14 @@ export default function PurchaseOrderPage() {
     loadRecords();
   }, [loadRecords]);
 
-  const goToManage = (mode: "create" | "view", id?: number) => {
+  const goToManage = (mode: "create" | "view" | "edit", id?: number | string) => {
     if (mode === "create") {
       router.push("/inventory/purchaseorder/new");
       return;
     }
 
     if (!id) return;
-    router.push(`/inventory/purchaseorder/${id}?mode=view`);
+    router.push(`/inventory/purchaseorder/${id}${mode === "edit" ? "?mode=edit" : ""}`);
   };
 
   return (
@@ -183,6 +183,7 @@ export default function PurchaseOrderPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
+          onEdit={(record) => goToManage("edit", record.id)}
           onView={(record) => goToManage("view", record.id)}
           onPrint={(record) => window.open(`/print/inventory/purchase-order/${record.id}`, '_blank')}
         />

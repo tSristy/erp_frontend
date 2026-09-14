@@ -82,7 +82,24 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
         setLoading(true);
         setErrorMessage("");
         const record = await getPurchaseInvoiceById(id);
-        if (!cancelled) setFormData(record);
+        if (!cancelled) {
+          setFormData(record);
+          
+          // Ensure the loaded GRN and PO are injected into the select options if they are missing
+          setSelectOptions(prev => {
+            const newOptions = { ...prev };
+            
+            if (record.goodsReceiptId && !prev.goodsReceipts.find(g => g.value === record.goodsReceiptId)) {
+               newOptions.goodsReceipts = [...prev.goodsReceipts, { value: record.goodsReceiptId, label: `GRN ${record.goodsReceiptId}`, vendorId: record.vendorId }];
+            }
+            
+            if (record.purchaseOrderId && !prev.purchaseOrders.find(p => p.value === record.purchaseOrderId)) {
+               newOptions.purchaseOrders = [...prev.purchaseOrders, { value: record.purchaseOrderId, label: `PO ${record.purchaseOrderId}` }];
+            }
+            
+            return newOptions;
+          });
+        }
       } catch (error) {
         console.error("Failed to load purchase invoice:", error);
         if (!cancelled) setErrorMessage(error instanceof Error ? error.message : "Failed to load purchase invoice.");

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { fetchProjects } from "@/services/finance/project-service";
+import { fetchProjects, deleteProject } from "@/services/finance/project-service";
 import type { ProjectData } from "@/types/finance/project";
 
 export default function ProjectPage() {
@@ -94,6 +94,23 @@ export default function ProjectPage() {
     };
   }, [currentPage, searchTerm]);
 
+
+  const handleDelete = async (item: any) => {
+    if (confirm("Are you sure you want to delete this project?")) {
+      try {
+        await deleteProject(item.id);
+        // Reload data
+        setCurrentPage(1);
+        const result = await fetchProjects({ page: 1, limit: itemsPerPage, search: searchTerm });
+        setData(result.data);
+        setTotalItems(result.total);
+      } catch (error) {
+        console.error("Failed to delete project:", error);
+        alert("Could not delete project. It may be in use.");
+      }
+    }
+  };
+
   const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
     if (mode === "create") {
       router.push(`/finance/project/new`);
@@ -160,6 +177,7 @@ export default function ProjectPage() {
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
           onView={(item) => goToManage("view", item)}
+          onDelete={handleDelete}
         />
       )}
     </div>

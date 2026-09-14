@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState, useId } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpenCheck, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import { fetchAccounts } from "@/services/finance/account-service";
@@ -133,6 +133,39 @@ function JournalEntryManageForm({
               ? accountResult.value.data
               : [];
           setRawAccounts(accounts);
+          
+          // Build hierarchy
+          const accMap = new Map<number, any>();
+          const accRoots: any[] = [];
+          
+          accounts.forEach((acc: any) => {
+            accMap.set(acc.id, { ...acc, children: [] });
+          });
+          
+          accounts.forEach((acc: any) => {
+            const node = accMap.get(acc.id);
+            const parentId = acc.parent?.id || acc.parentId;
+            if (parentId && accMap.has(parentId)) {
+              accMap.get(parentId).children.push(node);
+            } else {
+              accRoots.push(node);
+            }
+          });
+          
+          const accountHierarchicalOptions: any[] = [];
+          function traverse(node: any, level: number) {
+            const prefix = level > 0 ? "\u00A0\u00A0\u00A0\u00A0".repeat(level) + "└─ " : "";
+            accountHierarchicalOptions.push({
+              value: String(node.id),
+              label: prefix + node.code + " - " + node.name,
+              meta: node.accountType,
+              disabled: !node.allowPosting
+            });
+            if (node.children) {
+              node.children.forEach((child: any) => traverse(child, level + 1));
+            }
+          }
+          accRoots.forEach(root => traverse(root, 0));
 
           const costCenters: CostCenterRecord[] =
             costCenterResult.status === "fulfilled"
@@ -146,14 +179,8 @@ function JournalEntryManageForm({
 
           return {
             ...previous,
-            accounts: accounts.length
-              ? accounts
-                  .filter((account: AccountRecord) => account.id)
-                  .map((account: AccountRecord) => ({
-                    value: String(account.id),
-                    label: account.name,
-                    meta: account.code,
-                  }))
+            accounts: accountHierarchicalOptions.length
+              ? accountHierarchicalOptions
               : previous.accounts,
 
             costCenters: costCenters.length
@@ -499,7 +526,7 @@ function JournalEntryManageForm({
                   className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-4 md:grid-cols-12"
                 >
                   <div className="md:col-span-4">
-                    <SelectField
+                    <SearchableSelectField
                       label="Account"
                       disabled={isViewMode || saving}
                       value={String(row.account)}
@@ -681,6 +708,77 @@ function JournalEntryManageForm({
   );
 }
 
+function SearchableSelectField({
+  label,
+  value,
+  options,
+  disabled,
+  onChange,
+  placeholder,
+}: {
+  label: string;
+  value: string;
+  options: FinanceSelectOption[];
+  disabled: boolean;
+  onChange: (value: string) => void;
+  placeholder: string;
+}) {
+  const [inputValue, setInputValue] = useState("");
+  const uniqueId = useId();
+  const listId = `datalist-${uniqueId}`;
+
+  useEffect(() => {
+    const matched = options.find((o) => o.value === value);
+    if (matched) {
+      setInputValue(matched.label + (matched.meta ? ` · ${matched.meta}` : ""));
+    } else {
+      setInputValue("");
+    }
+  }, [value, options]);
+
+  return (
+    <div>
+      <label className={labelClasses}>{label}</label>
+      <input
+        type="text"
+        list={listId}
+        disabled={disabled}
+        className={inputClasses}
+        placeholder={placeholder}
+        value={inputValue}
+        onChange={(e) => {
+          const val = e.target.value;
+          setInputValue(val);
+          const matched = options.find((o) => (o.label + (o.meta ? ` · ${o.meta}` : "")) === val);
+          if (matched && !matched.disabled) {
+            onChange(matched.value);
+          } else if (val === "") {
+            onChange("");
+          }
+        }}
+        onBlur={(e) => {
+          const matched = options.find((o) => (o.label + (o.meta ? ` · ${o.meta}` : "")) === e.target.value);
+          if (!matched || matched.disabled) {
+             const original = options.find((o) => o.value === value);
+             setInputValue(original ? original.label + (original.meta ? ` · ${original.meta}` : "") : "");
+          }
+        }}
+      />
+      <datalist id={listId}>
+        {options.map((option) => (
+          <option
+            key={option.value}
+            value={option.label + (option.meta ? ` · ${option.meta}` : "")}
+            disabled={option.disabled}
+          >
+            {option.disabled ? "[NO POSTING] " : ""}{option.label}
+          </option>
+        ))}
+      </datalist>
+    </div>
+  );
+}
+
 function SelectField({
   label,
   value,
@@ -707,7 +805,7 @@ function SelectField({
       >
         <option value="">{placeholder}</option>
         {options.map((option) => (
-          <option key={option.value || option.label} value={option.value}>
+          <option key={option.value || option.label} value={option.value} disabled={option.disabled}>
             {option.label}
             {option.meta ? ` · ${option.meta}` : ""}
           </option>

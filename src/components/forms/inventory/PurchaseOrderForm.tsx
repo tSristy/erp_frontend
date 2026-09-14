@@ -6,6 +6,7 @@ import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lu
 import type { InventoryFieldConfig, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import { emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
+import { getProductById } from "@/services/inventory/product-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
@@ -29,6 +30,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [variantsMap, setVariantsMap] = useState<Record<string, InventorySelectOption[]>>({});
   const [selectOptions, setSelectOptions] = useState({
     vendors: [] as InventorySelectOption[],
     warehouses: [] as InventorySelectOption[],
@@ -52,9 +54,6 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
         { key: "poDate", label: "PO Date", type: "date" },
         { key: "vendor", label: "Vendor", type: "select", options: selectOptions.vendors },
         { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
-        { key: "status", label: "Status", type: "select", options: inventorySelectOptions.poStatus },
-        { key: "orderType", label: "Order Type", type: "select", options: inventorySelectOptions.orderTypes },
-        { key: "expectedDeliveryDate", label: "Expected Delivery", type: "date" },
         { key: "totalAmount", label: "Total Amount", type: "number" },
         { key: "taxAmount", label: "Tax Amount", type: "number" },
         { key: "discountAmount", label: "Discount Amount", type: "number" },
@@ -296,6 +295,8 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
           )}
 
           <PurchaseOrderDetailsSection
+            variantsMap={variantsMap}
+            setVariantsMap={setVariantsMap}
             details={formData.details}
             disabled={isViewMode || saving}
             productOptions={selectOptions.products}
@@ -310,9 +311,26 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               <Package size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
             </div>
-            {/* <div className="space-y-3 text-xs leading-relaxed text-slate-500">
-              <p>Purchase Order list, create and view are connected to backend API. Update/delete are not enabled because PUT/DELETE APIs are not provided yet.</p>
-            </div> */}
+            <div className="space-y-4">
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Status</label>
+                <select disabled={isViewMode || saving} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-accent-blue" value={formData.status} onChange={(e) => updateForm("status", e.target.value)}>
+                  <option value="">Select Status</option>
+                  {inventorySelectOptions.poStatus.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Order Type</label>
+                <select disabled={isViewMode || saving} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-accent-blue" value={formData.orderType} onChange={(e) => updateForm("orderType", e.target.value)}>
+                  <option value="">Select Order Type</option>
+                  {inventorySelectOptions.orderTypes.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Expected Delivery</label>
+                <input type="date" disabled={isViewMode || saving} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-accent-blue" value={formData.expectedDeliveryDate} onChange={(e) => updateForm("expectedDeliveryDate", e.target.value)} />
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -443,20 +461,41 @@ function InventoryField({
 
 function PurchaseOrderDetailsSection({
   details,
+  variantsMap,
+  setVariantsMap,
   disabled,
   productOptions,
   costHeadOptions,
   onChange,
 }: {
   details: PurchaseOrderDetailFormData[];
+  variantsMap: Record<string, InventorySelectOption[]>;
+  setVariantsMap: React.Dispatch<React.SetStateAction<Record<string, InventorySelectOption[]>>>;
   disabled: boolean;
   productOptions: InventorySelectOption[];
   costHeadOptions: InventorySelectOption[];
   onChange: (details: PurchaseOrderDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createPurchaseOrderDetail(Date.now())]);
-  const updateDetail = (index: number, patch: Partial<PurchaseOrderDetailFormData>) => {
-    onChange(details.map((detail, current) => (current === index ? { ...detail, ...patch } : detail)));
+    const updateDetail = async (index: number, patch: Partial<PurchaseOrderDetailFormData>) => {
+    const updatedDetails = details.map((detail, current) => (current === index ? { ...detail, ...patch } : detail));
+    if (patch.product) {
+      try {
+        const prod = await getProductById(patch.product);
+        if (prod.variants && prod.variants.length > 0) {
+          setVariantsMap(prev => ({
+            ...prev,
+            [patch.product as string]: prod.variants.map((v: any) => ({ value: String(v.id), label: v.sku + " - " + v.attributesJson }))
+          }));
+        } else {
+           setVariantsMap(prev => ({ ...prev, [patch.product as string]: [] }));
+           updatedDetails[index].variant = "";
+        }
+      } catch (e) {
+        console.error("Failed to load product variants", e);
+      }
+    }
+    onChange(updatedDetails);
   };
   const removeDetail = (index: number) => onChange(details.filter((_, current) => current !== index));
 
@@ -478,6 +517,9 @@ function PurchaseOrderDetailsSection({
               options={productOptions}
               disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
             />
+            {(variantsMap[detail.product] && variantsMap[detail.product].length > 0) && (
+               <SmallSelect label="Variant" value={detail.variant || ""} options={variantsMap[detail.product]} disabled={disabled} onChange={(value) => updateDetail(index, { variant: value })} />
+            )}
             <SmallInput
               label="Ordered Qty" value={detail.orderedQty}
               disabled={disabled} onChange={(value) => updateDetail(index, { orderedQty: value })}
