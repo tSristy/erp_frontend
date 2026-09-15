@@ -9,6 +9,7 @@ import type {
 const BASE_PATH = "/api/attributes";
 
 export const emptyAttributeFormData: AttributeFormData = {
+  code: "",
   name: "",
 };
 
@@ -66,6 +67,8 @@ export function mapAttributeRecord(record: unknown, index = 0): AttributeRecord 
 
   return {
     id: toStringValue(item.id, `attribute-${index + 1}`),
+    code: toStringValue(item.code),
+
     name: toStringValue(item.name),
   };
 }
@@ -74,12 +77,16 @@ export function mapAttributeToFormData(record: unknown): AttributeFormData {
   const item = (record || {}) as UnknownRecord;
 
   return {
+    code: toStringValue(item.code),
+
     name: toStringValue(item.name),
   };
 }
 
 export function buildAttributePayload(formData: AttributeFormData): AttributePayload {
   return {
+    code: formData.code.trim(),
+
     name: formData.name.trim(),
   };
 }

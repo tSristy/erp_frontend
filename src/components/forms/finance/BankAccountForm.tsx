@@ -23,6 +23,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
   const isView = mode === "view";
 
   const [formData, setFormData] = useState<BankAccountRecord>({
+    accountName: "",
     bankName: "",
     branchName: "",
     accountNumber: "",
@@ -128,6 +129,17 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
             </div>
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <label className={labelClasses}>Account Name</label>
+                <input
+                  disabled={isView}
+                  className={simpleInputClasses}
+                  placeholder="Main Operating Account"
+                  value={formData.accountName}
+                  onChange={(event) => setFormData({ ...formData, accountName: event.target.value })}
+                  required
+                />
+              </div>
               <div>
                 <label className={labelClasses}>Bank Name</label>
                 <input

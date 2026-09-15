@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";
-import StatementSetupForm from "@/components/forms/finance/StatementSetupForm";
+import StatementSetupForm from "@/components/forms/settings/StatementSetupForm";
 
 type FinanceRouteParams = {
   id?: string;

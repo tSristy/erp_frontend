@@ -13,7 +13,9 @@ import {
   createStatementSetupAccountRow,
   emptyStatementSetupFormData,
   financeSelectOptions,
-  findStatementSetupFormData,
+  fetchStatementSetupById,
+  createStatementSetup,
+  updateStatementSetup,
 } from "@/services/finance/finance-service";
 
 type StatementSetupFormProps = {
@@ -27,9 +29,36 @@ const inputClasses =
 const labelClasses =
   "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
+import { api } from "@/utils/api.service";
+
 export default function StatementSetupForm({ mode = "create", id = null }: StatementSetupFormProps) {
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
+  const [loading, setLoading] = useState(true);
+  const [initialData, setInitialData] = useState<StatementSetupFormData>({ ...emptyStatementSetupFormData, accounts: [createStatementSetupAccountRow(1)] });
+  const [accountOptions, setAccountOptions] = useState<FinanceSelectOption[]>([]);
+
+  React.useEffect(() => {
+    async function load() {
+      try {
+        const { data: accounts } = await api.get('/api/finance/accounts');
+        setAccountOptions(accounts.map((a: any) => ({ value: String(a.id), label: `${a.code} - ${a.name}`, meta: a.accountType })));
+
+        if (mode !== "create" && id) {
+          const data = await fetchStatementSetupById(id);
+          if (!data.accounts || data.accounts.length === 0) {
+              data.accounts = [createStatementSetupAccountRow(1)];
+          }
+          setInitialData(data);
+        }
+      } catch (e) {
+        console.error(e);
+      } finally {
+        setLoading(false);
+      }
+    }
+    load();
+  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Statement Setup";
@@ -37,10 +66,7 @@ export default function StatementSetupForm({ mode = "create", id = null }: State
     return "Create New Statement Setup";
   }, [isEditMode, isViewMode]);
 
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyStatementSetupFormData, accounts: [createStatementSetupAccountRow(1)] } : findStatementSetupFormData(id)),
-    [id, mode],
-  );
+  if (loading) return <div className="p-8 text-slate-500">Loading...</div>;
 
   return (
     <StatementSetupManageForm
@@ -49,7 +75,8 @@ export default function StatementSetupForm({ mode = "create", id = null }: State
       pageTitle={pageTitle}
       isViewMode={isViewMode}
       isEditMode={isEditMode}
-      initialFormData={initialFormData}
+      initialFormData={initialData}
+      accountOptions={accountOptions}
     />
   );
 }
@@ -60,12 +87,14 @@ function StatementSetupManageForm({
   isViewMode,
   isEditMode,
   initialFormData,
+  accountOptions,
 }: {
   id: string | null;
   pageTitle: string;
   isViewMode: boolean;
   isEditMode: boolean;
   initialFormData: StatementSetupFormData;
+  accountOptions: FinanceSelectOption[];
 }) {
   const router = useRouter();
   const [formData, setFormData] = useState<StatementSetupFormData>(initialFormData);
@@ -99,7 +128,7 @@ function StatementSetupManageForm({
     }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -107,8 +136,16 @@ function StatementSetupManageForm({
       return;
     }
 
-    console.log(isEditMode ? "Updating statement setup:" : "Creating statement setup:", { id, ...formData });
-    router.push("/finance/statementsetup");
+    try {
+      if (isEditMode && id) {
+        await updateStatementSetup(id, formData);
+      } else {
+        await createStatementSetup(formData);
+      }
+      router.push("/settings/statementsetup");
+    } catch (error) {
+      console.error("Failed to save statement setup", error);
+    }
   };
 
   return (
@@ -162,7 +199,7 @@ function StatementSetupManageForm({
                   disabled={isViewMode}
                   required
                   className={inputClasses}
-                  value={formData.serialNo}
+                  value={formData.serialNo ?? ""}
                   onChange={(event) => updateForm("serialNo", event.target.value)}
                 />
               </div>
@@ -173,7 +210,7 @@ function StatementSetupManageForm({
                   type="number"
                   disabled={isViewMode}
                   className={inputClasses}
-                  value={formData.parentSerialNo}
+                  value={formData.parentSerialNo ?? ""}
                   onChange={(event) => updateForm("parentSerialNo", event.target.value)}
                 />
               </div>
@@ -185,7 +222,7 @@ function StatementSetupManageForm({
                   disabled={isViewMode}
                   required
                   className={inputClasses}
-                  value={formData.levelNo}
+                  value={formData.levelNo ?? ""}
                   onChange={(event) => updateForm("levelNo", event.target.value)}
                 />
               </div>
@@ -193,7 +230,7 @@ function StatementSetupManageForm({
               <SelectField
                 label="Report Type *"
                 disabled={isViewMode}
-                value={formData.reportType}
+                value={formData.reportType ?? ""}
                 onChange={(value) => updateForm("reportType", value)}
                 options={financeSelectOptions.reportTypes}
                 placeholder="Select Report Type"
@@ -202,7 +239,7 @@ function StatementSetupManageForm({
               <SelectField
                 label="Calculation Type *"
                 disabled={isViewMode}
-                value={formData.calculationType}
+                value={formData.calculationType ?? ""}
                 onChange={(value) => updateForm("calculationType", value)}
                 options={financeSelectOptions.calculationTypes}
                 placeholder="Select Calculation Type"
@@ -211,7 +248,7 @@ function StatementSetupManageForm({
               <SelectField
                 label="Balance Type *"
                 disabled={isViewMode}
-                value={formData.balanceType}
+                value={formData.balanceType ?? ""}
                 onChange={(value) => updateForm("balanceType", value)}
                 options={financeSelectOptions.balanceTypes}
                 placeholder="Select Balance Type"
@@ -225,7 +262,7 @@ function StatementSetupManageForm({
                   required
                   className={inputClasses}
                   placeholder="Current Assets"
-                  value={formData.particulars}
+                  value={formData.particulars ?? ""}
                   onChange={(event) => updateForm("particulars", event.target.value)}
                 />
               </div>
@@ -237,7 +274,7 @@ function StatementSetupManageForm({
                   rows={3}
                   className={`${inputClasses} resize-none`}
                   placeholder="110 + 120 - 130"
-                  value={formData.formula}
+                  value={formData.formula ?? ""}
                   onChange={(event) => updateForm("formula", event.target.value)}
                 />
               </div>
@@ -274,9 +311,9 @@ function StatementSetupManageForm({
                     <SelectField
                       label="Account"
                       disabled={isViewMode}
-                      value={row.account}
+                      value={row.account ?? ""}
                       onChange={(value) => updateAccount(index, "account", value)}
-                      options={financeSelectOptions.accounts}
+                      options={accountOptions}
                       placeholder="Select Account"
                     />
                   </div>

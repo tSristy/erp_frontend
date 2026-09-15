@@ -25,7 +25,8 @@ const formSections: Array<{ title: string; description?: string; fields: Invento
     title: "Brand Information",
     description: "Create and maintain product brand master data.",
     fields: [
-      { key: "name", label: "Name", type: "text", required: true, colSpan: "full" },
+      { key: "code", label: "Code", type: "text", required: true },
+      { key: "name", label: "Name", type: "text", required: true },
     ],
   },
 ];

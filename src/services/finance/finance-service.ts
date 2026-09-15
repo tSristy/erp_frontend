@@ -1,3 +1,5 @@
+import { api } from "@/utils/api.service";
+
 import type {
   AccountBalanceData,
   AccountBalanceFormData,
@@ -378,8 +380,54 @@ export async function fetchJournalEntries(
 export async function fetchStatementSetups(
   params: FetchFinanceParams,
 ): Promise<FinanceListResponse<StatementSetupData>> {
-  return filterAndPaginate(statementSetupListSeed, params);
+  const { data } = await api.get('/api/finance/statement-setups', { params });
+  return {
+    data: data,
+    total: data.length
+  };
 }
+
+export async function fetchStatementSetupById(id: string | number): Promise<StatementSetupFormData> {
+  const { data } = await api.get(`/api/finance/statement-setups/${id}`);
+  
+  if (data.accounts && Array.isArray(data.accounts)) {
+    data.accounts = data.accounts.map((row: any) => ({
+      ...row,
+      account: row.account && typeof row.account === 'object' ? String(row.account.id) : String(row.account || "")
+    }));
+  }
+  
+  return data;
+}
+
+export async function createStatementSetup(payload: StatementSetupFormData): Promise<StatementSetupData> {
+  const formattedPayload = { ...payload };
+  if (formattedPayload.accounts) {
+    formattedPayload.accounts = formattedPayload.accounts.map((row: any) => ({
+      ...row,
+      account: { id: parseInt(row.account) }
+    }));
+  }
+  const { data } = await api.post('/api/finance/statement-setups', formattedPayload);
+  return data;
+}
+
+export async function updateStatementSetup(id: string | number, payload: StatementSetupFormData): Promise<StatementSetupData> {
+  const formattedPayload = { ...payload };
+  if (formattedPayload.accounts) {
+    formattedPayload.accounts = formattedPayload.accounts.map((row: any) => ({
+      ...row,
+      account: { id: parseInt(row.account) }
+    }));
+  }
+  const { data } = await api.put(`/api/finance/statement-setups/${id}`, formattedPayload);
+  return data;
+}
+
+export async function deleteStatementSetup(id: string | number): Promise<void> {
+  await api.delete(`/api/finance/statement-setups/${id}`);
+}
+
 
 export function findAccountFormData(id: string | null): AccountFormData {
   const record = accountListSeed.find((item) => String(item.id) === String(id));

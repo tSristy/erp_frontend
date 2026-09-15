@@ -25,7 +25,8 @@ const formSections: Array<{ title: string; description?: string; fields: Invento
     title: "Attribute Information",
     description: "Define the attribute name used for product specifications.",
     fields: [
-      { key: "name", label: "Name", type: "text", required: true, colSpan: "full" },
+      { key: "code", label: "Code", type: "text", required: true },
+      { key: "name", label: "Name", type: "text", required: true },
     ],
   },
 ];

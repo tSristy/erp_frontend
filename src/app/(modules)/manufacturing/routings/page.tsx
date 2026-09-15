@@ -20,7 +20,9 @@ const columns: Column<RoutingRecord>[] = [
     header: "Routing Name",
     key: "name",
     render: (record) => (
-      <span className="font-semibold text-slate-900">{record.name}</span>
+      <>
+        <span className="font-semibold text-slate-900">{record.name}</span><br /><span className="text-[10px] text-slate-500">{record.code}</span>
+      </>
     ),
   },
   {

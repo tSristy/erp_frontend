@@ -48,8 +48,8 @@ export default function BankAccountListPage() {
   };
 
   const filteredRecords = records.filter(r => 
-    r.bankName.toLowerCase().includes(searchQuery.toLowerCase()) || 
-    r.accountNumber.toLowerCase().includes(searchQuery.toLowerCase())
+    String(r.accountName || "").toLowerCase().includes(searchQuery.toLowerCase()) || String(r.bankName || "").toLowerCase().includes(searchQuery.toLowerCase()) || 
+    String(r.accountNumber || "").toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   return (
@@ -123,7 +123,7 @@ export default function BankAccountListPage() {
                         </div>
                         <div>
                           <span className="font-semibold text-slate-900">
-                            {record.bankName}
+                            {record.accountName || record.bankName}
                           </span>
                           {!record.active && (
                             <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-[10px] font-bold text-red-600">

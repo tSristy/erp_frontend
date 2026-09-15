@@ -4,7 +4,7 @@ import React, { useState, useMemo } from 'react';
 import Link from 'next/link';
 import { 
   Package, ShoppingCart, CreditCard, BarChart3, 
-  Settings, Search, LayoutGrid, ShieldCheck,
+  Settings, Search, LayoutGrid, LayoutDashboard, Sliders, ShieldCheck,
   Target, Headset, Factory, Store, Utensils, Users, HelpCircle, LogOut
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -88,7 +88,10 @@ export default function ControlCenterClient({ initialModules }: { initialModules
       {/* Main Grid */}
       <main className="flex-1 max-w-7xl mx-auto px-10 py-16 w-full">
         <div className="mb-14 text-center">
-          <h2 className="text-4xl font-light mb-3">Control Center</h2>
+          <h2 className="text-4xl font-light mb-3 flex items-center justify-center gap-3">
+            <Sliders size={36} className="text-accent-blue" />
+            Control Center
+          </h2>
           <p className="text-text-secondary text-lg">Select a module to manage your business operations</p>
         </div>
 

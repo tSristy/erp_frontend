@@ -81,6 +81,8 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
   };
 
   const fields: InventoryFieldConfig[] = [
+      { key: "code", label: "Routing Code", type: "text", required: true, colSpan: "half" },
+
     { key: "name", label: "Routing Name", type: "text", required: true, colSpan: "half" },
     {
       key: "active",

@@ -6,7 +6,7 @@ import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { Badge } from "@/components/ui/Badge";
 import type { StatementSetupData } from "@/types/finance/finance";
-import { fetchStatementSetups } from "@/services/finance/finance-service";
+import { fetchStatementSetups, deleteStatementSetup } from "@/services/finance/finance-service";
 
 const columns: Column<StatementSetupData>[] = [
   {
@@ -38,6 +38,19 @@ export default function StatementsetupPage() {
   const canCreate = permissions.includes("finance-create");
   const canEdit = permissions.includes("finance-edit");
   const canDelete = permissions.includes("finance-delete");
+
+
+  const handleDelete = async (record: StatementSetupData) => {
+    if (confirm("Are you sure you want to delete this statement setup?")) {
+      try {
+        await deleteStatementSetup(record.id);
+        // Refresh by updating a state or just reloading
+        window.location.reload();
+      } catch (error) {
+        console.error("Failed to delete statement setup", error);
+      }
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -72,14 +85,14 @@ export default function StatementsetupPage() {
 
   const goToManage = (mode: "create" | "edit" | "view", item?: StatementSetupData) => {
     if (mode === "create") {
-      router.push("/finance/statementsetup/new");
+      router.push("/settings/statementsetup/new");
       return;
     }
 
     if (!item) return;
 
     const modeQuery = mode === "view" ? "?mode=view" : "";
-    router.push(`/finance/statementsetup/${item.id}${modeQuery}`);
+    router.push(`/settings/statementsetup/${item.id}${modeQuery}`);
   };
 
   return (
@@ -152,7 +165,7 @@ export default function StatementsetupPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToManage("view", record)}
         />
       )}

@@ -9,6 +9,7 @@ import type {
 const BASE_PATH = "/api/brands";
 
 export const emptyBrandFormData: BrandFormData = {
+  code: "",
   name: "",
 };
 
@@ -71,6 +72,8 @@ export function mapBrandRecord(record: unknown, index = 0): BrandRecord {
 
   return {
     id: toStringValue(item.id, `brand-${index + 1}`),
+    code: toStringValue(item.code),
+
     name: toStringValue(item.name),
     code: toStringValue(item.code),
     active: toBooleanValue(item.active, true),
@@ -81,12 +84,16 @@ export function mapBrandToFormData(record: unknown): BrandFormData {
   const item = (record || {}) as UnknownRecord;
 
   return {
+    code: toStringValue(item.code),
+
     name: toStringValue(item.name),
   };
 }
 
 export function buildBrandPayload(formData: BrandFormData): BrandPayload {
   return {
+    code: formData.code.trim(),
+
     name: formData.name.trim(),
   };
 }

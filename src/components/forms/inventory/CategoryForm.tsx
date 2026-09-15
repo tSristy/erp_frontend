@@ -26,6 +26,7 @@ const formSections: Array<{ title: string; description?: string; fields: Invento
     title: "Category Information",
     description: "Create and maintain product category master data.",
     fields: [
+      { key: "code", label: "Code", type: "text", required: true },
       { key: "name", label: "Name", type: "text", required: true, colSpan: "half" },
       { key: "parent", label: "Parent Category", type: "select", colSpan: "half" },
     ],

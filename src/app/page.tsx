@@ -17,10 +17,16 @@ export default function LoginPage() {
       <div className="w-full max-w-[440px]">
         {/* Login Card */}
         <div className="bg-bg-card border border-border-dim rounded-[24px] p-10 shadow-xl shadow-black/5">
-          <div className="mb-8">
-            <h2 className="text-xl mb-3 font-semibold text-text-muted">
-              {currentStep === 1 ? "Welcome Back" : "Select Company"}
-            </h2>
+          <div className="mb-8 flex flex-col items-center justify-center text-center">
+            {currentStep === 1 ? (
+              <div className="h-16 w-16 bg-accent-blue/10 text-accent-blue rounded-full flex items-center justify-center mb-2">
+                <ShieldCheck size={32} />
+              </div>
+            ) : (
+              <h2 className="text-xl mb-3 font-semibold text-text-muted">
+                Select Company
+              </h2>
+            )}
           </div>
 
           {currentStep === 1 ? (

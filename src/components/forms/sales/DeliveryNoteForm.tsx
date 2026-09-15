@@ -273,8 +273,8 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     return [
       { key: "product", label: "Product", type: "select", options: selectOptions.products },
       { key: "quantity", label: "Quantity", type: "number" },
-      { key: "invoicedQuantity", label: "Invoiced Quantity", type: "number" },
-      { key: "unitCost", label: "Unit Cost", type: "number" },
+      { key: "invoicedQuantity", label: "Invoiced Quantity", type: "number", readOnly: true },
+      { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
       { key: "batch", label: "Batch", type: "select", options: selectOptions.batches },
     ];
   }, [isInboundReturn, selectOptions.batches, selectOptions.products]);
@@ -409,7 +409,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         const deliveryQuantity = isSelectedInboundReturn
           ? orderedQuantity
           : remainingQuantity || orderedQuantity;
-        const unitCost = Number(detail.unitPrice ?? 0);
+        const unitCost = 0;
         const productOption = getProductOption(detail.product, selectOptions.products);
 
         return {

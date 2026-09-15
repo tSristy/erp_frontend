@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";
-import ZoneForm from "@/components/forms/settings/ZoneForm";
+import ZoneForm from "@/components/forms/organizations/ZoneForm";
 
 type ZoneRouteParams = {
   id?: string;

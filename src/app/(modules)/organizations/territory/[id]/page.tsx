@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";
-import TerritoryForm from "@/components/forms/settings/TerritoryForm";
+import TerritoryForm from "@/components/forms/organizations/TerritoryForm";
 
 type TerritoryRouteParams = {
   id?: string;

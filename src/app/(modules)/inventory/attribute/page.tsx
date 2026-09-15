@@ -14,6 +14,7 @@ const columns: Column<AttributeRecord>[] = [
     render: (record) => (
       <div className="flex flex-col">
         <span className="font-semibold leading-tight text-slate-900">{formatValue(record.name)}</span>
+        {record.code && <span className="text-[10px] text-slate-500">{record.code}</span>}
       </div>
     ),
   },

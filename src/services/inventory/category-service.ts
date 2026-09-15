@@ -9,6 +9,7 @@ import type {
 const BASE_PATH = "/api/categories";
 
 export const emptyCategoryFormData: CategoryFormData = {
+  code: "",
   name: "",
   parent: "",
 };
@@ -101,6 +102,8 @@ export function mapCategoryRecord(record: unknown, index = 0): CategoryRecord {
 
   return {
     id: toStringValue(item.id, `category-${index + 1}`),
+    code: toStringValue(item.code),
+
     name: toStringValue(item.name),
     parent: readEntityLabel(parent ?? item.parentName),
     parentId: readEntityId(parent ?? item.parentId) || null,
@@ -112,6 +115,8 @@ export function mapCategoryToFormData(record: unknown): CategoryFormData {
   const item = (record || {}) as UnknownRecord;
 
   return {
+    code: toStringValue(item.code),
+
     name: toStringValue(item.name),
     parent: readEntityId(item.parent ?? item.parentCategory ?? item.parentId),
   };
@@ -121,6 +126,8 @@ export function buildCategoryPayload(formData: CategoryFormData): CategoryPayloa
   const parentId = toNullableNumber(formData.parent);
 
   return {
+    code: formData.code.trim(),
+
     name: formData.name.trim(),
     parent: parentId ? { id: parentId } : null,
   };

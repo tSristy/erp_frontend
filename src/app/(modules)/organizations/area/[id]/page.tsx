@@ -1,7 +1,7 @@
 "use client";
 
 import { useParams, useSearchParams } from "next/navigation";
-import AreaForm from "@/components/forms/settings/AreaForm";
+import AreaForm from "@/components/forms/organizations/AreaForm";
 
 type AreaRouteParams = {
   id?: string;
