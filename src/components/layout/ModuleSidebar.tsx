@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { 
   Package, ShoppingCart, CreditCard, ShieldCheck, //Settings, 
   Target, Headset, Factory, Store, Utensils, Users, ArrowLeft,
-  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut
+  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut, Building2, Workflow
 } from 'lucide-react';
 import { fetchMenusAction, logoutAction } from '@/app/actions';
 
@@ -32,6 +32,8 @@ const IconMap: Record<string, React.ReactNode> = {
   Store: <Store size={18} />,
   Utensils: <Utensils size={18} />,
   Users: <Users size={18} />,
+  Building2: <Building2 size={18} />,
+  Workflow: <Workflow size={18} />,
   Warehouse: <Warehouse size={18} />,
   BarChart2: <BarChart2 size={18} />,
   LayoutDashboard: <LayoutDashboard size={18} />
@@ -48,7 +50,9 @@ const HeaderIconMap: Record<string, React.ReactNode> = {
   Factory: <Factory size={24} className="text-accent-blue" />,
   Store: <Store size={24} className="text-accent-blue" />,
   Utensils: <Utensils size={24} className="text-accent-blue" />,
-  Users: <Users size={24} className="text-accent-blue" />
+  Users: <Users size={24} className="text-accent-blue" />,
+  Building2: <Building2 size={24} className="text-accent-blue" />,
+  Workflow: <Workflow size={24} className="text-accent-blue" />
 };
 
 interface ModuleSidebarProps {

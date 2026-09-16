@@ -67,6 +67,18 @@ export interface BusinessPartnerFormData {
   equityPercentage: string;
   equityAccount: string;
   dividendPayableAccount: string;
+  // Vendor Fields
+  leadTimeDays: string;
+  supplierType: string;
+  preferredVendor: boolean;
+  vendorPaymentTermDays: string;
+  
+  // Customer Fields
+  customerGroup: string;
+  priceList: string;
+  allowPartialDelivery: boolean;
+  customerPaymentTermDays: string;
+
 }
 
 export interface BusinessPartnerPayload {
@@ -94,13 +106,23 @@ export interface BusinessPartnerPayload {
   bankAccount?: string | null;
   
   customerDetail?: {
+
+    customerGroup: string | null;
+    priceList: string | null;
+    allowPartialDelivery: boolean;
     creditLimit: number | null;
     paymentTermDays: number | null;
+
     accountsReceivableAccount: { id: number } | null;
   } | null;
   
   vendorDetail?: {
+
+    leadTimeDays: number | null;
+    supplierType: string | null;
+    preferredVendor: boolean;
     paymentTermDays: number | null;
+
     accountsPayableAccount: { id: number } | null;
     grnClearingAccount: { id: number } | null;
   } | null;

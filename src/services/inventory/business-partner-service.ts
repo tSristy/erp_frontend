@@ -37,6 +37,16 @@ export const emptyBusinessPartnerFormData: BusinessPartnerFormData = {
   equityPercentage: "",
   equityAccount: "",
   dividendPayableAccount: "",
+
+  leadTimeDays: "",
+  supplierType: "",
+  preferredVendor: false,
+  vendorPaymentTermDays: "",
+  customerGroup: "",
+  priceList: "",
+  allowPartialDelivery: true,
+  customerPaymentTermDays: "",
+
 };
 
 type FetchBusinessPartnerParams = {
@@ -143,12 +153,12 @@ export function mapBusinessPartnerRecord(record: unknown, index = 0): BusinessPa
     zipCode: toStringValue(item.zipCode),
     addressLine: toStringValue(item.addressLine),
     isDefault: toBooleanValue(item.isDefault, false),
-    creditLimit: toStringValue(item.creditLimit, "0"),
-    paymentTermDays: toStringValue(item.paymentTermDays, "0"),
     currency: toStringValue(item.currency),
     taxNumber: toStringValue(item.taxNumber),
     vatNumber: toStringValue(item.vatNumber),
     bankAccount: toStringValue(item.bankAccount),
+    
+    // Original mappings
     grnClearingAccount: getIdFromObject((item.vendorDetail as any)?.grnClearingAccount),
     accountsReceivableAccount: getIdFromObject((item.customerDetail as any)?.accountsReceivableAccount),
     accountsPayableAccount: getIdFromObject((item.vendorDetail as any)?.accountsPayableAccount),
@@ -157,6 +167,11 @@ export function mapBusinessPartnerRecord(record: unknown, index = 0): BusinessPa
     equityPercentage: toStringValue((item.shareholderDetail as any)?.equityPercentage, "0"),
     equityAccount: getIdFromObject((item.shareholderDetail as any)?.equityAccount),
     dividendPayableAccount: getIdFromObject((item.shareholderDetail as any)?.dividendPayableAccount),
+    
+    // New fields directly passed to the record so they can be read by mapBusinessPartnerToFormData
+    customerDetail: item.customerDetail,
+    vendorDetail: item.vendorDetail,
+    shareholderDetail: item.shareholderDetail,
   };
 }
 
@@ -192,6 +207,17 @@ export function mapBusinessPartnerToFormData(record: unknown): BusinessPartnerFo
     equityPercentage: String(item.equityPercentage ?? ""),
     equityAccount: item.equityAccount ?? "",
     dividendPayableAccount: item.dividendPayableAccount ?? "",
+    
+    // New mappings
+    leadTimeDays: item.vendorDetail?.leadTimeDays?.toString() || "",
+    supplierType: item.vendorDetail?.supplierType || "",
+    preferredVendor: item.vendorDetail?.preferredVendor || false,
+    vendorPaymentTermDays: item.vendorDetail?.paymentTermDays?.toString() || "",
+    
+    customerGroup: item.customerDetail?.customerGroup || "",
+    priceList: item.customerDetail?.priceList || "",
+    allowPartialDelivery: item.customerDetail?.allowPartialDelivery ?? true,
+    customerPaymentTermDays: item.customerDetail?.paymentTermDays?.toString() || "",
   };
 }
 
@@ -219,16 +245,25 @@ export function buildBusinessPartnerPayload(formData: BusinessPartnerFormData): 
     taxNumber: toNullableString(formData.taxNumber),
     vatNumber: toNullableString(formData.vatNumber),
     bankAccount: toNullableString(formData.bankAccount),
+    
     customerDetail: ["CUSTOMER", "BOTH"].includes(formData.role) ? {
       creditLimit: toNullableNumber(formData.creditLimit),
-      paymentTermDays: toNullableNumber(formData.paymentTermDays),
+      paymentTermDays: toNullableNumber(formData.customerPaymentTermDays),
       accountsReceivableAccount: formData.accountsReceivableAccount ? { id: Number(formData.accountsReceivableAccount) } : null,
+      customerGroup: toNullableString(formData.customerGroup),
+      priceList: toNullableString(formData.priceList),
+      allowPartialDelivery: formData.allowPartialDelivery,
     } : null,
+    
     vendorDetail: ["VENDOR", "BOTH"].includes(formData.role) ? {
-      paymentTermDays: toNullableNumber(formData.paymentTermDays),
+      paymentTermDays: toNullableNumber(formData.vendorPaymentTermDays),
       accountsPayableAccount: formData.accountsPayableAccount ? { id: Number(formData.accountsPayableAccount) } : null,
       grnClearingAccount: formData.grnClearingAccount ? { id: Number(formData.grnClearingAccount) } : null,
+      leadTimeDays: toNullableNumber(formData.leadTimeDays),
+      supplierType: toNullableString(formData.supplierType),
+      preferredVendor: formData.preferredVendor,
     } : null,
+    
     shareholderDetail: formData.role === "SHAREHOLDER" ? {
       equityPercentage: toNullableNumber(formData.equityPercentage),
       equityAccount: formData.equityAccount ? { id: Number(formData.equityAccount) } : null,

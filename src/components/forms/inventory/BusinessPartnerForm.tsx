@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
+import { ChevronDown, Package, Save, Undo2, Building2, Store } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { BusinessPartnerFormData } from "@/types/inventory/business-partner";
 import { inventorySelectOptions } from "@/services/inventory/inventory-service";
@@ -22,273 +22,140 @@ type BusinessPartnerFormProps = {
   id?: string | null;
 };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
-  {
-    title: "Partner Profile",
-    description: "Core business partner identity and contact information.",
-    fields: [
-      { key: "code", label: "Code", type: "text", required: true },
-      { key: "name", label: "Name", type: "text", required: true },
-      { key: "partnerType", label: "Partner Type", type: "select", options: inventorySelectOptions.partnerTypes },
-      { key: "role", label: "Role", type: "select", options: inventorySelectOptions.roleTypes },
-      { key: "email", label: "Email", type: "email" },
-      { key: "phone", label: "Phone", type: "text" },
-      { key: "mobile", label: "Mobile", type: "text" },
-      { key: "website", label: "Website", type: "text" },
-      { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
-    ],
-  },
-  {
-    title: "Address",
-    description: "Address information for billing or shipping.",
-    fields: [
-      {
-        key: "addressType",
-        label: "Address Type",
-        type: "select",
-        options: [
-          { value: "BILLING", label: "Billing" },
-          { value: "SHIPPING", label: "Shipping" },
-        ],
-      },
-      { key: "country", label: "Country", type: "text" },
-      { key: "city", label: "City", type: "text" },
-      { key: "zipCode", label: "Zip Code", type: "text" },
-      { key: "addressLine", label: "Address Line", type: "textarea", colSpan: "full" },
-    ],
-  },
-  {
-    title: "Financial",
-    description: "Partner credit, tax, currency and bank details.",
-    fields: [
-      { key: "creditLimit", label: "Credit Limit", type: "number" },
-      { key: "paymentTermDays", label: "Payment Term Days", type: "number" },
-      {
-        key: "currency",
-        label: "Currency",
-        type: "select",
-        options: [
-          { value: "BDT", label: "BDT" },
-          { value: "USD", label: "USD" },
-        ],
-      },
-      { key: "taxNumber", label: "Tax Number", type: "text" },
-      { key: "vatNumber", label: "VAT Number", type: "text" },
-      { key: "bankAccount", label: "Bank Account", type: "text" },
-      { key: "equityPercentage", label: "Equity Percentage (%)", type: "number" },
-    ],
-  },
-  {
-    title: "Accounts",
-    description: "ERP account mapping for this partner.",
-    fields: [
-      { key: "grnClearingAccount", label: "GRN Clearing Account", type: "text" },
-      { key: "accountsReceivableAccount", label: "Accounts Receivable Account", type: "text" },
-      { key: "accountsPayableAccount", label: "Accounts Payable Account", type: "text" },
-      { key: "equityAccount", label: "Equity GL Account", type: "text" },
-      { key: "dividendPayableAccount", label: "Dividend Payable GL", type: "text" },
-    ],
-  },
-];
-
-const sidebarToggleFields: Array<{
-  key: "active" | "isDefault";
-  label: string;
-  description: string;
-}> = [
-  {
-    key: "active",
-    label: "Active",
-    description: "Enable this partner for ERP transactions.",
-  },
-  {
-    key: "isDefault",
-    label: "Default Address",
-    description: "Mark this address as default for the partner.",
-  },
+const generalFields: InventoryFieldConfig[] = [
+  { key: "code", label: "Code", type: "text", required: true },
+  { key: "name", label: "Name", type: "text", required: true },
+  { key: "partnerType", label: "Partner Type", type: "select", options: inventorySelectOptions.partnerTypes },
+  { key: "role", label: "Role", type: "select", options: inventorySelectOptions.roleTypes },
+  { key: "email", label: "Email", type: "email" },
+  { key: "phone", label: "Phone", type: "text" },
+  { key: "mobile", label: "Mobile", type: "text" },
+  { key: "website", label: "Website", type: "text" },
+  { key: "addressLine", label: "Address Line", type: "textarea", colSpan: "full" },
+  { key: "city", label: "City", type: "text" },
+  { key: "country", label: "Country", type: "text" },
+  { key: "zipCode", label: "Zip Code", type: "text" },
+  { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
 ];
 
 export default function BusinessPartnerForm({ mode = "create", id = null }: BusinessPartnerFormProps) {
+  const router = useRouter();
   const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
+  const [activeTab, setActiveTab] = useState("general");
+
+  const [formData, setFormData] = useState<BusinessPartnerFormData>(emptyBusinessPartnerFormData);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [accounts, setAccounts] = useState<any[]>([]);
 
   const pageTitle = useMemo(() => {
-    if (isViewMode) return "View Business Partner";
-    if (isEditMode) return "Edit Business Partner";
-    return "Create New Business Partner";
-  }, [isEditMode, isViewMode]);
-
-  return (
-    <BusinessPartnerManageForm
-      key={`${mode}:${id ?? "new"}`}
-      id={id}
-      pageTitle={pageTitle}
-      isViewMode={isViewMode}
-      isEditMode={isEditMode}
-    />
-  );
-}
-
-function BusinessPartnerManageForm({
-  id,
-  pageTitle,
-  isViewMode,
-  isEditMode,
-}: {
-  id: string | null;
-  pageTitle: string;
-  isViewMode: boolean;
-  isEditMode: boolean;
-}) {
-  const router = useRouter();
-  const [formData, setFormData] = useState<BusinessPartnerFormData>(emptyBusinessPartnerFormData);
-  const [loading, setLoading] = useState(isViewMode || isEditMode);
-  const [saving, setSaving] = useState(false);
-  const [errorMessage, setErrorMessage] = useState("");
-  const [accountOptions, setAccountOptions] = useState<InventorySelectOption[]>([]);
-
-  const dynamicFormSections = useMemo(() => {
-    return formSections.map(section => {
-      let filteredFields = section.fields;
-
-      if (section.title === "Financial") {
-         filteredFields = filteredFields.filter(f => {
-            if (f.key === "creditLimit") return ["CUSTOMER", "BOTH"].includes(formData.role);
-            if (f.key === "paymentTermDays") return ["CUSTOMER", "VENDOR", "BOTH"].includes(formData.role);
-            if (f.key === "equityPercentage") return formData.role === "SHAREHOLDER";
-            return true;
-         });
-      }
-
-      if (section.title === "Accounts") {
-         filteredFields = filteredFields.filter(f => {
-            if (f.key === "accountsReceivableAccount") return ["CUSTOMER", "BOTH"].includes(formData.role);
-            if (f.key === "accountsPayableAccount" || f.key === "grnClearingAccount") return ["VENDOR", "BOTH"].includes(formData.role);
-            if (f.key === "equityAccount" || f.key === "dividendPayableAccount") return formData.role === "SHAREHOLDER";
-            return true;
-         });
-      }
-
-      return {
-        ...section,
-        fields: filteredFields.map(f => {
-          if (["grnClearingAccount", "accountsReceivableAccount", "accountsPayableAccount", "equityAccount", "dividendPayableAccount"].includes(f.key)) {
-            return { ...f, type: "select" as const, options: accountOptions };
-          }
-          return f;
-        })
-      };
-    }).filter(section => section.fields.length > 0);
-  }, [accountOptions, formData.role]);
+    if (mode === "create") return "Create Business Partner";
+    if (mode === "view") return "View Business Partner";
+    return "Edit Business Partner";
+  }, [mode]);
 
   useEffect(() => {
-    let cancelled = false;
-
-    async function loadOptions() {
+    const fetchAccounts = async () => {
       try {
-        const res = await api.get('/api/finance/accounts?size=1000');
-        const items = res.data?.content || res.data || [];
-        if (!cancelled) {
-          setAccountOptions(items.map((acc: any) => ({
-            label: `${acc.name} (${acc.code})`,
-            value: String(acc.id)
-          })));
+        const res = await api.get("/api/finance/accounts");
+        if (res.success) {
+          setAccounts(res.data);
         }
-      } catch (error) {
-        console.error("Failed to load accounts", error);
+      } catch (err) {
+        console.error("Failed to fetch accounts:", err);
       }
-    }
-    loadOptions();
-
-    async function loadBusinessPartner() {
-      if (!id || (!isEditMode && !isViewMode)) {
-        setFormData(emptyBusinessPartnerFormData);
-        setLoading(false);
-        return;
-      }
-
-      try {
-        setLoading(true);
-        setErrorMessage("");
-        const record = await getBusinessPartnerByCode(id);
-
-        if (!cancelled) {
-          setFormData(record);
-        }
-      } catch (error) {
-        console.error("Failed to load business partner:", error);
-
-        if (!cancelled) {
-          setErrorMessage(error instanceof Error ? error.message : "Failed to load business partner.");
-        }
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-
-    loadBusinessPartner();
-
-    return () => {
-      cancelled = true;
     };
-  }, [id, isEditMode, isViewMode]);
+    fetchAccounts();
 
-  const updateForm = <K extends keyof BusinessPartnerFormData>(key: K, value: BusinessPartnerFormData[K]) => {
-    setFormData((previous) => ({ ...previous, [key]: value }));
+    if (id && mode !== "create") {
+      getBusinessPartnerByCode(id)
+        .then((data) => setFormData(data))
+        .catch((err) => setError(err.message));
+    }
+  }, [id, mode]);
+
+  const selectOptions = useMemo(() => {
+    const acctOptions = accounts.map((a: any) => ({
+      value: a.id.toString(),
+      label: `${a.code} - ${a.name}`,
+    }));
+    return {
+      accountsReceivableAccount: acctOptions,
+      accountsPayableAccount: acctOptions,
+      grnClearingAccount: acctOptions,
+      supplierType: [
+        { value: "LOCAL", label: "Local" },
+        { value: "INTERNATIONAL", label: "International" }
+      ],
+      customerGroup: [
+        { value: "RETAIL", label: "Retail" },
+        { value: "WHOLESALE", label: "Wholesale" },
+        { value: "CORPORATE", label: "Corporate" }
+      ],
+      priceList: [
+        { value: "STANDARD", label: "Standard Price List" },
+        { value: "DISTRIBUTOR", label: "Distributor Price List" }
+      ]
+    };
+  }, [accounts]);
+
+  const updateForm = (key: keyof BusinessPartnerFormData, value: any) => {
+    setFormData((prev) => ({ ...prev, [key]: value }));
   };
 
-  const handleSubmit = async (event: React.FormEvent) => {
-    event.preventDefault();
-
-    if (isViewMode) {
-      router.back();
-      return;
-    }
-
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setSaving(true);
     try {
-      setSaving(true);
-      setErrorMessage("");
-
       const payload = buildBusinessPartnerPayload(formData);
-      
-      if (isEditMode) {
-        if (!id) throw new Error("Missing ID for update");
-        await updateBusinessPartner(id, payload);
-      } else {
+      if (mode === "create") {
         await createBusinessPartner(payload);
+      } else if (id) {
+        await updateBusinessPartner(id, payload);
       }
-
       router.push("/inventory/businesspartner");
       router.refresh();
-    } catch (error) {
-      console.error("Failed to create business partner:", error);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to create business partner.");
-    } finally {
+    } catch (err: any) {
+      setError(err.message || "An error occurred while saving.");
       setSaving(false);
     }
   };
 
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-white p-10 font-sans">
-        <div className="py-5">
-          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
-            <div className="h-full animate-linear-loading bg-blue-100" />
-          </div>
-          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
-            Loading business partner...
-          </div>
-        </div>
-      </div>
-    );
+  const tabs = [{ id: "general", label: "General" }];
+  
+  if (formData.role === "VENDOR" || formData.role === "BOTH") {
+    tabs.push({ id: "vendor", label: "Vendor Details" });
   }
+  
+  if (formData.role === "CUSTOMER" || formData.role === "BOTH") {
+    tabs.push({ id: "customer", label: "Customer Details" });
+  }
+
+  const vendorFields: InventoryFieldConfig[] = [
+    { key: "supplierType", label: "Supplier Type", type: "select", options: selectOptions.supplierType },
+    { key: "leadTimeDays", label: "Lead Time (Days)", type: "number" },
+    { key: "vendorPaymentTermDays", label: "Payment Term (Days)", type: "number" },
+    { key: "preferredVendor", label: "Preferred Vendor", type: "checkbox" },
+    { key: "accountsPayableAccount", label: "A/P Account", type: "select", options: selectOptions.accountsPayableAccount },
+    { key: "grnClearingAccount", label: "GRN Clearing Account", type: "select", options: selectOptions.grnClearingAccount },
+  ];
+
+  const customerFields: InventoryFieldConfig[] = [
+    { key: "customerGroup", label: "Customer Group", type: "select", options: selectOptions.customerGroup },
+    { key: "priceList", label: "Price List", type: "select", options: selectOptions.priceList },
+    { key: "creditLimit", label: "Credit Limit", type: "number" },
+    { key: "customerPaymentTermDays", label: "Payment Term (Days)", type: "number" },
+    { key: "allowPartialDelivery", label: "Allow Partial Delivery", type: "checkbox" },
+    { key: "accountsReceivableAccount", label: "A/R Account", type: "select", options: selectOptions.accountsReceivableAccount },
+  ];
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-          <p className="text-xs font-medium text-slate-500">Create a combined partner, address, role and financial profile.</p>
+          <p className="text-xs font-medium text-slate-500">Inventory Management · Business Partner</p>
         </div>
 
         <div className="flex items-center gap-3">
@@ -305,132 +172,158 @@ function BusinessPartnerManageForm({
             <button
               type="submit"
               disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-6 py-2 text-xs font-bold uppercase text-white shadow-lg shadow-blue-500/20 transition-all hover:bg-blue-600 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
-              <Save size={16} />
-              {saving ? "Saving..." : "Save now"}
+              {saving ? (
+                <div className="h-4 w-4 animate-spin rounded-full border-2 border-white border-t-transparent" />
+              ) : (
+                <Save size={16} />
+              )}
+              {saving ? "Saving..." : "Save Partner"}
             </button>
           )}
         </div>
       </div>
 
-      {errorMessage && (
-        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
-          {errorMessage}
+      {error && (
+        <div className="mx-auto mb-6 max-w-5xl rounded-lg bg-red-50 p-4 text-sm font-medium text-red-600 border border-red-100">
+          {error}
         </div>
       )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
-          {dynamicFormSections.map((section) => (
-            <InventoryFormSection
-              key={section.title}
-              title={section.title}
-              description={section.description}
-              fields={section.fields}
-              formData={formData}
-              disabled={isViewMode || saving}
-              onChange={updateForm}
-            />
-          ))}
+        <div className="space-y-6 lg:col-span-9">
+          <div className="flex space-x-1 rounded-xl bg-blue-50 p-1">
+            {tabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                onClick={() => setActiveTab(tab.id)}
+                className={`flex-shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
+                  activeTab === tab.id
+                    ? "bg-white text-accent-blue shadow-lg shadow-blue-100/50"
+                    : "text-slate-500 hover:text-slate-700 hover:bg-white/50 hover:cursor-pointer"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+            {activeTab === "general" && (
+              <div className="space-y-6">
+                <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+                  <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                    <Building2 size={18} />
+                  </div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Partner Profile</h3>
+                </div>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-6">
+                  
+                  {generalFields.map((field) => (
+                    <InventoryField
+                      key={field.key}
+                      field={field}
+                      value={formData[field.key as keyof BusinessPartnerFormData]}
+                      disabled={isViewMode || saving}
+                      onChange={(value) => updateForm(field.key as keyof BusinessPartnerFormData, value)}
+                    />
+                  ))}
+
+                </div>
+              </div>
+            )}
+
+            {activeTab === "vendor" && (
+              <div className="space-y-6">
+                <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+                  <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                    <Store size={18} />
+                  </div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Vendor Setup</h3>
+                </div>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-6">
+                  
+                  {vendorFields.map((field) => (
+                    <InventoryField
+                      key={field.key}
+                      field={field}
+                      value={formData[field.key as keyof BusinessPartnerFormData]}
+                      disabled={isViewMode || saving}
+                      onChange={(value) => updateForm(field.key as keyof BusinessPartnerFormData, value)}
+                    />
+                  ))}
+
+                </div>
+              </div>
+            )}
+            
+            {activeTab === "customer" && (
+              <div className="space-y-6">
+                <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+                  <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                    <Package size={18} />
+                  </div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Customer Setup</h3>
+                </div>
+                <div className="grid grid-cols-2 gap-x-6 gap-y-6">
+                  
+                  {customerFields.map((field) => (
+                    <InventoryField
+                      key={field.key}
+                      field={field}
+                      value={formData[field.key as keyof BusinessPartnerFormData]}
+                      disabled={isViewMode || saving}
+                      onChange={(value) => updateForm(field.key as keyof BusinessPartnerFormData, value)}
+                    />
+                  ))}
+
+                </div>
+              </div>
+            )}
+          </div>
         </div>
 
-        <div className="space-y-6 lg:col-span-4">
-          <SidebarToggleCard
-            title="Partner Controls"
-            values={formData}
-            disabled={isViewMode || saving}
-            onChange={updateForm}
-          />
+        <div className="space-y-6 lg:col-span-3">
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="mb-6 flex items-center gap-2">
+              <Building2 size={18} className="text-accent-blue" />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Lifecycle</h3>
+            </div>
+
+            <div className="space-y-3">
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Mode</span>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{mode.toUpperCase()}</p>
+              </div>
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Record ID</span>
+                <p className="mt-1 text-xs font-semibold text-slate-700">{id ?? "New"}</p>
+              </div>
+            </div>
+
+            <div className="mt-6">
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">Active</p>
+                </div>
+                <input
+                  disabled={isViewMode || saving}
+                  type="checkbox"
+                  className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+                  checked={formData.active}
+                  onChange={(e) => updateForm("active", e.target.checked)}
+                />
+              </label>
+            </div>
+          </div>
         </div>
       </div>
     </form>
   );
 }
 
-function SidebarToggleCard({
-  title,
-  values,
-  disabled,
-  onChange,
-}: {
-  title: string;
-  values: BusinessPartnerFormData;
-  disabled: boolean;
-  onChange: <K extends keyof BusinessPartnerFormData>(key: K, value: BusinessPartnerFormData[K]) => void;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-      <div className="mb-6 flex items-center gap-2">
-        <Package size={18} className="text-accent-blue" />
-        <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
-      </div>
-
-      <div className="space-y-4">
-        {sidebarToggleFields.map((field) => (
-          <label
-            key={field.key}
-            className="group flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white"
-          >
-            <div className="pr-4">
-              <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">{field.label}</p>
-              <p className="text-[10px] text-slate-500">{field.description}</p>
-            </div>
-            <input
-              type="checkbox"
-              disabled={disabled}
-              checked={values[field.key]}
-              onChange={(event) => onChange(field.key, event.target.checked)}
-              className="h-5 w-5 shrink-0 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
-            />
-          </label>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function InventoryFormSection<T extends object>({
-  title,
-  description,
-  fields,
-  formData,
-  disabled,
-  onChange,
-}: {
-  title: string;
-  description?: string;
-  fields: InventoryFieldConfig[];
-  formData: T;
-  disabled: boolean;
-  onChange: <K extends keyof T>(key: K, value: T[K]) => void;
-}) {
-  return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
-      <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
-        <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
-          <Package size={18} />
-        </div>
-        <div>
-          <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
-          {description && <p className="text-xs text-slate-500">{description}</p>}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-        {fields.map((field) => (
-          <InventoryField
-            key={field.key}
-            field={field}
-            value={formData[field.key as keyof T]}
-            disabled={disabled}
-            onChange={(value) => onChange(field.key as keyof T, value as T[keyof T])}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 function InventoryField({
   field,
@@ -472,6 +365,15 @@ function InventoryField({
           </select>
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
+      ) : field.type === "checkbox" ? (
+        <input
+          type="checkbox"
+          disabled={disabled}
+          required={field.required}
+          checked={Boolean(value)}
+          onChange={(event) => onChange(event.target.checked)}
+          className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+        />
       ) : field.type === "textarea" ? (
         <textarea
           disabled={disabled}
