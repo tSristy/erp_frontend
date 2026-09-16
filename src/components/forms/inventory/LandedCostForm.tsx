@@ -306,14 +306,26 @@ function LandedCostManageForm({
 
           {/* Details Table */}
           <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
-            <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
-              <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
-                <Package size={18} />
+            <div className="mb-8 flex items-center justify-between gap-4 border-b border-slate-50 pb-4">
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                  <Package size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Secondary Costs</h3>
+                  <p className="text-xs text-slate-500">Add detailed landing costs such as freight, insurance, customs.</p>
+                </div>
               </div>
-              <div>
-                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Secondary Costs</h3>
-                <p className="text-xs text-slate-500">Add detailed landing costs such as freight, insurance, customs.</p>
-              </div>
+
+              {!isViewMode && (
+                <button
+                  type="button"
+                  onClick={() => updateForm("details", [...formData.details, { costHead: "", amount: 0, relatedInvoice: "" }])}
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-blue px-4 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-colors hover:bg-blue-700 hover:cursor-pointer"
+                >
+                  <Plus size={14} /> Add Cost Row
+                </button>
+              )}
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-200">
@@ -390,17 +402,6 @@ function LandedCostManageForm({
                   ))}
                 </tbody>
               </table>
-              {!isViewMode && (
-                <div className="bg-slate-50 p-2 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => updateForm("details", [...formData.details, { costHead: "", amount: 0, relatedInvoice: "" }])}
-                    className="flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-accent-blue hover:bg-blue-100 transition-colors hover:cursor-pointer"
-                  >
-                    <Plus size={14} /> Add Cost Row
-                  </button>
-                </div>
-              )}
             </div>
           </div>
         </div>

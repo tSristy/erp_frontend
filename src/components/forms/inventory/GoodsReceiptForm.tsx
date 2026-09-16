@@ -1,13 +1,29 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import type { InventorySelectOption } from "@/types/inventory/inventory";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Package, Plus, RotateCcw, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { Input } from "@/components/ui/Input";
-import { buildGoodsReceiptPayload, createGoodsReceipt, emptyGoodsReceiptFormData, getGoodsReceiptById, updateGoodsReceipt, postGoodsReceipt, createGoodsReceiptReturn } from "@/services/inventory/goods-receipt-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
+import type {
+  GoodsReceiptDetailFormData,
+  GoodsReceiptFormData,
+} from "@/types/inventory/goods-receipt";
+import {
+  buildGoodsReceiptPayload,
+  createGoodsReceipt,
+  createGoodsReceiptReturn,
+  emptyGoodsReceiptFormData,
+  getGoodsReceiptById,
+  postGoodsReceipt,
+  updateGoodsReceipt,
+} from "@/services/inventory/goods-receipt-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
-import { fetchPurchaseOrderOptions, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
+import {
+  fetchPurchaseOrderOptions,
+  getPurchaseOrderById,
+} from "@/services/inventory/purchase-order-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
 type GoodsReceiptFormProps = {
@@ -15,18 +31,69 @@ type GoodsReceiptFormProps = {
   id: string | null;
 };
 
+function createEmptyDetail(id = Date.now()): GoodsReceiptDetailFormData {
+  return {
+    id,
+    productId: "",
+    productName: "",
+    quantity: "0",
+    unitCost: "0",
+    batchNo: "",
+    manufactureDate: "",
+    expiryDate: "",
+    serialNumbers: "",
+  };
+}
+
 export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const router = useRouter();
-  const [loading, setLoading] = useState(false);
+  const isViewMode = mode === "view";
+  const isEditMode = mode === "edit";
+
+  const [formData, setFormData] = useState<GoodsReceiptFormData>(emptyGoodsReceiptFormData);
+  const [loading, setLoading] = useState(Boolean(id && mode !== "create"));
+  const [saving, setSaving] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
   const [isReturning, setIsReturning] = useState(false);
-  
-  const [formData, setFormData] = useState<any>(emptyGoodsReceiptFormData);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const [poOptions, setPoOptions] = useState<InventorySelectOption[]>([]);
   const [vendorOptions, setVendorOptions] = useState<InventorySelectOption[]>([]);
   const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
   const [productOptions, setProductOptions] = useState<InventorySelectOption[]>([]);
+
+  const pageTitle = useMemo(() => {
+    if (isViewMode) return "View Goods Receipt";
+    if (isEditMode) return "Edit Goods Receipt";
+    return "Create New Goods Receipt";
+  }, [isEditMode, isViewMode]);
+
+  const receiptTotal = useMemo(
+    () =>
+      formData.details.reduce(
+        (sum, row) => sum + (Number(row.quantity) || 0) * (Number(row.unitCost) || 0),
+        0,
+      ),
+    [formData.details],
+  );
+
+  const isDraft = formData.status?.toUpperCase() === "DRAFT";
+  const isPosted = formData.status?.toUpperCase() === "POSTED";
+  const isPurchaseOrderLinked = Boolean(formData.purchaseOrderId);
+
+  const loadData = async (receiptId: string, showLoader = true) => {
+    try {
+      if (showLoader) setLoading(true);
+      setErrorMessage("");
+      const data = await getGoodsReceiptById(receiptId);
+      setFormData(data);
+    } catch (error) {
+      console.error("Failed to load GRN", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load goods receipt.");
+    } finally {
+      if (showLoader) setLoading(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -52,7 +119,9 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     });
 
     if (mode !== "create" && id) {
-      loadData(id);
+      void loadData(id);
+    } else {
+      setLoading(false);
     }
 
     return () => {
@@ -60,108 +129,116 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     };
   }, [mode, id]);
 
-  const loadData = async (receiptId: string) => {
-    try {
-      const data = await getGoodsReceiptById(receiptId);
-      setFormData(data);
-    } catch (error) {
-      console.error("Failed to load GRN", error);
-    }
+  const handleChange = <K extends keyof GoodsReceiptFormData>(
+    field: K,
+    value: GoodsReceiptFormData[K],
+  ) => {
+    setFormData((previous) => ({ ...previous, [field]: value }));
   };
 
   const handlePoChange = async (poId: string) => {
     handleChange("purchaseOrderId", poId);
-    
+
     if (!poId) {
       handleChange("details", []);
       return;
     }
 
     try {
+      setErrorMessage("");
       const poData = await getPurchaseOrderById(poId);
 
-      handleChange("vendorId", poData.vendor || "");
-      handleChange("warehouseId", poData.warehouse || "");
-
-      const details = poData.details.map((d: any) => ({
-        productId: d.product || "",
+      const details: GoodsReceiptDetailFormData[] = poData.details.map((detail, index) => ({
+        id: Date.now() + index,
+        productId: detail.product || "",
         productName: "",
-        quantity: Math.max(Number(d.orderedQty || 0) - Number(d.receivedQty || 0), 0).toString(),
-        unitCost: d.unitPrice || "0",
+        quantity: Math.max(
+          Number(detail.orderedQty || 0) - Number(detail.receivedQty || 0),
+          0,
+        ).toString(),
+        unitCost: detail.unitPrice || "0",
         batchNo: "",
         manufactureDate: "",
         expiryDate: "",
         serialNumbers: "",
       }));
 
-      handleChange("details", details);
+      setFormData((previous) => ({
+        ...previous,
+        purchaseOrderId: poId,
+        vendorId: poData.vendor || "",
+        warehouseId: poData.warehouse || "",
+        details,
+      }));
     } catch (error) {
       console.error("Failed to load PO details", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load purchase order details.");
     }
   };
 
-  const handleChange = (field: string, value: any) => {
-    setFormData((prev: any) => ({ ...prev, [field]: value }));
-  };
-
-  const handleDetailChange = (index: number, field: string, value: any) => {
-    const newDetails = [...formData.details];
-    newDetails[index] = { ...newDetails[index], [field]: value };
+  const handleDetailChange = <K extends keyof GoodsReceiptDetailFormData>(
+    index: number,
+    field: K,
+    value: GoodsReceiptDetailFormData[K],
+  ) => {
+    const newDetails = formData.details.map((detail, currentIndex) =>
+      currentIndex === index ? { ...detail, [field]: value } : detail,
+    );
     handleChange("details", newDetails);
   };
 
   const addDetailRow = () => {
-    handleChange("details", [
-      ...formData.details,
-      {
-        productId: "",
-        productName: "",
-        quantity: 0,
-        unitCost: 0,
-        batchNo: "",
-        manufactureDate: "",
-        expiryDate: "",
-        serialNumbers: "",
-      },
-    ]);
+    handleChange("details", [...formData.details, createEmptyDetail()]);
   };
 
   const removeDetailRow = (index: number) => {
-    const newDetails = formData.details.filter((_: any, i: number) => i !== index);
-    handleChange("details", newDetails);
+    handleChange(
+      "details",
+      formData.details.filter((_, currentIndex) => currentIndex !== index),
+    );
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoading(true);
+  const handleSubmit = async (event: React.FormEvent) => {
+    event.preventDefault();
+
+    if (isViewMode) {
+      router.back();
+      return;
+    }
+
     try {
+      setSaving(true);
+      setErrorMessage("");
       const payload = buildGoodsReceiptPayload(formData);
 
       if (mode === "create") {
         await createGoodsReceipt(payload);
-      } else if (mode === "edit" && id) {
+      } else if (isEditMode && id) {
         await updateGoodsReceipt(id, payload);
       }
-      
+
       router.push("/inventory/goodsreceipt");
+      router.refresh();
     } catch (error) {
       console.error("Failed to save GRN", error);
-      alert("Failed to save Goods Receipt");
+      setErrorMessage(error instanceof Error ? error.message : "Failed to save goods receipt.");
     } finally {
-      setLoading(false);
+      setSaving(false);
     }
   };
 
   const handlePost = async () => {
     if (!id) return;
-    setIsPosting(true);
+
     try {
+      setIsPosting(true);
+      setErrorMessage("");
       await postGoodsReceipt(id);
-      loadData(id);
-      alert("Posted successfully!");
+      await loadData(id, false);
+      router.refresh();
     } catch (error) {
-      console.error("Failed to post", error);
-      alert("Failed to post Goods Receipt");
+      console.error("Failed to post goods receipt", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to post goods receipt.");
     } finally {
       setIsPosting(false);
     }
@@ -169,279 +246,437 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
 
   const handleReturn = async () => {
     if (!id) return;
-    setIsReturning(true);
+
     try {
-      const res = await createGoodsReceiptReturn(id);
-      router.push(`/inventory/goodsreceipt/${res.id}?mode=edit`);
+      setIsReturning(true);
+      setErrorMessage("");
+      const result = await createGoodsReceiptReturn(id);
+      router.push(`/inventory/goodsreceipt/${result.id}?mode=edit`);
     } catch (error) {
       console.error("Failed to create return", error);
-      alert("Failed to create return GRN");
+      setErrorMessage(error instanceof Error ? error.message : "Failed to create return GRN.");
     } finally {
       setIsReturning(false);
     }
   };
 
-  const isView = mode === "view";
-  const isDraft = formData.status === "DRAFT";
-
-  return (
-    <div className="min-h-screen bg-slate-50/50 p-10 font-sans">
-      <div className="mx-auto max-w-6xl">
-        <div className="flex items-center justify-between mb-8">
-          <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
-            {mode === "create" ? "Create Goods Receipt" : mode === "edit" ? "Edit Goods Receipt" : "View Goods Receipt"}
-            {formData.grnNo && ` - ${formData.grnNo}`}
-            <span className={`ml-4 text-sm px-2 py-1 rounded ${formData.status === 'POSTED' ? 'bg-green-100 text-green-800' : 'bg-slate-200 text-slate-800'}`}>
-              {formData.status}
-            </span>
-          </h1>
-          <div className="flex space-x-3">
-            {mode === "view" && isDraft && (
-              <button 
-                type="button"
-                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                onClick={() => router.push(`/inventory/goodsreceipt/${id}?mode=edit`)}
-              >
-                Edit
-              </button>
-            )}
-            {isView && isDraft && (
-              <button 
-                type="button"
-                className="rounded-xl bg-accent-blue px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                onClick={handlePost} 
-                disabled={isPosting}
-              >
-                {isPosting ? "Posting..." : "Post"}
-              </button>
-            )}
-            {isView && formData.status === "POSTED" && (
-              <button 
-                type="button"
-                className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white hover:bg-red-700 disabled:opacity-50"
-                onClick={handleReturn} 
-                disabled={isReturning}
-              >
-                Create Return
-              </button>
-            )}
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading goods receipt...
           </div>
         </div>
+      </div>
+    );
+  }
 
-        <form id="grn-form" onSubmit={handleSubmit} className="space-y-8">
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-            <h2 className="mb-6 text-sm font-bold uppercase tracking-wider text-slate-900">
-              General Information
-            </h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
-              <div className="space-y-2">
-                <label className="block text-sm font-semibold text-slate-700">Purchase Order</label>
-                <select 
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm outline-none transition-all focus:border-accent-blue focus:bg-white"
-                  value={formData.purchaseOrderId} 
-                  onChange={(e) => handlePoChange(e.target.value)}
-                  disabled={isView || !!formData.purchaseOrderId}
-                >
-                  <option value="">Select PO...</option>
-                  {poOptions.filter(po => !formData.vendorId || po.vendorId === formData.vendorId).map((po) => (
-                    <option key={po.value} value={po.value}>{po.label}{po.meta ? ` · ${po.meta}` : ""}</option>
-                  ))}
-                </select>
+  return (
+    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
+      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
+          <p className="text-xs font-medium text-slate-500">
+            Inventory Management · Goods Receipt
+            {formData.grnNo ? ` · ${formData.grnNo}` : ""}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.back()}
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
+          >
+            <Undo2 size={16} />
+            {isViewMode ? "Back" : "Discard"}
+          </button>
+
+          {isViewMode && isDraft && id && (
+            <button
+              type="button"
+              onClick={() => router.push(`/inventory/goodsreceipt/${id}?mode=edit`)}
+              className="rounded-lg border border-slate-200 bg-white px-5 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50 hover:cursor-pointer"
+            >
+              Edit
+            </button>
+          )}
+
+          {isViewMode && isDraft && id && (
+            <button
+              type="button"
+              onClick={handlePost}
+              disabled={isPosting}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <Send size={15} />
+              {isPosting ? "Posting..." : "Post Receipt"}
+            </button>
+          )}
+
+          {isViewMode && isPosted && id && (
+            <button
+              type="button"
+              onClick={handleReturn}
+              disabled={isReturning}
+              className="flex items-center gap-2 rounded-lg border border-red-200 bg-white px-5 py-2 text-xs font-bold uppercase text-red-600 transition-all hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <RotateCcw size={15} />
+              {isReturning ? "Creating..." : "Create Return"}
+            </button>
+          )}
+
+          {!isViewMode && (
+            <button
+              type="submit"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <Save size={16} />
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
+      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
+        <div className="space-y-6 lg:col-span-8">
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+            <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+              <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                <Package size={18} />
               </div>
-              
-              <Input 
-                label="GRN Date"
-                type="date" 
-                value={formData.grnDate} 
-                onChange={(e) => handleChange("grnDate", e.target.value)} 
-                disabled={isView}
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                  Receipt Information
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Link a purchase order or create a manual goods receipt.
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+              <SelectField
+                label="Purchase Order"
+                value={formData.purchaseOrderId}
+                options={poOptions.filter(
+                  (po) => !formData.vendorId || po.vendorId === formData.vendorId,
+                )}
+                disabled={isViewMode || saving || isPurchaseOrderLinked}
+                placeholder="Select PO"
+                onChange={handlePoChange}
               />
-              
-              <div className="space-y-2">
-                <label className="block text-sm font-semibold text-slate-700">Vendor</label>
-                <select
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm outline-none transition-all focus:border-accent-blue focus:bg-white"
-                  value={formData.vendorId}
-                  onChange={(e) => handleChange("vendorId", e.target.value)}
-                  disabled={isView || !!formData.purchaseOrderId}
-                >
-                  <option value="">Select Vendor...</option>
-                  {vendorOptions.map((vendor) => (
-                    <option key={vendor.value} value={vendor.value}>{vendor.label}{vendor.meta ? ` · ${vendor.meta}` : ""}</option>
-                  ))}
-                </select>
-              </div>
 
-              <div className="space-y-2">
-                <label className="block text-sm font-semibold text-slate-700">Warehouse</label>
-                <select
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50/50 px-4 py-2.5 text-sm outline-none transition-all focus:border-accent-blue focus:bg-white"
-                  value={formData.warehouseId}
-                  onChange={(e) => handleChange("warehouseId", e.target.value)}
-                  disabled={isView || !!formData.purchaseOrderId}
-                >
-                  <option value="">Select Warehouse...</option>
-                  {warehouseOptions.map((warehouse) => (
-                    <option key={warehouse.value} value={warehouse.value}>{warehouse.label}{warehouse.meta ? ` · ${warehouse.meta}` : ""}</option>
-                  ))}
-                </select>
-              </div>
+              <Input
+                label="GRN Date"
+                type="date"
+                value={formData.grnDate}
+                onChange={(event) => handleChange("grnDate", event.target.value)}
+                disabled={isViewMode || saving}
+              />
+
+              <SelectField
+                label="Vendor"
+                value={formData.vendorId}
+                options={vendorOptions}
+                disabled={isViewMode || saving || isPurchaseOrderLinked}
+                placeholder="Select Vendor"
+                onChange={(value) => handleChange("vendorId", value)}
+              />
+
+              <SelectField
+                label="Warehouse"
+                value={formData.warehouseId}
+                options={warehouseOptions}
+                disabled={isViewMode || saving || isPurchaseOrderLinked}
+                placeholder="Select Warehouse"
+                onChange={(value) => handleChange("warehouseId", value)}
+              />
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-200 bg-white p-8 shadow-sm">
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-sm font-bold uppercase tracking-wider text-slate-900">
-                Receipt Details
-              </h2>
-              {!isView && !formData.purchaseOrderId && (
-                <button 
-                  type="button" 
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-50"
+          <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+            <div className="mb-8 flex items-center justify-between gap-4 border-b border-slate-50 pb-4">
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                  <Package size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                    Receipt Details
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Record received quantity, cost, batch and serial information.
+                  </p>
+                </div>
+              </div>
+
+              {!isViewMode && !isPurchaseOrderLinked && (
+                <button
+                  type="button"
                   onClick={addDetailRow}
+                  className="flex shrink-0 items-center gap-1.5 rounded-lg bg-accent-blue px-4 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-colors hover:bg-blue-700 hover:cursor-pointer"
                 >
-                  + Add Item
+                  <Plus size={14} /> Add Item
                 </button>
               )}
             </div>
-            
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm text-slate-600">
-                <thead className="border-b border-slate-200 bg-slate-50/50 text-xs uppercase text-slate-500">
-                  <tr>
-                    <th className="px-4 py-3 font-semibold">Product</th>
-                    <th className="px-4 py-3 font-semibold">Quantity</th>
-                    <th className="px-4 py-3 font-semibold">Unit Cost</th>
-                    <th className="px-4 py-3 font-semibold">Batch Info</th>
-                    <th className="px-4 py-3 font-semibold">Serials (comma separated)</th>
-                    {!isView && <th className="px-4 py-3 w-[50px]"></th>}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {formData.details.length === 0 ? (
-                    <tr>
-                      <td colSpan={6} className="text-center text-slate-400 py-8">
-                        No items added. Select a PO or add manually.
-                      </td>
-                    </tr>
-                  ) : formData.details.map((row: any, index: number) => (
-                    <tr key={index} className="hover:bg-slate-50/50">
-                      <td className="p-2">
-                        <select
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
-                          value={row.productId}
-                          onChange={(e) => handleDetailChange(index, "productId", e.target.value)}
-                          disabled={isView || !!formData.purchaseOrderId}
-                          required
+
+            {formData.details.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/40 px-6 py-12 text-center">
+                <Package className="mx-auto mb-3 text-slate-300" size={28} />
+                <p className="text-sm font-semibold text-slate-500">No receipt items added.</p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Select a purchase order or add an item manually.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {formData.details.map((row, index) => (
+                  <div
+                    key={row.id || index}
+                    className="rounded-2xl border border-slate-100 bg-slate-50/40 p-5"
+                  >
+                    <div className="mb-5 flex items-center justify-between">
+                      <h4 className="text-xs font-black uppercase tracking-tight text-slate-700">
+                        Receipt Line {index + 1}
+                      </h4>
+
+                      {!isViewMode && (
+                        <button
+                          type="button"
+                          onClick={() => removeDetailRow(index)}
+                          aria-label={`Delete receipt line ${index + 1}`}
+                          title="Delete receipt line"
+                          className="rounded-lg p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 hover:cursor-pointer"
                         >
-                          <option value="">Select Product</option>
-                          {productOptions.map((product) => (
-                            <option key={product.value} value={product.value}>{product.label}{product.meta ? ` · ${product.meta}` : ""}</option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="p-2">
-                        <input 
-                          type="number" 
-                          step="0.01"
-                          className="w-24 rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
-                          value={row.quantity} 
-                          onChange={(e) => handleDetailChange(index, "quantity", e.target.value)}
-                          disabled={isView}
-                          required
-                        />
-                      </td>
-                      <td className="p-2">
-                        <input 
-                          type="number" 
-                          step="0.01"
-                          className="w-24 rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
-                          value={row.unitCost} 
-                          onChange={(e) => handleDetailChange(index, "unitCost", e.target.value)}
-                          disabled={isView || !!formData.purchaseOrderId}
-                          required
-                        />
-                      </td>
-                      <td className="p-2 space-y-2">
-                        <input 
-                          className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-xs outline-none focus:border-accent-blue"
-                          placeholder="Batch No"
-                          value={row.batchNo} 
-                          onChange={(e) => handleDetailChange(index, "batchNo", e.target.value)}
-                          disabled={isView}
-                        />
-                        <div className="flex gap-2">
-                          <input 
-                            type="date"
-                            title="Manufacture Date"
-                            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-[10px] outline-none focus:border-accent-blue"
-                            value={row.manufactureDate} 
-                            onChange={(e) => handleDetailChange(index, "manufactureDate", e.target.value)}
-                            disabled={isView}
-                          />
-                          <input 
-                            type="date"
-                            title="Expiry Date"
-                            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-[10px] outline-none focus:border-accent-blue"
-                            value={row.expiryDate} 
-                            onChange={(e) => handleDetailChange(index, "expiryDate", e.target.value)}
-                            disabled={isView}
-                          />
-                        </div>
-                      </td>
-                      <td className="p-2">
-                        <input 
-                          className="w-full rounded-lg border border-slate-200 px-3 py-2 outline-none focus:border-accent-blue"
-                          placeholder="SN1, SN2..."
-                          value={row.serialNumbers} 
-                          onChange={(e) => handleDetailChange(index, "serialNumbers", e.target.value)}
-                          disabled={isView}
-                        />
-                      </td>
-                      {!isView && (
-                        <td className="p-2 text-center">
-                          <button 
-                            type="button" 
-                            onClick={() => removeDetailRow(index)} 
-                            className="text-red-500 hover:text-red-700 font-bold"
-                          >
-                            ✕
-                          </button>
-                        </td>
+                          <Trash2 size={16} />
+                        </button>
                       )}
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            
-            <div className="flex justify-end mt-6 pt-4 border-t border-slate-200">
-              <div className="text-xl font-bold text-slate-900">
-                Total: ${formData.details.reduce((sum: number, r: any) => sum + (parseFloat(r.quantity || 0) * parseFloat(r.unitCost || 0)), 0).toFixed(2)}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+                      <SelectField
+                        label="Product"
+                        value={row.productId}
+                        options={productOptions}
+                        disabled={isViewMode || saving || isPurchaseOrderLinked}
+                        placeholder="Select Product"
+                        onChange={(value) => handleDetailChange(index, "productId", value)}
+                      />
+
+                      <DetailInput
+                        label="Quantity"
+                        type="number"
+                        step="0.01"
+                        value={row.quantity}
+                        disabled={isViewMode || saving}
+                        onChange={(value) => handleDetailChange(index, "quantity", value)}
+                      />
+
+                      <DetailInput
+                        label="Unit Cost"
+                        type="number"
+                        step="0.01"
+                        value={row.unitCost}
+                        disabled={isViewMode || saving || isPurchaseOrderLinked}
+                        onChange={(value) => handleDetailChange(index, "unitCost", value)}
+                      />
+
+                      <DetailInput
+                        label="Batch No"
+                        value={row.batchNo}
+                        disabled={isViewMode || saving}
+                        placeholder="Enter batch number"
+                        onChange={(value) => handleDetailChange(index, "batchNo", value)}
+                      />
+
+                      <DetailInput
+                        label="Manufacture Date"
+                        type="date"
+                        value={row.manufactureDate}
+                        disabled={isViewMode || saving}
+                        onChange={(value) => handleDetailChange(index, "manufactureDate", value)}
+                      />
+
+                      <DetailInput
+                        label="Expiry Date"
+                        type="date"
+                        value={row.expiryDate}
+                        disabled={isViewMode || saving}
+                        onChange={(value) => handleDetailChange(index, "expiryDate", value)}
+                      />
+
+                      <div className="md:col-span-3">
+                        <DetailInput
+                          label="Serial Numbers"
+                          value={row.serialNumbers}
+                          disabled={isViewMode || saving}
+                          placeholder="SN1, SN2, SN3..."
+                          onChange={(value) => handleDetailChange(index, "serialNumbers", value)}
+                        />
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="mt-6 flex justify-end border-t border-slate-100 pt-5">
+              <div className="min-w-52 rounded-xl bg-slate-50 px-5 py-3 text-right">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">
+                  Receipt Total
+                </p>
+                <p className="mt-1 text-lg font-bold text-slate-900">
+                  {receiptTotal.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}
+                </p>
               </div>
             </div>
           </div>
+        </div>
 
-          {!isView && (
-            <div className="flex items-center justify-end gap-4">
-              <button 
-                type="button" 
-                className="rounded-xl border border-slate-200 bg-white px-6 py-2.5 text-sm font-semibold text-slate-600 hover:bg-slate-50"
-                onClick={() => router.back()}
-              >
-                Cancel
-              </button>
-              <button 
-                type="submit" 
-                className="rounded-xl bg-accent-blue px-6 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
-                disabled={loading}
-              >
-                {loading ? "Saving..." : "Save GRN"}
-              </button>
+        <div className="space-y-6 lg:col-span-4">
+          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+            <div className="mb-6 flex items-center gap-2">
+              <Package size={18} className="text-accent-blue" />
+              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                Receipt Setup
+              </h3>
             </div>
-          )}
-        </form>
+
+            <div className="space-y-4">
+              <SummaryItem label="Current Status">
+                <span
+                  className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${
+                    isPosted
+                      ? "bg-emerald-50 text-emerald-600"
+                      : "bg-amber-50 text-amber-600"
+                  }`}
+                >
+                  {formData.status || "DRAFT"}
+                </span>
+              </SummaryItem>
+
+              <SummaryItem label="GRN No" value={formData.grnNo || "Generated by backend"} />
+              <SummaryItem
+                label="Receipt Source"
+                value={isPurchaseOrderLinked ? `Purchase Order #${formData.purchaseOrderId}` : "Manual Receipt"}
+              />
+              <SummaryItem
+                label="Receipt Total"
+                value={receiptTotal.toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              />
+            </div>
+          </div>
+        </div>
       </div>
+    </form>
+  );
+}
+
+function SelectField({
+  label,
+  value,
+  options,
+  disabled,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  options: InventorySelectOption[];
+  disabled: boolean;
+  placeholder: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+        {label}
+      </label>
+      <select
+        value={value}
+        disabled={disabled}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+      >
+        <option value="">{placeholder}</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+            {option.meta ? ` · ${option.meta}` : ""}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
+}
+
+function DetailInput({
+  label,
+  value,
+  disabled,
+  type = "text",
+  step,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  disabled: boolean;
+  type?: React.HTMLInputTypeAttribute;
+  step?: string;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
+        {label}
+      </label>
+      <input
+        type={type}
+        step={step}
+        value={value}
+        disabled={disabled}
+        placeholder={placeholder}
+        onChange={(event) => onChange(event.target.value)}
+        className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+      />
+    </div>
+  );
+}
+
+function SummaryItem({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+      <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{label}</p>
+      <div className="mt-1 text-sm font-bold text-slate-800">{children ?? value ?? "—"}</div>
     </div>
   );
 }

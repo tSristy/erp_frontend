@@ -563,29 +563,77 @@ function PurchaseOrderCosts({
   const updateCost = (index: number, patch: Partial<PurchaseOrderDetailFormData["costs"][number]>) => {
     onChange(costs.map((cost, current) => (current === index ? { ...cost, ...patch } : cost)));
   };
+  const removeCost = (index: number) => {
+    onChange(costs.filter((_, current) => current !== index));
+  };
 
   return (
     <div className="mt-5 rounded-2xl border border-blue-100 bg-white p-4">
-      <div className="mb-4 flex items-center justify-between">
-        <h5 className="text-[11px] font-black uppercase tracking-widest text-slate-600">Detail Costs</h5>
+      <div className="mb-4 flex items-center justify-between border-b border-slate-50 pb-3">
+        <div>
+          <h5 className="text-[11px] font-black uppercase tracking-widest text-slate-600">Detail Costs</h5>
+          <p className="mt-0.5 text-[11px] text-slate-400">Add or remove cost rows for this purchase order line.</p>
+        </div>
         {!disabled && (
-          <button type="button" onClick={addCost} className="flex items-center gap-1 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold uppercase text-accent-blue hover:bg-blue-100 hover:cursor-pointer">
+          <button
+            type="button"
+            onClick={addCost}
+            className="flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold uppercase text-accent-blue transition-colors hover:bg-blue-100 hover:cursor-pointer"
+          >
             <Plus size={14} /> Add Cost
           </button>
         )}
       </div>
-      <div className="space-y-3">
-        {costs.map((cost, index) => (
-          <div key={cost.id} className="grid grid-cols-1 gap-3 md:grid-cols-3">
-            <SmallSelect label="Cost Head" value={cost.costHead} options={costHeadOptions} disabled={disabled} onChange={(value) => updateCost(index, { costHead: value })} />
-            <SmallInput label="Amount" value={cost.amount} disabled={disabled} onChange={(value) => updateCost(index, { amount: value })} />
-            <label className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50 px-3 py-2">
-              <span className="text-xs font-bold text-slate-600">Inventory Cost</span>
-              <input type="checkbox" disabled={disabled} checked={cost.includedInInventoryCost} onChange={(event) => updateCost(index, { includedInInventoryCost: event.target.checked })} className="h-4 w-4 accent-accent-blue" />
-            </label>
-          </div>
-        ))}
-      </div>
+
+      {costs.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center text-xs font-medium text-slate-400">
+          No cost rows added for this detail line.
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {costs.map((cost, index) => (
+            <div
+              key={cost.id}
+              className="grid grid-cols-1 items-end gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+            >
+              <SmallSelect
+                label="Cost Head"
+                value={cost.costHead}
+                options={costHeadOptions}
+                disabled={disabled}
+                onChange={(value) => updateCost(index, { costHead: value })}
+              />
+              <SmallInput
+                label="Amount"
+                value={cost.amount}
+                disabled={disabled}
+                onChange={(value) => updateCost(index, { amount: value })}
+              />
+              <label className="flex min-h-[38px] items-center justify-between rounded-xl border border-slate-100 bg-white px-3 py-2">
+                <span className="text-xs font-bold text-slate-600">Inventory Cost</span>
+                <input
+                  type="checkbox"
+                  disabled={disabled}
+                  checked={cost.includedInInventoryCost}
+                  onChange={(event) => updateCost(index, { includedInInventoryCost: event.target.checked })}
+                  className="h-4 w-4 accent-accent-blue disabled:cursor-not-allowed"
+                />
+              </label>
+              {!disabled && (
+                <button
+                  type="button"
+                  onClick={() => removeCost(index)}
+                  aria-label={`Delete cost row ${index + 1}`}
+                  title="Delete cost row"
+                  className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-red-100 bg-white text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 hover:cursor-pointer"
+                >
+                  <Trash2 size={16} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
