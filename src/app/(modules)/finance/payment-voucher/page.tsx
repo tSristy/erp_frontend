@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { fetchPaymentVouchers } from "@/services/finance/payment-voucher-service";
+import { deletePaymentVoucher, fetchPaymentVouchers } from "@/services/finance/payment-voucher-service";
 
 export default function PaymentVoucherPage() {
   const router = useRouter();
@@ -17,7 +17,7 @@ export default function PaymentVoucherPage() {
   const itemsPerPage = 10;
 
   const columns: Column<any>[] = [
-    { header: "Voucher No", key: "voucherNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.voucherNo}</span> },
+    { header: "Voucher No", key: "voucherNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.voucherNo || "—"}</span> },
     { header: "Date", key: "voucherDate", className: "text-slate-500 font-semibold" },
     { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor?.name}</span> },
     { header: "Amount", key: "totalAmount", className: "text-slate-500 font-semibold" },
@@ -64,6 +64,21 @@ export default function PaymentVoucherPage() {
     } else if (item && item.id) {
       const modeQuery = mode === "view" ? "?mode=view" : "";
       router.push(`/finance/payment-voucher/${item.id}${modeQuery}`);
+    }
+  };
+
+  const handleDelete = async (item: any) => {
+    if (!item?.id) return;
+
+    const label = item.voucherNo || `#${item.id}`;
+    if (!confirm(`Are you sure you want to delete payment voucher ${label}?`)) return;
+
+    try {
+      await deletePaymentVoucher(item.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete payment voucher:", error);
+      alert(error instanceof Error ? error.message : "Failed to delete payment voucher");
     }
   };
 
@@ -121,6 +136,8 @@ export default function PaymentVoucherPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
+          onDelete={handleDelete}
+          showDeleteIcon
           onView={(item) => goToManage("view", item)}
           onPrint={(item) => window.open(`/print/finance/payment-voucher/${item.id}`, '_blank')}
         />

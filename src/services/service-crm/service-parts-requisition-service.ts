@@ -1,0 +1,48 @@
+import { api } from "@/utils/api.service";
+import type {
+  ServicePartsRequisitionFormData,
+  ServicePartsRequisitionRecord,
+} from "@/types/service-crm/service-parts-requisition";
+
+const BASE_PATH = "/api/v1/crm/service/parts-requisitions";
+
+function normalizeList(data: unknown): ServicePartsRequisitionRecord[] {
+  const payload = data as
+    | {
+        content?: ServicePartsRequisitionRecord[];
+        data?: ServicePartsRequisitionRecord[];
+      }
+    | ServicePartsRequisitionRecord[];
+  if (Array.isArray(payload)) return payload;
+  return payload?.content || payload?.data || [];
+}
+
+export async function fetchServicePartsRequisitions(): Promise<ServicePartsRequisitionRecord[]> {
+  const result = await api.get(BASE_PATH);
+  if (!result.success) throw new Error(result.message || "Failed to fetch parts requisitions");
+  return normalizeList(result.data);
+}
+
+export async function getServicePartsRequisitionById(id: string | number): Promise<ServicePartsRequisitionRecord> {
+  const records = await fetchServicePartsRequisitions();
+  const record = records.find((item) => String(item.id) === String(id));
+  if (!record) throw new Error("Parts requisition not found in the current API response");
+  return record;
+}
+
+export async function createServicePartsRequisition(
+  data: ServicePartsRequisitionFormData,
+): Promise<ServicePartsRequisitionRecord> {
+  const result = await api.post(BASE_PATH, data);
+  if (!result.success) throw new Error(result.message || "Failed to create parts requisition");
+  return result.data;
+}
+
+export async function updateServicePartsRequisition(
+  id: string | number,
+  data: ServicePartsRequisitionFormData,
+): Promise<ServicePartsRequisitionRecord> {
+  const result = await api.put(`${BASE_PATH}/${encodeURIComponent(String(id))}`, data);
+  if (!result.success) throw new Error(result.message || "Failed to update parts requisition");
+  return result.data;
+}

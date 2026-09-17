@@ -57,7 +57,7 @@ export default function ReportMasterListPage() {
           <Link href={`/report-engine/report-master/${item.id}`} className="p-1.5 text-slate-400 hover:text-accent-blue hover:bg-blue-50 rounded-lg transition-colors">
             <Edit2 size={16} />
           </Link>
-          <button onClick={() => handleDelete(item.id!)} className="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors">
+          <button onClick={() => handleDelete(item.id!)} className="erp-delete-icon-button">
             <Trash2 size={16} />
           </button>
         </div>

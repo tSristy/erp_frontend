@@ -583,7 +583,20 @@ function DynamicList<T>({ title, description, items, emptyItem, disabled, onChan
           </div>
         ) : (
           items.map((item: T, idx: number) => (
-            <div key={idx} className="relative rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all focus-within:border-accent-blue/50 focus-within:bg-white hover:border-slate-200">
+            <div key={idx} className="rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all focus-within:border-accent-blue/50 focus-within:bg-white hover:border-slate-200">
+              {!disabled && (
+                <div className="mb-3 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => onChange(items.filter((_: any, i: number) => i !== idx))}
+                    aria-label={`Delete ${title} row ${idx + 1}`}
+                    title="Delete row"
+                    className="erp-delete-icon-button"
+                  >
+                    <Trash2 size={14} />
+                  </button>
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {renderRow(item, (updatedItem: T) => {
                   const newItems = [...items];
@@ -591,15 +604,6 @@ function DynamicList<T>({ title, description, items, emptyItem, disabled, onChan
                   onChange(newItems);
                 }, idx, items)}
               </div>
-              {!disabled && (
-                <button
-                  type="button"
-                  onClick={() => onChange(items.filter((_: any, i: number) => i !== idx))}
-                  className="absolute -right-3 -top-3 flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-red-500 shadow-sm transition-all hover:bg-red-50 hover:text-red-600 hover:cursor-pointer"
-                >
-                  <Trash2 size={14} />
-                </button>
-              )}
             </div>
           ))
         )}

@@ -392,7 +392,7 @@ function LandedCostManageForm({
                               const newDetails = formData.details.filter((_, i) => i !== index);
                               updateForm("details", newDetails.length > 0 ? newDetails : [{ costHead: "", amount: 0, relatedInvoice: "" }]);
                             }}
-                            className="rounded-lg p-1.5 text-red-500 hover:bg-red-50 transition-colors hover:cursor-pointer"
+                            className="erp-delete-icon-button"
                           >
                             <Trash2 size={16} />
                           </button>

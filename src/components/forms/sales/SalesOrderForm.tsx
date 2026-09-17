@@ -767,7 +767,7 @@ function SalesDetailSection({
                 <button
                   type="button"
                   onClick={() => onRemove(detail.id)}
-                  className="rounded-lg p-2 text-red-500 hover:bg-red-50 hover:cursor-pointer"
+                  className="erp-delete-icon-button"
                 >
                   <Trash2 size={16} />
                 </button>

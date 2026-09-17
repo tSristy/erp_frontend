@@ -3,7 +3,9 @@
 import React, { useEffect, useState } from "react";
 import { Users, Briefcase, TrendingUp, DollarSign, ArrowRight } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { api } from "@/utils/api.service";
+import { fetchLeads } from "@/services/sales-crm/lead-service";
+import { fetchOpportunities } from "@/services/sales-crm/opportunity-service";
+import type { OpportunityRecord } from "@/types/sales-crm/opportunity";
 
 export default function SalesCrmDashboard() {
   const router = useRouter();
@@ -14,39 +16,36 @@ export default function SalesCrmDashboard() {
     activeOpportunities: 0,
     pipelineValue: 0,
     winRate: 0,
-    recentWonDeals: [] as any[],
+    recentWonDeals: [] as OpportunityRecord[],
   });
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const [leadsRes, oppsRes] = await Promise.all([
-          api.get("/api/v1/crm/sales/leads"),
-          api.get("/api/v1/crm/sales/opportunities")
+        const [leads, opportunities] = await Promise.all([
+          fetchLeads(),
+          fetchOpportunities(),
         ]);
 
-        const leads = leadsRes.success ? (leadsRes.data || []) : [];
-        const opportunities = oppsRes.success ? (oppsRes.data || []) : [];
-
         // Calculate New Leads
-        const newLeads = leads.filter((l: any) => l.status === "NEW").length;
+        const newLeads = leads.filter((lead) => lead.status === "NEW").length;
 
         // Calculate Active Opportunities
-        const activeOpps = opportunities.filter((o: any) => o.stage !== "CLOSED_WON" && o.stage !== "CLOSED_LOST");
+        const activeOpps = opportunities.filter((opportunity) => opportunity.stage !== "CLOSED_WON" && opportunity.stage !== "CLOSED_LOST");
         const activeOpportunities = activeOpps.length;
 
         // Calculate Pipeline Value (sum of active opportunities)
-        const pipelineValue = activeOpps.reduce((sum: number, o: any) => sum + (Number(o.amount) || 0), 0);
+        const pipelineValue = activeOpps.reduce((sum, opportunity) => sum + (Number(opportunity.amount) || 0), 0);
 
         // Calculate Win Rate
-        const wonOpps = opportunities.filter((o: any) => o.stage === "CLOSED_WON");
-        const lostOpps = opportunities.filter((o: any) => o.stage === "CLOSED_LOST");
+        const wonOpps = opportunities.filter((opportunity) => opportunity.stage === "CLOSED_WON");
+        const lostOpps = opportunities.filter((opportunity) => opportunity.stage === "CLOSED_LOST");
         const totalClosed = wonOpps.length + lostOpps.length;
         const winRate = totalClosed > 0 ? Math.round((wonOpps.length / totalClosed) * 100) : 0;
 
         // Recent Won Deals (latest 3)
         // Sort won deals by ID descending as a proxy for newest (since there is no updatedAt readily parsed here)
-        const recentWonDeals = wonOpps.sort((a: any, b: any) => b.id - a.id).slice(0, 3);
+        const recentWonDeals = [...wonOpps].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 3);
 
         setStats({
           newLeads,

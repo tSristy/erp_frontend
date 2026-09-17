@@ -54,7 +54,7 @@ const labelClasses =
 
 const defaultJournalEntryFormData = (): JournalEntryFormData => ({
   ...emptyJournalEntryFormData,
-  lines: [createJournalEntryLineRow(1), createJournalEntryLineRow(2)],
+  lines: [createJournalEntryLineRow(1)],
 });
 
 export default function JournalEntryForm({
@@ -235,7 +235,7 @@ function JournalEntryManageForm({
             ...record,
             lines: record.lines.length
               ? record.lines
-              : [createJournalEntryLineRow(1), createJournalEntryLineRow(2)],
+              : [createJournalEntryLineRow(1)],
           });
         }
       } catch (error) {
@@ -516,162 +516,172 @@ function JournalEntryManageForm({
               )}
             </div>
 
-            <div className="space-y-3">
+            <div className="space-y-4">
               {formData.lines.map((row, index) => {
-                const selectedAccount = rawAccounts.find((a) => String(a.id) === String(row.account));
-                
+                const selectedAccount = rawAccounts.find(
+                  (account) => String(account.id) === String(row.account),
+                );
+
                 return (
-                <div
-                  key={row.id}
-                  className="grid grid-cols-1 gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-4 md:grid-cols-12"
-                >
-                  <div className="md:col-span-4">
-                    <SearchableSelectField
-                      label="Account"
-                      disabled={isViewMode || saving}
-                      value={String(row.account)}
-                      onChange={(value) => updateLine(index, "account", value)}
-                      options={selectOptions.accounts}
-                      placeholder="Select Account"
-                    />
-                  </div>
+                  <div
+                    key={row.id}
+                    className="rounded-2xl border border-slate-100 bg-slate-50/40 p-5"
+                  >
+                    <div className="mb-5 flex items-center justify-between border-b border-slate-100 pb-3">
+                      <div>
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
+                          Journal line {String(index + 1).padStart(2, "0")}
+                        </p>
+                        <p className="text-xs text-slate-500">
+                          Assign the posting account, branch and debit or credit amount.
+                        </p>
+                      </div>
 
-                  <div className="md:col-span-2">
-                    <label className={labelClasses}>Debit</label>
-                    <input
-                      type="number"
-                      disabled={isViewMode || saving}
-                      className={inputClasses}
-                      value={row.debit}
-                      onChange={(event) =>
-                        updateLine(index, "debit", event.target.value)
-                      }
-                    />
-                  </div>
+                      {!isViewMode && formData.lines.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removeLineRow(index)}
+                          disabled={saving}
+                          title="Delete line"
+                          className="erp-delete-icon-button"
+                        >
+                          <Trash2 size={17} />
+                        </button>
+                      )}
+                    </div>
 
-                  <div className="md:col-span-2">
-                    <label className={labelClasses}>Credit</label>
-                    <input
-                      type="number"
-                      disabled={isViewMode || saving}
-                      className={inputClasses}
-                      value={row.credit}
-                      onChange={(event) =>
-                        updateLine(index, "credit", event.target.value)
-                      }
-                    />
-                  </div>
+                    <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
+                      <SearchableSelectField
+                        label="Account"
+                        disabled={isViewMode || saving}
+                        value={String(row.account)}
+                        onChange={(value) => updateLine(index, "account", value)}
+                        options={selectOptions.accounts}
+                        placeholder="Select Account"
+                      />
 
-                  <div className="md:col-span-3">
-                    <SelectField
-                      label="Branch"
-                      disabled={isViewMode || saving}
-                      value={String(row.branch)}
-                      onChange={(value) => updateLine(index, "branch", value)}
-                      options={selectOptions.branches}
-                      placeholder="Select Branch"
-                    />
-                  </div>
+                      <SelectField
+                        label="Branch"
+                        disabled={isViewMode || saving}
+                        value={String(row.branch)}
+                        onChange={(value) => updateLine(index, "branch", value)}
+                        options={selectOptions.branches}
+                        placeholder="Select Branch"
+                      />
+                    </div>
 
-                  <div className="flex items-end justify-end md:col-span-1">
-                    {!isViewMode && formData.lines.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => removeLineRow(index)}
-                        disabled={saving}
-                        className="rounded-lg p-2 text-red-500 transition-all hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
-                      >
-                        <Trash2 size={17} />
-                      </button>
+                    <div className="mt-5 grid grid-cols-1 gap-5 md:grid-cols-3">
+                      <div>
+                        <label className={labelClasses}>Debit</label>
+                        <input
+                          type="number"
+                          disabled={isViewMode || saving}
+                          className={inputClasses}
+                          value={row.debit}
+                          onChange={(event) =>
+                            updateLine(index, "debit", event.target.value)
+                          }
+                        />
+                      </div>
+
+                      <div>
+                        <label className={labelClasses}>Credit</label>
+                        <input
+                          type="number"
+                          disabled={isViewMode || saving}
+                          className={inputClasses}
+                          value={row.credit}
+                          onChange={(event) =>
+                            updateLine(index, "credit", event.target.value)
+                          }
+                        />
+                      </div>
+
+                      <SelectField
+                        label="Profit Center"
+                        disabled={isViewMode || saving}
+                        value={String(row.profitCenter)}
+                        onChange={(value) =>
+                          updateLine(index, "profitCenter", value)
+                        }
+                        options={selectOptions.profitCenters}
+                        placeholder="Select Profit Center (Optional)"
+                      />
+                    </div>
+
+                    {(selectedAccount?.costCenterRequired ||
+                      selectedAccount?.businessPartnerRequired ||
+                      selectedAccount?.projectRequired ||
+                      selectedAccount?.lcRequired ||
+                      selectedAccount?.loanRequired) && (
+                      <div className="mt-5 grid grid-cols-1 gap-5 border-t border-slate-100 pt-5 md:grid-cols-3">
+                        {selectedAccount?.costCenterRequired && (
+                          <SelectField
+                            label="Cost Center *"
+                            disabled={isViewMode || saving}
+                            value={String(row.costCenter)}
+                            onChange={(value) =>
+                              updateLine(index, "costCenter", value)
+                            }
+                            options={selectOptions.costCenters}
+                            placeholder="Select Cost Center"
+                          />
+                        )}
+
+                        {selectedAccount?.businessPartnerRequired && (
+                          <SelectField
+                            label="Business Partner *"
+                            disabled={isViewMode || saving}
+                            value={String(row.businessPartner)}
+                            onChange={(value) =>
+                              updateLine(index, "businessPartner", value)
+                            }
+                            options={selectOptions.businessPartners}
+                            placeholder="Select Business Partner"
+                          />
+                        )}
+
+                        {selectedAccount?.projectRequired && (
+                          <SelectField
+                            label="Project *"
+                            disabled={isViewMode || saving}
+                            value={String(row.project)}
+                            onChange={(value) =>
+                              updateLine(index, "project", value)
+                            }
+                            options={selectOptions.projects}
+                            placeholder="Select Project"
+                          />
+                        )}
+
+                        {selectedAccount?.lcRequired && (
+                          <SelectField
+                            label="Letter of Credit *"
+                            disabled={isViewMode || saving}
+                            value={String(row.letterOfCredit)}
+                            onChange={(value) =>
+                              updateLine(index, "letterOfCredit", value)
+                            }
+                            options={selectOptions.lettersOfCredit}
+                            placeholder="Select LC"
+                          />
+                        )}
+
+                        {selectedAccount?.loanRequired && (
+                          <SelectField
+                            label="Loan *"
+                            disabled={isViewMode || saving}
+                            value={String(row.loan)}
+                            onChange={(value) => updateLine(index, "loan", value)}
+                            options={selectOptions.loans}
+                            placeholder="Select Loan"
+                          />
+                        )}
+                      </div>
                     )}
                   </div>
-
-                  <div className="md:col-span-4">
-                    <SelectField
-                      label="Profit Center"
-                      disabled={isViewMode || saving}
-                      value={String(row.profitCenter)}
-                      onChange={(value) =>
-                        updateLine(index, "profitCenter", value)
-                      }
-                      options={selectOptions.profitCenters}
-                      placeholder="Select Profit Center (Optional)"
-                    />
-                  </div>
-
-                  {selectedAccount?.costCenterRequired && (
-                    <div className="md:col-span-4">
-                      <SelectField
-                        label="Cost Center *"
-                        disabled={isViewMode || saving}
-                        value={String(row.costCenter)}
-                        onChange={(value) =>
-                          updateLine(index, "costCenter", value)
-                        }
-                        options={selectOptions.costCenters}
-                        placeholder="Select Cost Center"
-                      />
-                    </div>
-                  )}
-
-                  {selectedAccount?.businessPartnerRequired && (
-                    <div className="md:col-span-4">
-                      <SelectField
-                        label="Business Partner *"
-                        disabled={isViewMode || saving}
-                        value={String(row.businessPartner)}
-                        onChange={(value) =>
-                          updateLine(index, "businessPartner", value)
-                        }
-                        options={selectOptions.businessPartners}
-                        placeholder="Select Business Partner"
-                      />
-                    </div>
-                  )}
-
-                  {selectedAccount?.projectRequired && (
-                    <div className="md:col-span-4">
-                      <SelectField
-                        label="Project *"
-                        disabled={isViewMode || saving}
-                        value={String(row.project)}
-                        onChange={(value) => updateLine(index, "project", value)}
-                        options={selectOptions.projects}
-                        placeholder="Select Project"
-                      />
-                    </div>
-                  )}
-
-                  {selectedAccount?.lcRequired && (
-                    <div className="md:col-span-4">
-                      <SelectField
-                        label="Letter of Credit *"
-                        disabled={isViewMode || saving}
-                        value={String(row.letterOfCredit)}
-                        onChange={(value) => updateLine(index, "letterOfCredit", value)}
-                        options={selectOptions.lettersOfCredit}
-                        placeholder="Select LC"
-                      />
-                    </div>
-                  )}
-
-                  {selectedAccount?.loanRequired && (
-                    <div className="md:col-span-4">
-                      <SelectField
-                        label="Loan *"
-                        disabled={isViewMode || saving}
-                        value={String(row.loan)}
-                        onChange={(value) => updateLine(index, "loan", value)}
-                        options={selectOptions.loans}
-                        placeholder="Select Loan"
-                      />
-                    </div>
-                  )}
-                  
-                  {/* Internal Order might not be linked to account boolean in our DB schema directly, or maybe it was? 
-                      Wait, we didn't add isInternalOrderRequired. So it's always optional if we want to show it, or we just don't show it for now. */}
-                </div>
-              )})}
+                );
+              })}
             </div>
           </div>
         </div>

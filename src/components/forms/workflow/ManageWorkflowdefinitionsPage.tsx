@@ -340,7 +340,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                         <input type="checkbox" checked={row.finalStep} onChange={(e) => handleStepChange(idx, 'finalStep', e.target.checked)} className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => handleRemoveStep(idx)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"><Trash2 size={16} /></button>
+                        <button onClick={() => handleRemoveStep(idx)} className="erp-delete-icon-button"><Trash2 size={16} /></button>
                       </td>
                     </tr>
                   ))}
@@ -404,7 +404,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                         <input type="text" value={row.value1} onChange={(e) => handleRuleChange(idx, 'value1', e.target.value)} placeholder="e.g. 50000" className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => handleRemoveRule(idx)} className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"><Trash2 size={16} /></button>
+                        <button onClick={() => handleRemoveRule(idx)} className="erp-delete-icon-button"><Trash2 size={16} /></button>
                       </td>
                     </tr>
                   ))}

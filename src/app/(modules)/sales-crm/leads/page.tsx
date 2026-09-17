@@ -1,104 +1,185 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { api } from "@/utils/api.service";
+import type { LeadRecord } from "@/types/sales-crm/lead";
+import { fetchLeads } from "@/services/sales-crm/lead-service";
 
-import Link from "next/link";
-
-const columns: Column<any>[] = [
-  { header: "ID", key: "id", render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span> },
-  { header: "First Name", key: "firstName", render: (record) => <span className="font-semibold text-slate-900">{record.firstName}</span> },
-  { header: "Last Name", key: "lastName", render: (record) => <span className="font-semibold text-slate-900">{record.lastName}</span> },
-  { header: "Email", key: "email", render: (record) => <span className="text-slate-600">{record.email}</span> },
-  { header: "Phone", key: "phone", render: (record) => <span className="text-slate-600">{record.phone}</span> },
-  { header: "Company", key: "company", render: (record) => <span className="text-slate-600">{record.company}</span> },
-  { 
-    header: "Status", 
-    key: "status", 
+const columns: Column<LeadRecord>[] = [
+  {
+    header: "ID",
+    key: "id",
     render: (record) => (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-slate-100 text-slate-800">
-        {record.status}
+      <span className="font-mono text-xs font-semibold text-slate-500">
+        #{record.id}
       </span>
-    )
+    ),
   },
   {
-    header: "Action",
-    key: "action",
+    header: "Name",
+    key: "name",
     render: (record) => (
-      <div className="flex items-center gap-3">
-        <Link href={`/sales-crm/leads/${record.id}`} className="text-indigo-600 hover:text-indigo-900 text-xs font-semibold">
-          Edit
-        </Link>
-      </div>
-    )
-  }
+      <span className="font-semibold text-slate-900">
+        {[record.firstName, record.lastName].filter(Boolean).join(" ") || "—"}
+      </span>
+    ),
+  },
+  {
+    header: "Email",
+    key: "email",
+    render: (record) => (
+      <span className="text-slate-600">{record.email || "—"}</span>
+    ),
+  },
+  {
+    header: "Phone",
+    key: "phone",
+    render: (record) => (
+      <span className="text-slate-600">{record.phone || "—"}</span>
+    ),
+  },
+  {
+    header: "Company",
+    key: "company",
+    render: (record) => (
+      <span className="text-slate-600">{record.company || "—"}</span>
+    ),
+  },
+  {
+    header: "Status",
+    key: "status",
+    render: (record) => (
+      <Badge
+        variant={
+          record.status === "CONVERTED"
+            ? "success"
+            : record.status === "UNQUALIFIED"
+              ? "error"
+              : record.status === "QUALIFIED"
+                ? "blue"
+                : "neutral"
+        }
+      >
+        {record.status || "—"}
+      </Badge>
+    ),
+  },
 ];
 
 export default function LeadsPage() {
   const router = useRouter();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [data, setData] = useState<any[]>([]);
+  const [data, setData] = useState<LeadRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
+    let cancelled = false;
+
+    async function loadRecords() {
       try {
-        const response = await api.get("/api/v1/crm/sales/leads");
-        if (response.success) {
-          setData(response.data || []);
-        } else {
-          console.error("Failed to fetch:", response.message);
+        setLoading(true);
+        setError("");
+        const records = await fetchLeads();
+        if (!cancelled) setData(records);
+      } catch (err) {
+        if (!cancelled) {
+          setData([]);
+          setError(err instanceof Error ? err.message : "Failed to fetch leads.");
         }
-      } catch (error) {
-        console.error("Error fetching data:", error);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
+    }
+
+    void loadRecords();
+
+    return () => {
+      cancelled = true;
     };
-    fetchData();
   }, []);
+
+  const filteredData = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return data;
+
+    return data.filter((record) =>
+      `${record.firstName} ${record.lastName} ${record.email} ${record.phone} ${record.company} ${record.status}`
+        .toLowerCase()
+        .includes(term),
+    );
+  }, [data, searchTerm]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredData.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageData = filteredData.slice(
+    (safePage - 1) * itemsPerPage,
+    safePage * itemsPerPage,
+  );
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
-      <div className="mb-10 flex items-center justify-between">
+      <div className="mb-10 flex items-center justify-between gap-6">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Leads</h1>
-          <p className="text-xs font-medium text-slate-500">Manage sales leads and prospects.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            Leads
+          </h1>
+          <p className="text-xs font-medium text-slate-500">
+            Manage sales leads and prospects.
+          </p>
         </div>
 
-        <button onClick={() => router.push("/sales-crm/leads/manage?mode=create")} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-                                        >
-                                          <Plus size={16} strokeWidth={3} />
-                                          Create new
+        <button
+          type="button"
+          onClick={() => router.push("/sales-crm/leads/new")}
+          className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+        >
+          <Plus size={16} strokeWidth={3} />
+          Create new
         </button>
       </div>
 
-      <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+      {error && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {error}
+        </div>
+      )}
+
+      <div className="relative mb-6 max-w-lg">
+        <Search
+          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+          size={18}
+        />
         <input
-          type="text"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search Leads..."
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-slate-400"
+          onChange={(event) => {
+            setSearchTerm(event.target.value);
+            setCurrentPage(1);
+          }}
+          placeholder="Search leads..."
+          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
         />
       </div>
 
       {loading ? (
-        <div className="flex justify-center p-10"><div className="animate-spin h-6 w-6 border-2 border-indigo-600 border-t-transparent rounded-full"></div></div>
+        <div className="rounded-2xl border border-slate-100 bg-white px-6 py-20 text-center text-sm text-slate-400 shadow-sm">
+          Loading records...
+        </div>
       ) : (
         <DataTable
           columns={columns}
-          data={data}
-          currentPage={1}
-          totalPages={1}
-          onPageChange={() => {}}
-          totalItems={data.length}
-          itemsPerPage={10}
+          data={pageData}
+          currentPage={safePage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={filteredData.length}
+          itemsPerPage={itemsPerPage}
+          onEdit={(record) => router.push(`/sales-crm/leads/${record.id}`)}
         />
       )}
     </div>

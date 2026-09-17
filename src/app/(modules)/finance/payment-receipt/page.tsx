@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
+import { deletePaymentReceipt, fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
 
 export default function PaymentReceiptPage() {
   const router = useRouter();
@@ -17,7 +17,7 @@ export default function PaymentReceiptPage() {
   const itemsPerPage = 10;
 
   const columns: Column<any>[] = [
-    { header: "Receipt No", key: "receiptNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.receiptNo}</span> },
+    { header: "Receipt No", key: "receiptNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.receiptNo || "—"}</span> },
     { header: "Date", key: "receiptDate", className: "text-slate-500 font-semibold" },
     { header: "Customer", key: "customer", render: (item) => <span className="font-semibold text-slate-900">{item.customer?.name}</span> },
     { header: "Amount", key: "totalAmount", className: "text-slate-500 font-semibold" },
@@ -64,6 +64,21 @@ export default function PaymentReceiptPage() {
     } else if (item && item.id) {
       const modeQuery = mode === "view" ? "?mode=view" : "";
       router.push(`/finance/payment-receipt/${item.id}${modeQuery}`);
+    }
+  };
+
+  const handleDelete = async (item: any) => {
+    if (!item?.id) return;
+
+    const label = item.receiptNo || `#${item.id}`;
+    if (!confirm(`Are you sure you want to delete payment receipt ${label}?`)) return;
+
+    try {
+      await deletePaymentReceipt(item.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete payment receipt:", error);
+      alert(error instanceof Error ? error.message : "Failed to delete payment receipt");
     }
   };
 
@@ -121,6 +136,8 @@ export default function PaymentReceiptPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
+          onDelete={handleDelete}
+          showDeleteIcon
           onView={(item) => goToManage("view", item)}
           onPrint={(item) => window.open(`/print/finance/payment-receipt/${item.id}`, '_blank')}
         />

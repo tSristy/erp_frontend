@@ -1,0 +1,36 @@
+import { api } from "@/utils/api.service";
+import type { ServiceEstimateFormData, ServiceEstimateRecord } from "@/types/service-crm/service-estimate";
+
+const LIST_PATH = "/api/v1/crm/service/estimates";
+const WRITE_PATH = "/api/v1/crm/service/service-estimates";
+
+function normalizeList(data: unknown): ServiceEstimateRecord[] {
+  const payload = data as { content?: ServiceEstimateRecord[]; data?: ServiceEstimateRecord[] } | ServiceEstimateRecord[];
+  if (Array.isArray(payload)) return payload;
+  return payload?.content || payload?.data || [];
+}
+
+export async function fetchServiceEstimates(): Promise<ServiceEstimateRecord[]> {
+  const result = await api.get(LIST_PATH);
+  if (!result.success) throw new Error(result.message || "Failed to fetch service estimates");
+  return normalizeList(result.data);
+}
+
+export async function getServiceEstimateById(id: string | number): Promise<ServiceEstimateRecord> {
+  const records = await fetchServiceEstimates();
+  const record = records.find((item) => String(item.id) === String(id));
+  if (!record) throw new Error("Service estimate not found in the current API response");
+  return record;
+}
+
+export async function createServiceEstimate(data: ServiceEstimateFormData): Promise<ServiceEstimateRecord> {
+  const result = await api.post(WRITE_PATH, data);
+  if (!result.success) throw new Error(result.message || "Failed to create service estimate");
+  return result.data;
+}
+
+export async function updateServiceEstimate(id: string | number, data: ServiceEstimateFormData): Promise<ServiceEstimateRecord> {
+  const result = await api.put(`${WRITE_PATH}/${encodeURIComponent(String(id))}`, data);
+  if (!result.success) throw new Error(result.message || "Failed to update service estimate");
+  return result.data;
+}

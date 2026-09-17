@@ -552,7 +552,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                     <button
                       type="button"
                       onClick={() => removeDetail(detail.id)}
-                      className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                      className="erp-delete-icon-button"
                       aria-label={`Remove sales line ${index + 1}`}
                     >
                       <Trash2 size={16} />
@@ -701,7 +701,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                       <button
                         type="button"
                         onClick={() => removePayment(payment.id)}
-                        className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                        className="erp-delete-icon-button"
                         aria-label={`Remove payment ${index + 1}`}
                       >
                         <Trash2 size={16} />

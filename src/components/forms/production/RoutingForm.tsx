@@ -234,7 +234,7 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
                         </td>
                         {!isViewMode && (
                           <td className="py-2 pr-4 text-right">
-                            <button type="button" onClick={() => removeOperation(index)} className="rounded-lg p-2 text-slate-300 opacity-0 transition-all hover:bg-red-50 hover:text-red-500 group-hover:opacity-100">
+                            <button type="button" onClick={() => removeOperation(index)} className="erp-delete-icon-button opacity-0 group-hover:opacity-100">
                               <Trash2 size={16} />
                             </button>
                           </td>

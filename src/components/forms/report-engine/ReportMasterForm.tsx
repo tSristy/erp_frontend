@@ -218,7 +218,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
                     <button
                       type="button"
                       onClick={() => removeParameter(index)}
-                      className="absolute right-3 top-3 rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors"
+                      className="erp-delete-icon-button absolute right-3 top-3"
                     >
                       <Trash2 size={16} />
                     </button>

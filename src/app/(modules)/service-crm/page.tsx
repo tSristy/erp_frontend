@@ -1,9 +1,12 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { Headphones, CalendarClock, CheckCircle2, AlertCircle, ArrowRight, FileText } from "lucide-react";
+import { CalendarClock, CheckCircle2, AlertCircle, ArrowRight, FileText } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { api } from "@/utils/api.service";
+import { fetchServiceRequests } from "@/services/service-crm/service-request-service";
+import { fetchServiceEstimates } from "@/services/service-crm/service-estimate-service";
+import { fetchMaintenanceSchedules } from "@/services/service-crm/maintenance-schedule-service";
+import type { ServiceRequestRecord } from "@/types/service-crm/service-request";
 
 export default function ServiceCrmDashboard() {
   const router = useRouter();
@@ -14,29 +17,25 @@ export default function ServiceCrmDashboard() {
     resolvedRequests: 0,
     pendingEstimates: 0,
     upcomingMaintenance: 0,
-    recentRequests: [] as any[],
+    recentRequests: [] as ServiceRequestRecord[],
   });
 
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const [requestsRes, estimatesRes, schedulesRes] = await Promise.all([
-          api.get("/api/v1/crm/service/service-requests"),
-          api.get("/api/v1/crm/service/service-estimates"),
-          api.get("/api/v1/crm/service/maintenance-schedules")
+        const [requests, estimates, schedules] = await Promise.all([
+          fetchServiceRequests(),
+          fetchServiceEstimates(),
+          fetchMaintenanceSchedules(),
         ]);
 
-        const requests = requestsRes.success ? (requestsRes.data || []) : [];
-        const estimates = estimatesRes.success ? (estimatesRes.data || []) : [];
-        const schedules = schedulesRes.success ? (schedulesRes.data || []) : [];
-
-        const openRequests = requests.filter((r: any) => r.status === "OPEN" || r.status === "DIAGNOSIS" || r.status === "IN_PROGRESS" || r.status === "WAITING_PARTS").length;
-        const resolvedRequests = requests.filter((r: any) => r.status === "RESOLVED" || r.status === "CLOSED").length;
-        const pendingEstimates = estimates.filter((e: any) => e.status === "DRAFT" || e.status === "SENT").length;
-        const upcomingMaintenance = schedules.filter((m: any) => m.status === "SCHEDULED").length;
+        const openRequests = requests.filter((request) => request.status === "OPEN" || request.status === "DIAGNOSIS" || request.status === "IN_PROGRESS" || request.status === "WAITING_PARTS").length;
+        const resolvedRequests = requests.filter((request) => request.status === "RESOLVED" || request.status === "CLOSED").length;
+        const pendingEstimates = estimates.filter((estimate) => estimate.status === "DRAFT" || estimate.status === "SENT").length;
+        const upcomingMaintenance = schedules.filter((schedule) => schedule.status === "SCHEDULED").length;
 
         // Sort by ID descending as a proxy for newest
-        const recentRequests = [...requests].sort((a: any, b: any) => b.id - a.id).slice(0, 3);
+        const recentRequests = [...requests].sort((a, b) => Number(b.id) - Number(a.id)).slice(0, 3);
 
         setStats({
           openRequests,

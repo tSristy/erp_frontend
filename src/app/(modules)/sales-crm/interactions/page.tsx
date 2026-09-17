@@ -1,94 +1,177 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { api } from "@/utils/api.service";
+import type { InteractionRecord } from "@/types/sales-crm/interaction";
+import { fetchInteractions } from "@/services/sales-crm/interaction-service";
 
-import Link from "next/link";
-
-const columns: Column<any>[] = [
-  { header: "ID", key: "id", render: (record) => <span className="font-mono text-xs font-semibold text-slate-500">#{record.id}</span> },
-  { header: "Lead ID", key: "lead", render: (record) => <span className="text-slate-600">{record.lead?.id || record.leadId || '-'}</span> },
-  { header: "Opportunity ID", key: "opportunity", render: (record) => <span className="text-slate-600">{record.opportunity?.id || record.opportunityId || '-'}</span> },
-  { header: "Type", key: "type", render: (record) => <span className="font-semibold text-slate-900">{record.type}</span> },
-  { header: "Date", key: "interactionDate", render: (record) => <span className="text-slate-600">{record.interactionDate ? new Date(record.interactionDate).toLocaleString() : '-'}</span> },
+const columns: Column<InteractionRecord>[] = [
   {
-    header: "Action",
-    key: "action",
+    header: "ID",
+    key: "id",
     render: (record) => (
-      <div className="flex items-center gap-3">
-        <Link href={`/sales-crm/interactions/${record.id}`} className="text-indigo-600 hover:text-indigo-900 text-xs font-semibold">
-          Edit
-        </Link>
-      </div>
-    )
-  }
+      <span className="font-mono text-xs font-semibold text-slate-500">
+        #{record.id}
+      </span>
+    ),
+  },
+  {
+    header: "Lead ID",
+    key: "lead",
+    render: (record) => (
+      <span className="text-slate-600">
+        {record.lead?.id || record.leadId || "—"}
+      </span>
+    ),
+  },
+  {
+    header: "Opportunity ID",
+    key: "opportunity",
+    render: (record) => (
+      <span className="text-slate-600">
+        {record.opportunity?.id || record.opportunityId || "—"}
+      </span>
+    ),
+  },
+  {
+    header: "Type",
+    key: "type",
+    render: (record) => <Badge variant="blue">{record.type || "—"}</Badge>,
+  },
+  {
+    header: "Date",
+    key: "interactionDate",
+    render: (record) => (
+      <span className="text-slate-600">
+        {record.interactionDate
+          ? new Date(record.interactionDate).toLocaleString()
+          : "—"}
+      </span>
+    ),
+  },
+  {
+    header: "Notes",
+    key: "notes",
+    render: (record) => (
+      <span className="block max-w-xs truncate text-slate-600">
+        {record.notes || "—"}
+      </span>
+    ),
+  },
 ];
 
 export default function InteractionsPage() {
   const router = useRouter();
-  const [searchTerm, setSearchTerm] = useState("");
-  const [data, setData] = useState<any[]>([]);
+  const [data, setData] = useState<InteractionRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const itemsPerPage = 10;
 
   useEffect(() => {
-    const fetchData = async () => {
-      setLoading(true);
-      try {
-        const response = await api.get("/api/v1/crm/sales/interactions");
-        if (response.success) {
-          setData(response.data || []);
-        } else {
-          console.error("Failed to fetch:", response.message);
+    let cancelled = false;
+
+    fetchInteractions()
+      .then((records) => {
+        if (!cancelled) setData(records);
+      })
+      .catch((err) => {
+        if (!cancelled) {
+          setData([]);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to fetch interactions.",
+          );
         }
-      } catch (error) {
-        console.error("Error fetching data:", error);
-      } finally {
-        setLoading(false);
-      }
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
     };
-    fetchData();
   }, []);
+
+  const filteredData = useMemo(() => {
+    const term = searchTerm.trim().toLowerCase();
+    if (!term) return data;
+
+    return data.filter((record) =>
+      `${record.leadId ?? ""} ${record.opportunityId ?? ""} ${record.type} ${record.interactionDate} ${record.notes}`.toLowerCase().includes(term),
+    );
+  }, [data, searchTerm]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredData.length / itemsPerPage));
+  const safePage = Math.min(currentPage, totalPages);
+  const pageData = filteredData.slice(
+    (safePage - 1) * itemsPerPage,
+    safePage * itemsPerPage,
+  );
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
-      <div className="mb-10 flex items-center justify-between">
+      <div className="mb-10 flex items-center justify-between gap-6">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">Interactions</h1>
-          <p className="text-xs font-medium text-slate-500">Log customer calls, emails, and meetings.</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            Interactions
+          </h1>
+          <p className="text-xs font-medium text-slate-500">
+            Log customer calls, emails, meetings and notes.
+          </p>
         </div>
 
-        <button onClick={() => router.push("/sales-crm/interactions/manage?mode=create")} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-                                        >
-                                          <Plus size={16} strokeWidth={3} />
-                                          Create new
+        <button
+          type="button"
+          onClick={() => router.push("/sales-crm/interactions/new")}
+          className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+        >
+          <Plus size={16} strokeWidth={3} />
+          Create new
         </button>
       </div>
 
-      <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
+      {error && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {error}
+        </div>
+      )}
+
+      <div className="relative mb-6 max-w-lg">
+        <Search
+          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
+          size={18}
+        />
         <input
-          type="text"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
-          placeholder="Search Interactions..."
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-slate-400"
+          onChange={(event) => {
+            setSearchTerm(event.target.value);
+            setCurrentPage(1);
+          }}
+          placeholder="Search interactions..."
+          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
         />
       </div>
 
       {loading ? (
-        <div className="flex justify-center p-10"><div className="animate-spin h-6 w-6 border-2 border-indigo-600 border-t-transparent rounded-full"></div></div>
+        <div className="rounded-2xl border border-slate-100 bg-white px-6 py-20 text-center text-sm text-slate-400 shadow-sm">
+          Loading records...
+        </div>
       ) : (
         <DataTable
           columns={columns}
-          data={data}
-          currentPage={1}
-          totalPages={1}
-          onPageChange={() => {}}
-          totalItems={data.length}
-          itemsPerPage={10}
+          data={pageData}
+          currentPage={safePage}
+          totalPages={totalPages}
+          onPageChange={setCurrentPage}
+          totalItems={filteredData.length}
+          itemsPerPage={itemsPerPage}
+          onEdit={(record) => router.push(`/sales-crm/interactions/${record.id}`)}
         />
       )}
     </div>

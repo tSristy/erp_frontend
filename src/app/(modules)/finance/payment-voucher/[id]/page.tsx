@@ -1,13 +1,15 @@
 import PaymentVoucherForm from "@/components/forms/finance/PaymentVoucherForm";
 import type { FinanceFormMode } from "@/types/finance/finance";
 
-export default function EditPaymentVoucherPage({ 
-  params, 
-  searchParams 
-}: { 
-  params: { id: string }, 
-  searchParams: { mode?: string } 
+export default async function EditPaymentVoucherPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ mode?: string }>;
 }) {
-  const mode = (searchParams.mode as FinanceFormMode) || "edit";
-  return <PaymentVoucherForm mode={mode} id={params.id} />;
+  const [{ id }, query] = await Promise.all([params, searchParams]);
+  const mode = (query.mode as FinanceFormMode) || "edit";
+
+  return <PaymentVoucherForm mode={mode} id={id} />;
 }

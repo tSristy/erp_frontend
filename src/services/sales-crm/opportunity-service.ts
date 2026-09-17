@@ -1,0 +1,35 @@
+import { api } from "@/utils/api.service";
+import type { OpportunityFormData, OpportunityRecord } from "@/types/sales-crm/opportunity";
+
+const BASE_PATH = "/api/v1/crm/sales/opportunities";
+
+function normalizeList(data: unknown): OpportunityRecord[] {
+  const payload = data as { content?: OpportunityRecord[]; data?: OpportunityRecord[] } | OpportunityRecord[];
+  if (Array.isArray(payload)) return payload;
+  return payload?.content || payload?.data || [];
+}
+
+export async function fetchOpportunities(): Promise<OpportunityRecord[]> {
+  const result = await api.get(BASE_PATH);
+  if (!result.success) throw new Error(result.message || "Failed to fetch opportunities");
+  return normalizeList(result.data);
+}
+
+export async function getOpportunityById(id: string | number): Promise<OpportunityRecord> {
+  const records = await fetchOpportunities();
+  const record = records.find((item) => String(item.id) === String(id));
+  if (!record) throw new Error("Opportunity not found in the current API response");
+  return record;
+}
+
+export async function createOpportunity(data: OpportunityFormData): Promise<OpportunityRecord> {
+  const result = await api.post(BASE_PATH, data);
+  if (!result.success) throw new Error(result.message || "Failed to create opportunity");
+  return result.data;
+}
+
+export async function updateOpportunity(id: string | number, data: OpportunityFormData): Promise<OpportunityRecord> {
+  const result = await api.put(`${BASE_PATH}/${encodeURIComponent(String(id))}`, data);
+  if (!result.success) throw new Error(result.message || "Failed to update opportunity");
+  return result.data;
+}

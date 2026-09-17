@@ -627,7 +627,7 @@ function EmployeeManageForm({
                       <button
                         type="button"
                         onClick={() => removeEducationRow(index)}
-                        className="rounded-lg p-2 text-slate-400 transition-all hover:bg-red-50 hover:text-red-500"
+                        className="erp-delete-icon-button"
                       >
                         <Trash2 size={17} />
                       </button>
@@ -692,7 +692,7 @@ function EmployeeManageForm({
                       <button
                         type="button"
                         onClick={() => removeExperienceRow(index)}
-                        className="rounded-lg p-2 text-slate-400 transition-all hover:bg-red-50 hover:text-red-500"
+                        className="erp-delete-icon-button"
                       >
                         <Trash2 size={17} />
                       </button>
@@ -729,7 +729,7 @@ function EmployeeManageForm({
                       <button
                         type="button"
                         onClick={() => removeSalaryRow(index)}
-                        className="rounded-lg p-2 text-slate-400 transition-all hover:bg-red-50 hover:text-red-500"
+                        className="erp-delete-icon-button"
                       >
                         <Trash2 size={17} />
                       </button>

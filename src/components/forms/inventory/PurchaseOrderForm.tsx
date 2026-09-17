@@ -506,7 +506,7 @@ function PurchaseOrderDetailsSection({
           <div className="mb-5 flex items-center justify-between">
             <h4 className="text-xs font-black uppercase tracking-tight text-slate-700">Detail Line {index + 1}</h4>
             {!disabled && details.length > 1 && (
-              <button type="button" onClick={() => removeDetail(index)} className="rounded-lg p-2 text-red-500 hover:bg-red-50 hover:cursor-pointer">
+              <button type="button" onClick={() => removeDetail(index)} className="erp-delete-icon-button">
                 <Trash2 size={16} />
               </button>
             )}
@@ -625,7 +625,7 @@ function PurchaseOrderCosts({
                   onClick={() => removeCost(index)}
                   aria-label={`Delete cost row ${index + 1}`}
                   title="Delete cost row"
-                  className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-red-100 bg-white text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 hover:cursor-pointer"
+                  className="erp-delete-icon-button"
                 >
                   <Trash2 size={16} />
                 </button>

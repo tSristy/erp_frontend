@@ -207,7 +207,7 @@ function ListSection({ title, fields, data, disabled, onAdd, onRemove, onChange 
           <div key={item.id} className="p-4 bg-slate-50 rounded-xl">
             <div className="flex justify-between mb-4 text-xs font-bold uppercase text-slate-500">
               <span>Item #{idx + 1}</span>
-              {!disabled && data.length > 1 && <button type="button" onClick={() => onRemove(item.id)} className="text-red-500"><Trash2 size={16} /></button>}
+              {!disabled && data.length > 1 && <button type="button" onClick={() => onRemove(item.id)} className="erp-delete-icon-button"><Trash2 size={16} /></button>}
             </div>
             <div className="grid grid-cols-2 gap-4">
               {fields.map((f: any) => <Field key={f.key} field={f} value={item[f.key]} disabled={disabled} onChange={(v: any) => onChange(item.id, f.key, v)} />)}

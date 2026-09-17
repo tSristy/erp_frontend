@@ -440,7 +440,7 @@ export default function BillofmaterialsForm({
                     <button
                       type="button"
                       onClick={() => removeItem(item.clientKey)}
-                      className="rounded-lg p-2.5 text-rose-500 transition-colors hover:bg-rose-50"
+                      className="erp-delete-icon-button"
                       aria-label={`Remove component ${index + 1}`}
                     >
                       <Trash2 size={18} />

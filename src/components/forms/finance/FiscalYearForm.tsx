@@ -261,7 +261,7 @@ function FiscalYearManageForm({
                       <button
                         type="button"
                         onClick={() => removePeriodRow(index)}
-                        className="rounded-lg p-2 text-red-500 transition-all hover:bg-red-50"
+                        className="erp-delete-icon-button"
                       >
                         <Trash2 size={17} />
                       </button>

@@ -1,80 +1,202 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Save, Loader2, Plus, Trash2 } from "lucide-react";
-import { createServicePartsRequisition, updateServicePartsRequisition, ServicePartsRequisitionDetailFormData, fetchServiceRequestOptions } from "@/services/crm/service-crm-service";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  Boxes,
+  Loader2,
+  Plus,
+  Save,
+  Settings2,
+  Trash2,
+  Undo2,
+} from "lucide-react";
+import type {
+  ServicePartsRequisitionDetailFormData,
+  ServicePartsRequisitionFormData,
+} from "@/types/service-crm/service-parts-requisition";
+import {
+  createServicePartsRequisition,
+  getServicePartsRequisitionById,
+  updateServicePartsRequisition,
+} from "@/services/service-crm/service-parts-requisition-service";
+import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
-export default function ManageServicepartsrequisitionsPage(props: { mode?: string, id?: string | null }) {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const searchMode = searchParams.get("mode");
-  const mode = searchMode || props.mode || "create";
-  
-  const effectiveId = (props.id === "manage" || props.id === "new") ? null : props.id;
+const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
-  const [formData, setFormData] = useState({
+type PartsFormProps = {
+  mode?: "create" | "edit";
+  id?: string | null;
+};
+
+type PartsFormState = {
+  serviceRequestId: string;
+  requestedById: string;
+  warehouseId: string;
+  status: string;
+  details: ServicePartsRequisitionDetailFormData[];
+};
+
+export default function ServicepartsrequisitionsForm({
+  mode = "create",
+  id = null,
+}: PartsFormProps) {
+  const router = useRouter();
+  const isEditMode = mode === "edit";
+
+  const [formData, setFormData] = useState<PartsFormState>({
     serviceRequestId: "",
     requestedById: "",
     warehouseId: "",
     status: "REQUESTED",
-    details: [] as ServicePartsRequisitionDetailFormData[]
+    details: [],
   });
-  
-  const [productOptions, setProductOptions] = useState<{value: string, label: string}[]>([]);
-  const [warehouseOptions, setWarehouseOptions] = useState<{value: string, label: string}[]>([]);
+  const [productOptions, setProductOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
+  const [warehouseOptions, setWarehouseOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
+  const [serviceRequestOptions, setServiceRequestOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
+  const [loadingRecord, setLoadingRecord] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
 
-  const [serviceRequestOptions, setServiceRequestOptions] = useState<{value: string, label: string}[]>([]);
-
   useEffect(() => {
+    let cancelled = false;
+
     Promise.all([
       fetchProductOptions(),
       fetchWarehouseOptions(),
-      fetchServiceRequestOptions()
+      fetchServiceRequestOptions(),
     ])
       .then(([products, warehouses, requests]) => {
-        setProductOptions(products);
-        setWarehouseOptions(warehouses);
-        setServiceRequestOptions(requests);
+        if (!cancelled) {
+          setProductOptions(products);
+          setWarehouseOptions(warehouses);
+          setServiceRequestOptions(requests);
+        }
       })
-      .catch(console.error)
-      .finally(() => setLoadingOptions(false));
+      .catch((err) =>
+        console.error("Failed to load parts requisition options", err),
+      )
+      .finally(() => {
+        if (!cancelled) setLoadingOptions(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
-  const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadRecord() {
+      if (!isEditMode || !id) {
+        setLoadingRecord(false);
+        return;
+      }
+
+      try {
+        setLoadingRecord(true);
+        const record = await getServicePartsRequisitionById(id);
+
+        if (!cancelled) {
+          setFormData({
+            serviceRequestId:
+              (record.serviceRequestId ?? record.serviceRequest?.id) == null
+                ? ""
+                : String(record.serviceRequestId ?? record.serviceRequest?.id),
+            requestedById:
+              record.requestedById == null ? "" : String(record.requestedById),
+            warehouseId:
+              (record.warehouseId ?? record.warehouse?.id) == null
+                ? ""
+                : String(record.warehouseId ?? record.warehouse?.id),
+            status: record.status || "REQUESTED",
+            details: Array.isArray(record.details)
+              ? record.details.map((detail) => ({
+                  id: detail.id,
+                  productId: detail.productId ?? "",
+                  quantityRequested: detail.quantityRequested ?? 1,
+                  quantityIssued: detail.quantityIssued ?? 0,
+                }))
+              : [],
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to load parts requisition.",
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadingRecord(false);
+      }
+    }
+
+    void loadRecord();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode]);
+
+  const handleChange = (
+    event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
+  ) => {
+    setFormData((previous) => ({
+      ...previous,
+      [event.target.name]: event.target.value,
+    }));
   };
 
   const handleAddRow = () => {
-    setFormData({
-      ...formData,
+    setFormData((previous) => ({
+      ...previous,
       details: [
-        ...formData.details,
+        ...previous.details,
         {
           productId: "",
           quantityRequested: 1,
-          quantityIssued: 0
-        }
-      ]
-    });
+          quantityIssued: 0,
+        },
+      ],
+    }));
   };
 
   const handleRemoveRow = (index: number) => {
-    const newDetails = [...formData.details];
-    newDetails.splice(index, 1);
-    setFormData({ ...formData, details: newDetails });
+    setFormData((previous) => ({
+      ...previous,
+      details: previous.details.filter(
+        (_, currentIndex) => currentIndex !== index,
+      ),
+    }));
   };
 
-  const handleDetailChange = (index: number, field: keyof ServicePartsRequisitionDetailFormData, value: any) => {
-    const newDetails = [...formData.details];
-    const row: any = { ...newDetails[index], [field]: value };
-    newDetails[index] = row;
-    setFormData({ ...formData, details: newDetails });
+  const handleDetailChange = (
+    index: number,
+    field: keyof ServicePartsRequisitionDetailFormData,
+    value: string | number,
+  ) => {
+    setFormData((previous) => {
+      const details = [...previous.details];
+      details[index] = {
+        ...details[index],
+        [field]: value,
+      } as ServicePartsRequisitionDetailFormData;
+
+      return { ...previous, details };
+    });
   };
 
   const handleSave = async () => {
@@ -87,198 +209,317 @@ export default function ManageServicepartsrequisitionsPage(props: { mode?: strin
     setError("");
 
     try {
-      const payload: any = {
-        ...formData,
-        serviceRequestId: parseInt(formData.serviceRequestId),
-        requestedById: formData.requestedById ? parseInt(formData.requestedById) : null,
-        warehouseId: formData.warehouseId ? parseInt(formData.warehouseId) : null,
-        details: formData.details.map(d => ({
-          ...d,
-          productId: d.productId ? parseInt(String(d.productId)) : null
-        }))
+      const payload: ServicePartsRequisitionFormData = {
+        serviceRequestId: Number(formData.serviceRequestId),
+        requestedById: formData.requestedById
+          ? Number(formData.requestedById)
+          : null,
+        warehouseId: formData.warehouseId ? Number(formData.warehouseId) : null,
+        status: formData.status as ServicePartsRequisitionFormData["status"],
+        details: formData.details.map((detail) => ({
+          ...detail,
+          productId: detail.productId ? Number(detail.productId) : null,
+        })),
       };
 
-      if (mode === "edit" && effectiveId) {
-        await updateServicePartsRequisition(effectiveId, payload);
+      if (isEditMode && id) {
+        await updateServicePartsRequisition(id, payload);
       } else {
         await createServicePartsRequisition(payload);
       }
-      
-      router.back();
+
+      router.push("/service-crm/servicepartsrequisitions");
     } catch (err) {
       console.error(err);
-      setError("Failed to save. Please try again.");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Failed to save parts requisition.",
+      );
     } finally {
       setIsSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 p-10 font-sans">
-      <div className="mx-auto max-w-4xl rounded-2xl bg-white p-8 shadow-sm border border-slate-100">
-        <div className="mb-8 flex items-center justify-between">
-          <div className="flex items-center gap-4">
-            <button onClick={() => router.back()} className="rounded-full p-2 hover:bg-slate-100 text-slate-500 transition-colors">
-              <ArrowLeft size={20} />
-            </button>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">
-              {mode === "create" ? "Create Parts Requisition" : "Edit Parts Requisition"}
-            </h1>
-          </div>
+    <div className="min-h-screen bg-white px-10 pb-36 font-sans">
+      <div className="sticky left-0 right-0 top-0 z-10 flex items-center justify-between bg-white py-10">
+        <div>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+            {isEditMode ? "Edit Parts Requisition" : "Create Parts Requisition"}
+          </h1>
+          <p className="text-xs font-medium text-slate-500">
+            Service CRM · Parts Requisition
+          </p>
+        </div>
+
+        <div className="flex items-center gap-3">
           <button
-            onClick={handleSave}
-            disabled={isSubmitting}
-            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white transition-all hover:bg-indigo-700 shadow-md shadow-indigo-600/10 disabled:opacity-50 disabled:cursor-not-allowed"
+            type="button"
+            onClick={() => router.push("/service-crm/servicepartsrequisitions")}
+            className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
           >
-            {isSubmitting ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-            {isSubmitting ? "Saving..." : "Save"}
+            <Undo2 size={16} />
+            Discard
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleSave()}
+            disabled={isSubmitting || loadingRecord}
+            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
+          >
+            {isSubmitting ? (
+              <Loader2 size={16} className="animate-spin" />
+            ) : (
+              <Save size={16} />
+            )}
+            {isSubmitting ? "Saving..." : isEditMode ? "Update now" : "Save now"}
           </button>
         </div>
-
-        {error && (
-          <div className="mb-6 rounded-lg bg-red-50 p-4 text-sm text-red-600 border border-red-100">
-            {error}
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-10">
-          <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Service Request</label>
-            <select
-              name="serviceRequestId"
-              value={formData.serviceRequestId}
-              onChange={handleChange}
-              disabled={loadingOptions}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
-            >
-              <option value="">Select Service Request...</option>
-              {serviceRequestOptions.map(opt => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Requested By (Employee ID)</label>
-            <input
-              type="number"
-              name="requestedById"
-              value={formData.requestedById}
-              onChange={handleChange}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
-              placeholder="Employee ID"
-            />
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Warehouse</label>
-            <select 
-              name="warehouseId"
-              value={formData.warehouseId}
-              onChange={handleChange}
-              disabled={loadingOptions}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
-            >
-              <option value="">Select Warehouse...</option>
-              {warehouseOptions.map(opt => (
-                <option key={opt.value} value={opt.value}>{opt.label}</option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Status</label>
-            <select 
-              name="status"
-              value={formData.status}
-              onChange={handleChange}
-              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
-            >
-              <option value="REQUESTED">Requested</option>
-              <option value="PARTIALLY_ISSUED">Partially Issued</option>
-              <option value="ISSUED">Issued</option>
-              <option value="CANCELLED">Cancelled</option>
-            </select>
-          </div>
-        </div>
-
-        <div className="mb-6">
-          <div className="flex items-center justify-between mb-4">
-            <h2 className="text-lg font-bold text-slate-900">Requisition Details (Parts)</h2>
-            <button 
-              onClick={handleAddRow}
-              className="flex items-center gap-2 text-sm font-bold text-indigo-600 hover:text-indigo-800 transition-colors"
-            >
-              <Plus size={16} /> Add Row
-            </button>
-          </div>
-
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm whitespace-nowrap">
-              <thead className="bg-slate-50 text-slate-500">
-                <tr>
-                  <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs w-1/2">Product</th>
-                  <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Qty Requested</th>
-                  <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs">Qty Issued</th>
-                  <th className="px-4 py-3 font-bold uppercase tracking-wider text-xs"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {formData.details.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="px-4 py-8 text-center text-slate-500">
-                      No parts added yet. Click "Add Row" to request parts.
-                    </td>
-                  </tr>
-                ) : formData.details.map((row, idx) => (
-                  <tr key={idx} className="hover:bg-slate-50/50">
-                    <td className="px-4 py-3">
-                      <select
-                        value={row.productId || ""}
-                        onChange={(e) => handleDetailChange(idx, 'productId', e.target.value)}
-                        disabled={loadingOptions}
-                        className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400 disabled:opacity-50"
-                      >
-                        <option value="">Select Part...</option>
-                        {productOptions.map(opt => (
-                          <option key={opt.value} value={opt.value}>{opt.label}</option>
-                        ))}
-                      </select>
-                    </td>
-                    <td className="px-4 py-3">
-                      <input
-                        type="number"
-                        min="1"
-                        value={row.quantityRequested}
-                        onChange={(e) => handleDetailChange(idx, 'quantityRequested', e.target.value)}
-                        className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400"
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <input
-                        type="number"
-                        min="0"
-                        value={row.quantityIssued}
-                        onChange={(e) => handleDetailChange(idx, 'quantityIssued', e.target.value)}
-                        className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400"
-                      />
-                    </td>
-                    <td className="px-4 py-3">
-                      <button 
-                        onClick={() => handleRemoveRow(idx)}
-                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition-colors"
-                      >
-                        <Trash2 size={16} />
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-
       </div>
+
+      {error && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {error}
+        </div>
+      )}
+
+      {loadingRecord ? (
+        <div className="py-20 text-center text-sm text-slate-400">
+          Loading parts requisition...
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
+          <div className="space-y-6 lg:col-span-8">
+            <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+              <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
+                <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                  <Boxes size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                    Requisition Information
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Link the requisition to a service request and requesting employee.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div>
+                  <label className={labelClasses}>Service Request</label>
+                  <select
+                    name="serviceRequestId"
+                    value={formData.serviceRequestId}
+                    onChange={handleChange}
+                    disabled={loadingOptions}
+                    className={inputClasses}
+                  >
+                    <option value="">Select Service Request...</option>
+                    {serviceRequestOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClasses}>
+                    Requested By (Employee ID)
+                  </label>
+                  <input
+                    type="number"
+                    name="requestedById"
+                    value={formData.requestedById}
+                    onChange={handleChange}
+                    className={inputClasses}
+                    placeholder="Employee ID"
+                  />
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
+              <div className="mb-8 flex items-center justify-between gap-4 border-b border-slate-50 pb-4">
+                <div className="flex items-center gap-2">
+                  <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                    <Boxes size={18} />
+                  </div>
+                  <div>
+                    <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                      Requisition Details
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Add the parts and requested quantities for this service job.
+                    </p>
+                  </div>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={handleAddRow}
+                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50"
+                >
+                  <Plus size={15} />
+                  Add Row
+                </button>
+              </div>
+
+              {formData.details.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 px-6 py-10 text-center text-sm text-slate-400">
+                  No parts added yet. Add a row to request parts.
+                </div>
+              ) : (
+                <div className="overflow-x-auto rounded-xl border border-slate-100">
+                  <table className="w-full min-w-[720px] text-left text-sm">
+                    <thead className="border-b border-slate-100 bg-slate-50/70">
+                      <tr>
+                        <th className="w-1/2 px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Product
+                        </th>
+                        <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Qty Requested
+                        </th>
+                        <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Qty Issued
+                        </th>
+                        <th className="px-4 py-3" />
+                      </tr>
+                    </thead>
+
+                    <tbody className="divide-y divide-slate-100">
+                      {formData.details.map((row, index) => (
+                        <tr
+                          key={row.id ?? index}
+                          className="hover:bg-slate-50/40"
+                        >
+                          <td className="px-4 py-3">
+                            <select
+                              value={row.productId || ""}
+                              onChange={(event) =>
+                                handleDetailChange(
+                                  index,
+                                  "productId",
+                                  event.target.value,
+                                )
+                              }
+                              disabled={loadingOptions}
+                              className={inputClasses}
+                            >
+                              <option value="">Select Part...</option>
+                              {productOptions.map((option) => (
+                                <option key={option.value} value={option.value}>
+                                  {option.label}
+                                </option>
+                              ))}
+                            </select>
+                          </td>
+
+                          <td className="px-4 py-3">
+                            <input
+                              type="number"
+                              min="1"
+                              value={row.quantityRequested}
+                              onChange={(event) =>
+                                handleDetailChange(
+                                  index,
+                                  "quantityRequested",
+                                  event.target.value,
+                                )
+                              }
+                              className={inputClasses}
+                            />
+                          </td>
+
+                          <td className="px-4 py-3">
+                            <input
+                              type="number"
+                              min="0"
+                              value={row.quantityIssued}
+                              onChange={(event) =>
+                                handleDetailChange(
+                                  index,
+                                  "quantityIssued",
+                                  event.target.value,
+                                )
+                              }
+                              className={inputClasses}
+                            />
+                          </td>
+
+                          <td className="px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => handleRemoveRow(index)}
+                              title="Delete row"
+                              className="erp-delete-icon-button"
+                            >
+                              <Trash2 size={16} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          </div>
+
+          <aside className="lg:col-span-4">
+            <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
+              <div className="mb-3 flex items-center gap-2">
+                <Settings2 size={18} className="text-accent-blue" />
+                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                  Requisition Setup
+                </h3>
+              </div>
+
+              <p className="mb-5 text-xs leading-relaxed text-slate-500">
+                Select the warehouse and current requisition status.
+              </p>
+
+              <div className="space-y-5">
+                <div>
+                  <label className={labelClasses}>Warehouse</label>
+                  <select
+                    name="warehouseId"
+                    value={formData.warehouseId}
+                    onChange={handleChange}
+                    disabled={loadingOptions}
+                    className={inputClasses}
+                  >
+                    <option value="">Select Warehouse...</option>
+                    {warehouseOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClasses}>Status</label>
+                  <select
+                    name="status"
+                    value={formData.status}
+                    onChange={handleChange}
+                    className={inputClasses}
+                  >
+                    <option value="REQUESTED">Requested</option>
+                    <option value="PARTIALLY_ISSUED">Partially Issued</option>
+                    <option value="ISSUED">Issued</option>
+                    <option value="CANCELLED">Cancelled</option>
+                  </select>
+                </div>
+              </div>
+            </section>
+          </aside>
+        </div>
+      )}
     </div>
   );
 }

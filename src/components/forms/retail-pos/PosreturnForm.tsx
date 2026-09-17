@@ -544,7 +544,7 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
                       <button
                         type="button"
                         onClick={() => removePayment(payment.id)}
-                        className="rounded-lg p-2 text-red-500 hover:bg-red-50"
+                        className="erp-delete-icon-button"
                         aria-label={`Remove refund ${index + 1}`}
                       >
                         <Trash2 size={16} />

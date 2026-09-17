@@ -102,7 +102,7 @@ export default function WorkflowdefinitionsPage() {
                             </button>
                             <button
                               onClick={() => item.id && handleDelete(item.id)}
-                              className="rounded-lg p-2 text-slate-400 hover:bg-red-50 hover:text-red-600 transition-all"
+                              className="erp-delete-icon-button"
                             >
                               <Trash2 size={16} />
                             </button>

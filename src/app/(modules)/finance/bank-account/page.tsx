@@ -152,7 +152,7 @@ export default function BankAccountListPage() {
                         </Link>
                         <button
                           onClick={() => handleDelete(record.id!)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600"
+                          className="erp-delete-icon-button"
                         >
                           <Trash2 size={16} />
                         </button>

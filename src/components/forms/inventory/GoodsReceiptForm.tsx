@@ -459,7 +459,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                           onClick={() => removeDetailRow(index)}
                           aria-label={`Delete receipt line ${index + 1}`}
                           title="Delete receipt line"
-                          className="rounded-lg p-2 text-red-500 transition-colors hover:bg-red-50 hover:text-red-600 hover:cursor-pointer"
+                          className="erp-delete-icon-button"
                         >
                           <Trash2 size={16} />
                         </button>

@@ -21,17 +21,18 @@ interface DataTableProps<T> {
   onEdit?: (item: T) => void;
   onView?: (item: T) => void;
   onDelete?: (item: T) => void;
+  showDeleteIcon?: boolean;
   onPrint?: (item: T) => void;
   onPost?: (item: T) => void;
 }
 
 export function DataTable<T extends { id: string | number }>({ 
-  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, onView, onDelete, onPrint, onPost 
+  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, onView, onDelete, showDeleteIcon = false, onPrint, onPost 
 }: DataTableProps<T>) {
   const [openMenuId, setOpenMenuId] = useState<string | number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const hasDropdownActions = Boolean(onView || onDelete || onPrint || onPost);
-  const hasRowActions = Boolean(onEdit || hasDropdownActions);
+  const hasDropdownActions = Boolean(onView || (onDelete && !showDeleteIcon) || onPrint || onPost);
+  const hasRowActions = Boolean(onEdit || (onDelete && showDeleteIcon) || hasDropdownActions);
 
   useEffect(() => {
     const handleClick = (e: MouseEvent) => {
@@ -71,6 +72,17 @@ export function DataTable<T extends { id: string | number }>({
                   <td className="px-4 py-4 text-right relative">
                     <div className="flex items-center justify-end gap-1">
                       {onEdit && <button onClick={() => onEdit(item)} className="p-2 text-slate-400 hover:text-accent-blue rounded-lg hover:cursor-pointer"><Edit2 size={16} /></button>}
+                      {onDelete && showDeleteIcon && (
+                        <button
+                          type="button"
+                          onClick={() => onDelete(item)}
+                          title="Delete"
+                          aria-label="Delete"
+                          className="erp-delete-icon-button"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      )}
                       {hasDropdownActions && (
                         <button onClick={() => setOpenMenuId(openMenuId === item.id ? null : item.id)} className={`p-2 hover:cursor-pointer rounded-lg ${openMenuId === item.id ? 'bg-slate-100 text-slate-900' : 'text-slate-400 hover:text-slate-900'}`}><MoreVertical size={18} /></button>
                       )}
@@ -80,7 +92,7 @@ export function DataTable<T extends { id: string | number }>({
                         {onView && <button onClick={() => onView(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><Eye size={14} className="text-slate-400" /> Details</button>}
                         {onPost && <button onClick={() => onPost(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><path d="M5 12l5 5l10 -10"></path></svg> Post</button>}
                         {onPrint && <button onClick={() => onPrint(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><Printer size={14} className="text-slate-400" /> Print</button>}
-                        {onDelete && <button onClick={() => onDelete(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2 hover:cursor-pointer"><Trash2 size={14} /> Delete</button>}
+                        {onDelete && !showDeleteIcon && <button onClick={() => onDelete(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2 hover:cursor-pointer"><Trash2 size={14} /> Delete</button>}
                       </div>
                     )}
                   </td>

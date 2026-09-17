@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus } from "lucide-react";
+import { AlertCircle, ChevronDown, Package, Save, Trash2, Undo2, Plus } from "lucide-react";
 import type { StockTransferFormData, InventoryFieldConfig, InventorySelectOption, StockTransferDetailFormData } from "@/types/inventory/inventory";
 import { emptyStockTransferFormData, inventorySelectOptions, createStockTransferDetail } from "@/services/inventory/inventory-service";
 import { buildStockTransferPayload, completeStockTransfer, createStockTransfer, getStockTransferById } from "@/services/inventory/stock-transfer-service";
@@ -409,11 +409,31 @@ function StockTransferDetailsSection({
   const updateDetail = (index: number, patch: Partial<StockTransferDetailFormData>) => {
     onChange(details.map((detail, current) => (current === index ? { ...detail, ...patch } : detail)));
   };
+  const removeDetail = (index: number) => {
+    onChange(details.filter((_, current) => current !== index));
+  };
 
   return (
     <DynamicCard title="Transfer Details" onAdd={disabled ? undefined : addDetail}>
       {details.map((detail, index) => (
-        <div key={detail.id} className="grid grid-cols-1 gap-4 rounded-2xl border border-slate-100 bg-slate-50/40 p-5 md:grid-cols-3">
+        <div key={detail.id} className="rounded-2xl border border-slate-100 bg-slate-50/40 p-5">
+          <div className="mb-5 flex items-center justify-between">
+            <h4 className="text-xs font-black uppercase tracking-tight text-slate-700">
+              Transfer Line {index + 1}
+            </h4>
+            {!disabled && (
+              <button
+                type="button"
+                onClick={() => removeDetail(index)}
+                aria-label={`Delete transfer line ${index + 1}`}
+                title="Delete transfer line"
+                className="erp-delete-icon-button"
+              >
+                <Trash2 size={16} />
+              </button>
+            )}
+          </div>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
           <SmallSelect
             label="Product"
             value={detail.product}
@@ -448,6 +468,7 @@ function StockTransferDetailsSection({
             value={detail.lineTotal}
             disabled={disabled}
             onChange={(value) => updateDetail(index, { lineTotal: value })} />
+          </div>
         </div>
       ))}
     </DynamicCard>
