@@ -133,6 +133,7 @@ export const emptyPurchaseInvoiceFormData: PurchaseInvoiceFormData = {
   discountAmount: "0",
   status: "DRAFT",
   remarks: "",
+  details: [],
 };
 
 export const purchaseInvoiceStatusOptions = [
@@ -141,6 +142,18 @@ export const purchaseInvoiceStatusOptions = [
   { value: "PAID", label: "Paid" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
+
+export function createPurchaseInvoiceDetail(id: string | number) {
+  return {
+    id,
+    product: "",
+    variant: "",
+    variantId: "",
+    quantity: "",
+    unitPrice: "",
+    lineTotal: "",
+  };
+}
 
 export function mapPurchaseInvoiceRecord(record: unknown, index = 0): PurchaseInvoiceRecord {
   const item = (record || {}) as UnknownRecord;
@@ -161,6 +174,8 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
   const vendor = item.vendor ?? item.businessPartner ?? item.supplier;
   const grn = item.goodsReceipt as any;
   const po = item.purchaseOrder ?? grn?.purchaseOrder;
+  const details = Array.isArray(item.details) ? item.details : [];
+  
   return {
     invoiceNo: toStringValue(item.invoiceNo ?? item.billNo ?? item.code),
     invoiceDate: toStringValue(item.invoiceDate ?? item.billDate ?? item.postingDate, new Date().toISOString().split("T")[0]),
@@ -172,6 +187,15 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
     discountAmount: toStringValue(item.discountAmount, "0"),
     status: toStringValue(item.status, "DRAFT"),
     remarks: toStringValue(item.remarks ?? item.description),
+    details: details.map((d: any) => ({
+      id: d.id,
+      product: readEntityValue(d.product, ["id"]),
+      variant: d.variant?.sku ? `${d.variant.sku} - ${d.variant.attributesJson}` : "",
+      variantId: readEntityValue(d.variant, ["id"]),
+      quantity: toStringValue(d.quantity, "0"),
+      unitPrice: toStringValue(d.unitPrice, "0"),
+      lineTotal: toStringValue(d.lineTotal, "0"),
+    })),
   };
 }
 
@@ -190,6 +214,13 @@ export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): 
     discountAmount: toNullableNumber(formData.discountAmount),
     status: toNullableString(formData.status),
     remarks: toNullableString(formData.remarks),
+    details: formData.details.map((detail) => ({
+      product: toEntityReference(detail.product),
+      variant: toEntityReference(detail.variantId),
+      quantity: toNullableNumber(detail.quantity),
+      unitPrice: toNullableNumber(detail.unitPrice),
+      lineTotal: toNullableNumber(detail.lineTotal),
+    })),
   });
 }
 

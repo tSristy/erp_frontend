@@ -8,6 +8,16 @@ export interface PurchaseInvoiceRecord {
   status: string;
 }
 
+export interface PurchaseInvoiceDetailFormData {
+  id: string | number;
+  product: string;
+  variant: string;
+  variantId: string;
+  quantity: string;
+  unitPrice: string;
+  lineTotal: string;
+}
+
 export interface PurchaseInvoiceFormData {
   invoiceNo: string;
   invoiceDate: string;
@@ -19,6 +29,16 @@ export interface PurchaseInvoiceFormData {
   discountAmount: string;
   status: string;
   remarks: string;
+  details: PurchaseInvoiceDetailFormData[];
+}
+
+export interface PurchaseInvoiceDetailPayload {
+  id?: number;
+  product?: { id: number };
+  variant?: { id: number };
+  quantity?: number;
+  unitPrice?: number;
+  lineTotal?: number;
 }
 
 export interface PurchaseInvoicePayload {
@@ -35,4 +55,5 @@ export interface PurchaseInvoicePayload {
   discountAmount?: number;
   status?: string;
   remarks?: string;
+  details?: PurchaseInvoiceDetailPayload[];
 }
