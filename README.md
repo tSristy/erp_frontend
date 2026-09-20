@@ -1,5 +1,3 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
-
 ## Getting Started
 
 First, run the development server:
@@ -55,6 +53,9 @@ Enter the Freight amount.
 Why? Because this invoice is purely a "Service Invoice" for the freight cost. It is not an invoice for the physical items you bought. The only place you link this shipping invoice to the physical goods is inside the Landed Cost Voucher (using that "Related Invoice" dropdown we talked about earlier).
 #
 
+Because LandedCostVoucher handles all post-purchase cost additions, you should strictly use the PurchaseOrderDetailCost strategy (as outlined in my previous VAT implementation guide) only for costs/deductions applied by the primary supplier on the original invoice (like VAT, VDS, and TDS).
+
+Do not mix freight or customs duties into PurchaseOrderDetailCost. Let the PurchaseOrder reflect the net payable to the main supplier, and use LandedCostVoucher afterward to load shipping/customs costs onto the inventory valuation.
 
 # Manufacturing Concept
 Here is a practical set of example data you can use to test the new Manufacturing setup. Let's assume you are manufacturing a Wooden Chair.

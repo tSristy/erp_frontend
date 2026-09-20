@@ -20,6 +20,7 @@ import {
   updateSalesInvoice,
 } from "@/services/sales/sales-invoice-service";
 import { getDelivery } from "@/services/sales/delivery-service";
+import DiscountsManager from "./DiscountsManager";
 
 type SalesFormMode = "create" | "edit" | "view";
 
@@ -262,7 +263,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         key: "totalAmount",
         label: isCreditMemo ? "Credit Amount" : "Total Amount",
         type: "number",
-        readOnly: isCreditMemo,
+        readOnly: true,
       },
       { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
     ];
@@ -423,6 +424,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           productName: detail.productName,
           quantity: invoiceQuantity,
           unitPrice,
+          discounts: [],
           lineTotal: invoiceQuantity * unitPrice,
         };
       });
@@ -458,16 +460,17 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       setFormData((previous) => {
         if (String(previous.deliveryNote || "") !== selectedDeliveryId) return previous;
 
-        const totalAmount = deliveryDetails.reduce(
+        const subTotal = deliveryDetails.reduce(
           (total, detail) => total + Number(detail.lineTotal ?? 0),
           0,
         );
+        const globalDiscount = previous.discounts?.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) || 0;
 
         return {
           ...previous,
           customer: delivery.customer || previous.customer,
           warehouse: delivery.warehouse || previous.warehouse,
-          totalAmount,
+          totalAmount: subTotal - globalDiscount,
           details: deliveryDetails.length
             ? deliveryDetails
             : [createSalesInvoiceDetail(Date.now())],
@@ -492,12 +495,24 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         customer: "",
         warehouse: "",
         totalAmount: 0,
+        discounts: [],
         details: [createSalesInvoiceDetail(Date.now())],
       }));
       return;
     }
 
-    setFormData((previous) => ({ ...previous, [key]: value }));
+    setFormData((previous) => {
+      const updated = { ...previous, [key]: value };
+      if (key === "discounts") {
+        const subTotal = updated.details.reduce(
+          (total, detail) => total + Number(detail.lineTotal ?? 0),
+          0,
+        );
+        const globalDiscount = Array.isArray(value) ? value.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
+        updated.totalAmount = subTotal - globalDiscount;
+      }
+      return updated;
+    });
 
     if (key === "deliveryNote") {
       const selectedDeliveryId = String(value ?? "");
@@ -521,7 +536,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     key: K,
     value: SalesInvoiceDetailFormData[K],
   ) => {
-    if (isCreditMemo && ["product", "quantity", "unitPrice", "lineTotal"].includes(String(key))) {
+    if (isCreditMemo && ["product", "quantity", "unitPrice", "discounts", "lineTotal"].includes(String(key))) {
       return;
     }
 
@@ -529,18 +544,21 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
         const updated = { ...detail, [key]: value };
-        if (key === "quantity" || key === "unitPrice") {
+        if (key === "quantity" || key === "unitPrice" || key === "discounts") {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
-          return { ...updated, lineTotal: quantity * unitPrice };
+          const lineDiscount = updated.discounts?.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) || 0;
+          return { ...updated, lineTotal: (quantity * unitPrice) - lineDiscount };
         }
         return updated;
       });
 
-      const totalAmount = details.reduce(
+      const subTotal = details.reduce(
         (total, detail) => total + Number(detail.lineTotal ?? 0),
         0,
       );
+      const globalDiscount = previous.discounts?.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) || 0;
+      const totalAmount = subTotal - globalDiscount;
 
       return { ...previous, details, totalAmount };
     });
@@ -559,10 +577,12 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
       const safeDetails = details.length > 0 ? details : [createSalesInvoiceDetail(1)];
-      const totalAmount = safeDetails.reduce(
+      const subTotal = safeDetails.reduce(
         (total, detail) => total + Number(detail.lineTotal ?? 0),
         0,
       );
+      const globalDiscount = previous.discounts?.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) || 0;
+      const totalAmount = subTotal - globalDiscount;
 
       return {
         ...previous,
@@ -666,15 +686,20 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
   }
 
   return (
-    <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
-      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
-        <div>
-          <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
-          <p className="text-xs font-medium text-slate-500">
-            {isCreditMemo
-              ? "Create and post a Credit Memo from a confirmed Inbound Return Delivery."
-              : "Create invoice from delivery note details."}
-          </p>
+    <form onSubmit={handleSubmit} className="min-h-screen bg-slate-50 px-6 pb-28 font-sans lg:px-10">
+      <div className="sticky top-0 z-10 mx-auto flex items-center justify-between bg-slate-50 py-8">
+        <div className="flex items-center gap-3">
+          <div className="rounded-xl bg-accent-blue p-3 text-white">
+            <Package size={22} />
+          </div>
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1>
+            <p className="text-xs font-medium text-slate-500">
+              {isCreditMemo
+                ? "Create and post a Credit Memo from a confirmed Inbound Return Delivery."
+                : "Create invoice from delivery note details."}
+            </p>
+          </div>
         </div>
 
         <div className="flex items-center gap-3">
@@ -724,47 +749,42 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         </div>
       )}
 
-      <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="space-y-6 lg:col-span-8">
-          <SalesFormSection
-            title={isCreditMemo ? "Credit Memo Header" : "Sales Invoice Header"}
-            description={
-              isCreditMemo
-                ? "Select a confirmed Inbound Return Delivery. Customer, warehouse, status, and amount come from the return workflow."
-                : "Main document information and customer/warehouse references."
-            }
-            fields={headerFields}
-            formData={formData}
-            disabled={isViewMode || saving}
-            onChange={updateForm}
-          />
+      <div className="mx-auto max-w-7xl space-y-6">
+        <SalesFormSection
+          title={isCreditMemo ? "Credit Memo Header" : "Sales Invoice Header"}
+          description={
+            isCreditMemo
+              ? "Select a confirmed Inbound Return Delivery. Customer, warehouse, status, and amount come from the return workflow."
+              : "Main document information and customer/warehouse references."
+          }
+          fields={headerFields}
+          formData={formData}
+          disabled={isViewMode || saving}
+          onChange={updateForm}
+        />
 
-          <SalesDetailSection
-            title={isCreditMemo ? "Credit Memo Lines" : "Invoice Lines"}
-            description={
-              isCreditMemo
-                ? "Returned products loaded from the selected Inbound Return Delivery. Product, quantity, and price remain source-controlled."
-                : "Add invoiceable delivered products and pricing."
-            }
-            fields={lineFields}
-            details={formData.details}
-            disabled={isViewMode || saving}
-            allowLineManagement={!isCreditMemo}
-            onAdd={addDetail}
-            onRemove={removeDetail}
-            onChange={updateDetail}
-          />
-        </div>
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <div className="lg:col-span-2">
+            <SalesDetailSection
+              title={isCreditMemo ? "Credit Memo Lines" : "Invoice Lines"}
+              description={
+                isCreditMemo
+                  ? "Returned products loaded from the selected Inbound Return Delivery. Product, quantity, and price remain source-controlled."
+                  : "Add invoiceable delivered products and pricing."
+              }
+              fields={lineFields}
+              details={formData.details}
+              disabled={isViewMode || saving}
+              allowLineManagement={!isCreditMemo}
+              onAdd={addDetail}
+              onRemove={removeDetail}
+              onChange={updateDetail}
+            />
+          </div>
 
-        <div className="space-y-6 lg:col-span-4">
-          <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
-            <div className="mb-6 flex items-center gap-2">
-              <Package size={18} className="text-accent-blue" />
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
-                Document Summary
-              </h3>
-            </div>
-            <div className="space-y-3 text-xs leading-relaxed text-slate-500">
+          <aside className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm h-fit">
+            <h2 className="mb-6 text-sm font-bold uppercase text-slate-800">Document Summary</h2>
+            <div className="space-y-4 text-sm">
               <SummaryRow label="Type" value={String(formData.invoiceType || "—")} />
               <SummaryRow label="Status" value={String(formData.status || "—")} />
               <SummaryRow
@@ -772,12 +792,23 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
                 value={String(formData.deliveryNote || "—")}
               />
               <SummaryRow label="Lines" value={String(formData.details.length)} />
-              <SummaryRow
-                label={isCreditMemo ? "Credit Amount" : "Total"}
-                value={formatCurrency(Number(formData.totalAmount ?? 0))}
-              />
+              <div className="flex flex-col gap-2 py-1">
+                <span className="font-semibold text-slate-500">Global Discounts</span>
+                <DiscountsManager
+                  discounts={formData.discounts || []}
+                  disabled={isViewMode || saving}
+                  onChange={(discounts) => updateForm("discounts", discounts)}
+                />
+              </div>
+              <div className="border-t border-slate-200 pt-4 mt-2">
+                <SummaryRow
+                  label={isCreditMemo ? "Credit Amount" : "Total"}
+                  value={formatCurrency(Number(formData.totalAmount ?? 0))}
+                  strong
+                />
+              </div>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
     </form>
@@ -800,13 +831,11 @@ function SalesFormSection<T extends object>({
   onChange: <K extends keyof T>(key: K, value: T[K]) => void;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
-      <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
-        <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
-          <Package size={18} />
-        </div>
+    <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+      <div className="mb-7 flex items-center gap-3 border-b border-slate-100 pb-5">
+        <Package size={20} className="text-accent-blue" />
         <div>
-          <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
+          <h2 className="text-sm font-bold uppercase text-slate-800">{title}</h2>
           {description && <p className="text-xs text-slate-500">{description}</p>}
         </div>
       </div>
@@ -822,7 +851,7 @@ function SalesFormSection<T extends object>({
           />
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -852,14 +881,12 @@ function SalesDetailSection({
   ) => void;
 }) {
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
-      <div className="mb-8 flex items-center justify-between gap-4 border-b border-slate-50 pb-4">
-        <div className="flex items-center gap-2">
-          <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
-            <Package size={18} />
-          </div>
+    <section className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
+      <div className="mb-7 flex items-center justify-between border-b border-slate-100 pb-5">
+        <div className="flex items-center gap-3">
+          <Package size={20} className="text-accent-blue" />
           <div>
-            <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">{title}</h3>
+            <h2 className="text-sm font-bold uppercase text-slate-800">{title}</h2>
             <p className="text-xs text-slate-500">{description}</p>
           </div>
         </div>
@@ -909,10 +936,19 @@ function SalesDetailSection({
                 />
               ))}
             </div>
+            
+            <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
+              <span className="mb-2 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Line Discounts</span>
+              <DiscountsManager
+                discounts={detail.discounts || []}
+                disabled={disabled}
+                onChange={(discounts) => onChange(detail.id, "discounts", discounts)}
+              />
+            </div>
           </div>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -928,12 +964,12 @@ function SalesField({
   onChange: (value: string | number) => void;
 }) {
   const inputClasses =
-    "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
+    "w-full rounded-[0.75rem] border border-slate-200 bg-white px-[0.9rem] py-[0.7rem] text-[13px] font-medium text-slate-900 shadow-sm outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/10 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
   const wrapperClass = field.colSpan === "full" ? "md:col-span-2" : "";
 
   return (
     <div className={wrapperClass}>
-      <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
+      <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
         {field.label}
       </label>
 
@@ -982,11 +1018,19 @@ function SalesField({
   );
 }
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function SummaryRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+  if (strong) {
+    return (
+      <div className="flex items-center justify-between py-1">
+        <span className="text-sm font-bold uppercase text-slate-800">{label}</span>
+        <span className="text-lg font-black text-slate-900">{String(value || "—").replaceAll("_", " ")}</span>
+      </div>
+    );
+  }
   return (
-    <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-      <span className="font-bold uppercase text-slate-500">{label}</span>
-      <span className="max-w-[55%] truncate text-right font-black text-slate-900">
+    <div className="flex items-center justify-between py-1">
+      <span className="text-xs font-bold uppercase text-slate-500">{label}</span>
+      <span className="max-w-[55%] truncate text-right text-xs font-black text-slate-900">
         {String(value || "—").replaceAll("_", " ")}
       </span>
     </div>

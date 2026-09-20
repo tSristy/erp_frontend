@@ -31,6 +31,7 @@ export const emptySalesInvoiceFormData: SalesInvoiceFormData = {
   customer: "",
   warehouse: "",
   totalAmount: 0,
+  discounts: [],
   invoiceType: "INVOICE",
   remarks: "",
   details: [createSalesInvoiceDetail(1)],
@@ -175,6 +176,18 @@ function readDetailsCollection(item: UnknownRecord, keys: string[]) {
   return [];
 }
 
+function mapDiscountsToFormData(item: UnknownRecord) {
+  const discounts = readDetailsCollection(item, ["discounts", "discountDetails"]);
+  return discounts.map((d, index) => {
+    const record = (d || {}) as UnknownRecord;
+    return {
+      id: toNumberValue(record.id, Date.now() + index),
+      discountName: toStringValue(record.discountName ?? record.name),
+      discountAmount: toNumberValue(record.discountAmount ?? record.amount ?? record.value),
+    };
+  });
+}
+
 function readDeliveryNoteReference(item: UnknownRecord) {
   const directReference =
     item.deliveryNote ?? item.delivery ?? item.deliveryNoteId ?? item.deliveryId;
@@ -243,6 +256,7 @@ export function createSalesInvoiceDetail(id: number): SalesInvoiceDetailFormData
     product: "",
     quantity: 0,
     unitPrice: 0,
+    discounts: [],
     lineTotal: 0,
   };
 }
@@ -300,6 +314,7 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
     customer: readEntityValue(customer, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
+    discounts: mapDiscountsToFormData(item),
     invoiceType: toStringValue(item.invoiceType ?? item.type, "INVOICE"),
     remarks: toStringValue(item.remarks ?? item.notes),
     details: details.length ? details.map((detail, index) => mapSalesInvoiceDetailToFormData(detail, index)) : [createSalesInvoiceDetail(1)],
@@ -316,7 +331,9 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
   const product = item.product ?? item.item ?? item.productId;
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.invoiceQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
-  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount);
+  const discounts = mapDiscountsToFormData(item);
+  const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
+  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, (quantity * unitPrice) - totalDiscount);
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -326,6 +343,7 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
     productName: readEntityLabel(product),
     quantity,
     unitPrice,
+    discounts,
     lineTotal,
   };
 }
@@ -335,6 +353,14 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
   const deliveryNoteReference = toEntityReference(formData.deliveryNote);
   const customerReference = toEntityReference(formData.customer);
   const warehouseReference = toEntityReference(formData.warehouse);
+
+  const buildDiscountsPayload = (discounts: { discountName: string; discountAmount: number }[]) => 
+    discounts
+      .filter((d) => String(d.discountName).trim() && d.discountAmount > 0)
+      .map((d) => ({
+        discountName: String(d.discountName).trim(),
+        discountAmount: toNullableNumber(d.discountAmount),
+      }));
 
   const sourceDetails = isCreditMemo
     ? formData.details.filter(
@@ -360,6 +386,7 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
         invoiceQty: toNullableNumber(detail.quantity),
         unitPrice: toNullableNumber(detail.unitPrice),
         price: toNullableNumber(detail.unitPrice),
+        discounts: buildDiscountsPayload(detail.discounts),
         lineTotal: toNullableNumber(detail.lineTotal),
         totalPrice: toNullableNumber(detail.lineTotal),
         amount: toNullableNumber(detail.lineTotal),
@@ -381,6 +408,7 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
     warehouse: warehouseReference,
     warehouseId: warehouseReference?.id,
     totalAmount: toNullableNumber(formData.totalAmount),
+    discounts: buildDiscountsPayload(formData.discounts),
     invoiceType: toNullableString(formData.invoiceType),
     remarks: toNullableString(formData.remarks),
     details,

@@ -29,6 +29,7 @@ export const emptySalesQuotationFormData: SalesQuotationFormData = {
   customer: "",
   warehouse: "",
   totalAmount: 0,
+  discounts: [],
   remarks: "",
   details: [createSalesQuotationDetail(1)],
 };
@@ -158,6 +159,18 @@ function readDetailsCollection(item: UnknownRecord, keys: string[]) {
   return [];
 }
 
+function mapDiscountsToFormData(item: UnknownRecord) {
+  const discounts = readDetailsCollection(item, ["discounts", "discountDetails"]);
+  return discounts.map((d, index) => {
+    const record = (d || {}) as UnknownRecord;
+    return {
+      id: toNumberValue(record.id, Date.now() + index),
+      discountName: toStringValue(record.discountName ?? record.name),
+      discountAmount: toNumberValue(record.discountAmount ?? record.amount ?? record.value),
+    };
+  });
+}
+
 function getQuotationNumber(item: UnknownRecord) {
   return item.quotationNo ?? item.quoteNo ?? item.salesQuotationNo ?? item.documentNo ?? item.code;
 }
@@ -171,7 +184,7 @@ function getValidUntil(item: UnknownRecord) {
 }
 
 export function createSalesQuotationDetail(id: number): SalesQuotationDetailFormData {
-  return { id, product: "", quantity: 0, orderedQuantity: 0, unitPrice: 0, lineTotal: 0 };
+  return { id, product: "", quantity: 0, orderedQuantity: 0, unitPrice: 0, discounts: [], lineTotal: 0 };
 }
 
 export function mapSalesQuotationRecord(record: unknown, index = 0): SalesQuotationRecord {
@@ -219,6 +232,7 @@ export function mapSalesQuotationToFormData(record: unknown): SalesQuotationForm
     customer: readEntityValue(customer, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
+    discounts: mapDiscountsToFormData(item),
     remarks: toStringValue(item.remarks ?? item.notes),
     details: details.length
       ? details.map((detail, index) => mapSalesQuotationDetailToFormData(detail, index))
@@ -231,7 +245,9 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
   const product = item.product ?? item.item ?? item.productId ?? item.itemId;
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.quotedQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
-  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, quantity * unitPrice);
+  const discounts = mapDiscountsToFormData(item);
+  const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
+  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, (quantity * unitPrice) - totalDiscount);
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -241,6 +257,7 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
     quantity,
     orderedQuantity: toNumberValue(item.orderedQuantity ?? item.orderedQty ?? item.convertedQty),
     unitPrice,
+    discounts,
     lineTotal,
   };
 }
@@ -248,6 +265,14 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
 export function buildSalesQuotationPayload(formData: SalesQuotationFormData): SalesQuotationPayload {
   const customerReference = toEntityReference(formData.customer);
   const warehouseReference = toEntityReference(formData.warehouse);
+
+  const buildDiscountsPayload = (discounts: { discountName: string; discountAmount: number }[]) => 
+    discounts
+      .filter((d) => String(d.discountName).trim() && d.discountAmount > 0)
+      .map((d) => ({
+        discountName: String(d.discountName).trim(),
+        discountAmount: toNullableNumber(d.discountAmount),
+      }));
 
   const details = formData.details
     .map((detail) => {
@@ -263,6 +288,7 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
         orderedQuantity: toNullableNumber(detail.orderedQuantity),
         orderedQty: toNullableNumber(detail.orderedQuantity),
         unitPrice: toNullableNumber(detail.unitPrice),
+        discounts: buildDiscountsPayload(detail.discounts),
         lineTotal: toNullableNumber(detail.lineTotal),
         totalPrice: toNullableNumber(detail.lineTotal),
       });
@@ -279,6 +305,7 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
     warehouse: warehouseReference,
     warehouseId: warehouseReference?.id,
     totalAmount: toNullableNumber(formData.totalAmount),
+    discounts: buildDiscountsPayload(formData.discounts),
     remarks: toNullableString(formData.remarks),
     details,
   });

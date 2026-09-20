@@ -34,6 +34,7 @@ export const emptySalesOrderFormData: SalesOrderFormData = {
   warehouse: "",
   salesQuotation: "",
   totalAmount: 0,
+  discounts: [],
   orderType: "STANDARD",
   referenceOrder: "",
   remarks: "",
@@ -105,15 +106,6 @@ function toNumberValue(value: unknown, fallback = 0) {
   return Number.isFinite(numericValue) ? numericValue : fallback;
 }
 
-function toBooleanValue(value: unknown, fallback = false) {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === "boolean") return value;
-  if (typeof value === "number") return value !== 0;
-  const normalized = String(value).trim().toLowerCase();
-  if (["true", "1", "yes", "y"].includes(normalized)) return true;
-  if (["false", "0", "no", "n"].includes(normalized)) return false;
-  return fallback;
-}
 
 function toNullableString(value: string | number | null | undefined) {
   if (value === null || value === undefined) return undefined;
@@ -175,6 +167,18 @@ function readDetailsCollection(item: UnknownRecord, keys: string[]) {
   return [];
 }
 
+function mapDiscountsToFormData(item: UnknownRecord) {
+  const discounts = readDetailsCollection(item, ["discounts", "discountDetails"]);
+  return discounts.map((d, index) => {
+    const record = (d || {}) as UnknownRecord;
+    return {
+      id: toNumberValue(record.id, Date.now() + index),
+      discountName: toStringValue(record.discountName ?? record.name),
+      discountAmount: toNumberValue(record.discountAmount ?? record.amount ?? record.value),
+    };
+  });
+}
+
 function getOrderNumber(item: UnknownRecord) {
   return item.orderNo ?? item.salesOrderNo ?? item.soNo ?? item.documentNo ?? item.code;
 }
@@ -195,6 +199,7 @@ export function createSalesOrderDetail(id: number): SalesOrderDetailFormData {
     shippedQuantity: 0,
     returnedQuantity: 0,
     unitPrice: 0,
+    discounts: [],
     lineTotal: 0,
   };
 }
@@ -244,6 +249,7 @@ export function mapSalesOrderToFormData(record: unknown): SalesOrderFormData {
     warehouse: readEntityValue(warehouse, ["id"]),
     salesQuotation: readEntityValue(salesQuotation, ["id"]),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
+    discounts: mapDiscountsToFormData(item),
     orderType: toStringValue(item.orderType ?? item.type, "STANDARD"),
     referenceOrder: readEntityValue(referenceOrder, ["id"]),
     remarks: toStringValue(item.remarks ?? item.notes),
@@ -269,7 +275,9 @@ function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDe
   const product = item.product ?? item.item ?? item.productId;
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.orderedQty ?? item.orderQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
-  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, quantity * unitPrice);
+  const discounts = mapDiscountsToFormData(item);
+  const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
+  const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, (quantity * unitPrice) - totalDiscount);
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -281,6 +289,7 @@ function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDe
     shippedQuantity: toNumberValue(item.shippedQuantity ?? item.shippedQty ?? item.deliveredQty),
     returnedQuantity: toNumberValue(item.returnedQuantity ?? item.returnedQty),
     unitPrice,
+    discounts,
     lineTotal,
   };
 }
@@ -291,6 +300,14 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
   const warehouseReference = toEntityReference(formData.warehouse);
   const salesQuotationReference = toEntityReference(formData.salesQuotation);
   const referenceOrderReference = toEntityReference(formData.referenceOrder);
+
+  const buildDiscountsPayload = (discounts: { discountName: string; discountAmount: number }[]) => 
+    discounts
+      .filter((d) => String(d.discountName).trim() && d.discountAmount > 0)
+      .map((d) => ({
+        discountName: String(d.discountName).trim(),
+        discountAmount: toNullableNumber(d.discountAmount),
+      }));
 
   const details = formData.details
     .filter((detail) => Boolean(detail.product) && Number(detail.quantity ?? 0) > 0)
@@ -309,6 +326,7 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
         returnedQuantity: isReturnOrder ? undefined : toNullableNumber(detail.returnedQuantity),
         returnedQty: isReturnOrder ? undefined : toNullableNumber(detail.returnedQuantity),
         unitPrice: toNullableNumber(detail.unitPrice),
+        discounts: buildDiscountsPayload(detail.discounts),
         lineTotal: toNullableNumber(detail.lineTotal),
         totalPrice: toNullableNumber(detail.lineTotal),
       });
@@ -327,6 +345,7 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
     salesQuotationId: salesQuotationReference?.id,
     quotationId: salesQuotationReference?.id,
     totalAmount: toNullableNumber(formData.totalAmount),
+    discounts: buildDiscountsPayload(formData.discounts),
     orderType: toNullableString(formData.orderType),
     referenceOrder: isReturnOrder ? referenceOrderReference : undefined,
     referenceOrderId: isReturnOrder ? referenceOrderReference?.id : undefined,

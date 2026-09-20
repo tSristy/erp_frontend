@@ -56,6 +56,10 @@ export interface PurchaseOrderDetailFormData {
   returnedQty: string;
   unitPrice: string;
   totalPrice: string;
+  vatRate?: string;
+  vdsRate?: string;
+  tdsRate?: string;
+  lineDiscountAmount?: string;
   costs: PurchaseOrderDetailCostFormData[];
 }
 
@@ -284,6 +288,7 @@ export interface PurchaseOrderFormData {
   taxAmount: string;
   discountAmount: string;
   remarks: string;
+  isVatInclusive?: boolean;
   details: PurchaseOrderDetailFormData[];
 }
 

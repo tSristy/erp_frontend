@@ -20,6 +20,7 @@ import {
   updateSalesOrder,
 } from "@/services/sales/sales-order-service";
 import { getSalesQuotation } from "@/services/sales/sales-quotation-service";
+import DiscountsManager from "./DiscountsManager";
 
 type SalesOrderFormMode = "create" | "edit" | "view";
 
@@ -142,7 +143,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     }
 
     fields.push(
-      { key: "totalAmount", label: isReturnOrder ? "Return Total" : "Total Amount", type: "number" },
+      { key: "totalAmount", label: isReturnOrder ? "Return Total" : "Total Amount", type: "number", readOnly: true },
       { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
     );
 
@@ -160,20 +161,20 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       return [
         { key: "product", label: "Product", type: "select", options: selectOptions.products },
         { key: "quantity", label: "Return Quantity", type: "number" },
-        { key: "shippedQuantity", label: "Shipped Quantity", type: "number" },
-        { key: "returnedQuantity", label: "Previously Returned", type: "number" },
+        { key: "shippedQuantity", label: "Shipped Quantity", type: "number", readOnly: true },
+        { key: "returnedQuantity", label: "Previously Returned", type: "number", readOnly: true },
         { key: "unitPrice", label: "Unit Price", type: "number" },
-        { key: "lineTotal", label: "Return Line Total", type: "number" },
+        { key: "lineTotal", label: "Return Line Total", type: "number", readOnly: true },
       ];
     }
 
     return [
       { key: "product", label: "Product", type: "select", options: selectOptions.products },
       { key: "quantity", label: "Quantity", type: "number" },
-      { key: "shippedQuantity", label: "Shipped Quantity", type: "number" },
-      { key: "returnedQuantity", label: "Returned Quantity", type: "number" },
+      { key: "shippedQuantity", label: "Shipped Quantity", type: "number", readOnly: true },
+      { key: "returnedQuantity", label: "Returned Quantity", type: "number", readOnly: true },
       { key: "unitPrice", label: "Unit Price", type: "number" },
-      { key: "lineTotal", label: "Line Total", type: "number" },
+      { key: "lineTotal", label: "Line Total", type: "number", readOnly: true },
     ];
   }, [isReturnOrder, selectOptions.products]);
 
@@ -247,7 +248,8 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         shippedQuantity: 0,
         returnedQuantity: 0,
         unitPrice: Number(detail.unitPrice ?? 0),
-        lineTotal: Number(detail.lineTotal ?? 0) || Number(detail.quantity ?? 0) * Number(detail.unitPrice ?? 0),
+        discounts: detail.discounts || [],
+        lineTotal: Number(detail.lineTotal ?? 0) || (Number(detail.quantity ?? 0) * Number(detail.unitPrice ?? 0) - (detail.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0)),
       }));
 
       if (!quotationDetails.length) {
@@ -271,6 +273,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           ...previous,
           customer: quotation.customer || previous.customer,
           warehouse: quotation.warehouse || previous.warehouse,
+          discounts: quotation.discounts || [],
           totalAmount: totalAmount || Number(quotation.totalAmount ?? previous.totalAmount ?? 0),
           details,
         };
@@ -316,6 +319,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
               shippedQuantity: Number(detail.shippedQuantity ?? 0),
               returnedQuantity: Number(detail.returnedQuantity ?? 0),
               unitPrice: Number(detail.unitPrice ?? 0),
+              discounts: [],
               lineTotal: 0,
             }))
           : [createSalesOrderDetail(Date.now())];
@@ -327,6 +331,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           warehouse: referenceOrder.warehouse,
           salesQuotation: "",
           totalAmount: 0,
+          discounts: [],
           details,
         };
       });
@@ -352,6 +357,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         salesQuotation: nextType === "RETURN" ? "" : previous.salesQuotation,
         referenceOrder: "",
         totalAmount: 0,
+        discounts: [],
         details: [createSalesOrderDetail(Date.now())],
       }));
       setErrorMessage("");
@@ -366,6 +372,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         customer: "",
         warehouse: "",
         totalAmount: 0,
+        discounts: [],
         details: [createSalesOrderDetail(Date.now())],
       }));
       setErrorMessage("");
@@ -373,7 +380,18 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       return;
     }
 
-    setFormData((previous) => ({ ...previous, [key]: value }));
+    setFormData((previous) => {
+      const updated = { ...previous, [key]: value };
+      if (key === "discounts") {
+        const subTotal = updated.details.reduce(
+          (total, detail) => total + Number(detail.lineTotal ?? 0),
+          0,
+        );
+        const globalDiscount = Array.isArray(value) ? value.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
+        updated.totalAmount = subTotal - globalDiscount;
+      }
+      return updated;
+    });
 
     if (key === "salesQuotation" && !isReturnOrder) {
       void applySalesQuotationToOrder(String(value ?? ""));
@@ -390,18 +408,21 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
         const updated = { ...detail, [key]: value };
-        if (key === "quantity" || key === "unitPrice") {
+        if (key === "quantity" || key === "unitPrice" || key === "discounts") {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
-          return { ...updated, lineTotal: quantity * unitPrice };
+          const lineDiscount = updated.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+          return { ...updated, lineTotal: (quantity * unitPrice) - lineDiscount };
         }
         return updated;
       });
 
-      const totalAmount = details.reduce(
+      const subTotal = details.reduce(
         (total, detail) => total + Number(detail.lineTotal ?? 0),
         0,
       );
+      const globalDiscount = previous.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+      const totalAmount = subTotal - globalDiscount;
 
       return { ...previous, details, totalAmount };
     });
@@ -418,10 +439,12 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
       const safeDetails = details.length > 0 ? details : [createSalesOrderDetail(1)];
-      const totalAmount = safeDetails.reduce(
+      const subTotal = safeDetails.reduce(
         (total, detail) => total + Number(detail.lineTotal ?? 0),
         0,
       );
+      const globalDiscount = previous.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+      const totalAmount = subTotal - globalDiscount;
 
       return { ...previous, details: safeDetails, totalAmount };
     });
@@ -500,7 +523,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
   };
 
   const isHeaderFieldDisabled = (field: SalesOrderFieldConfig) => {
-    if (isViewMode || saving || confirming || loadingReferenceOrder) return true;
+    if (field.readOnly || isViewMode || saving || confirming || loadingReferenceOrder) return true;
     if (field.key === "orderType" && isEditMode) return true;
 
     if (isReturnOrder) {
@@ -514,8 +537,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
   };
 
   const isDetailFieldDisabled = (field: SalesOrderFieldConfig) => {
-    if (isViewMode || saving || confirming || loadingReferenceOrder) return true;
-    if (field.key === "lineTotal") return true;
+    if (field.readOnly || isViewMode || saving || confirming || loadingReferenceOrder) return true;
 
     if (isReturnOrder) {
       return field.key !== "quantity";
@@ -654,6 +676,14 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
                   {formData.details.filter(isMeaningfulSalesOrderDetail).length}
                 </span>
               </div>
+              <div className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                <span className="font-bold uppercase text-slate-500">Global Discounts</span>
+                <DiscountsManager
+                  discounts={formData.discounts || []}
+                  disabled={isViewMode || saving || confirming || loadingReferenceOrder}
+                  onChange={(discounts) => updateForm("discounts", discounts)}
+                />
+              </div>
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
                 <span className="font-bold uppercase text-slate-500">{isReturnOrder ? "Return Total" : "Total"}</span>
                 <span className="font-black text-slate-900">{formatCurrency(Number(formData.totalAmount ?? 0))}</span>
@@ -790,6 +820,15 @@ function SalesDetailSection({
                   }
                 />
               ))}
+            </div>
+
+            <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
+              <span className="mb-2 block text-xs font-bold uppercase text-slate-500">Line Discounts</span>
+              <DiscountsManager
+                discounts={detail.discounts || []}
+                disabled={isFieldDisabled({ key: "quantity", label: "Mock", type: "number" })}
+                onChange={(discounts) => onChange(detail.id, "discounts", discounts)}
+              />
             </div>
           </div>
         ))}

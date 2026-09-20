@@ -19,6 +19,8 @@ import {
   updateSalesQuotation,
 } from "@/services/sales/sales-quotation-service";
 
+import DiscountsManager from "./DiscountsManager";
+
 type SalesFormMode = "create" | "edit" | "view";
 
 type SalesQuotationFormProps = {
@@ -80,16 +82,16 @@ export default function SalesQuotationForm({
     { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
     { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
     { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
-    { key: "totalAmount", label: "Total Amount", type: "number" },
+    { key: "totalAmount", label: "Total Amount", type: "number", readOnly: true },
     { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
   ], [selectOptions.customers, selectOptions.warehouses]);
 
   const lineFields = useMemo<SalesQuotationFieldConfig[]>(() => [
     { key: "product", label: "Product", type: "select", options: selectOptions.products },
     { key: "quantity", label: "Quantity", type: "number" },
-    { key: "orderedQuantity", label: "Ordered Quantity", type: "number" },
+    { key: "orderedQuantity", label: "Ordered Quantity", type: "number", readOnly: true },
     { key: "unitPrice", label: "Unit Price", type: "number" },
-    { key: "lineTotal", label: "Line Total", type: "number" },
+    { key: "lineTotal", label: "Line Total", type: "number", readOnly: true },
   ], [selectOptions.products]);
 
   useEffect(() => {
@@ -150,7 +152,18 @@ export default function SalesQuotationForm({
     key: K,
     value: SalesQuotationFormData[K],
   ) => {
-    setFormData((previous) => ({ ...previous, [key]: value }));
+    setFormData((previous) => {
+      const updated = { ...previous, [key]: value };
+      if (key === "discounts") {
+        const subTotal = updated.details.reduce(
+          (total, detail) => total + Number(detail.lineTotal ?? 0),
+          0,
+        );
+        const globalDiscount = Array.isArray(value) ? value.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
+        updated.totalAmount = subTotal - globalDiscount;
+      }
+      return updated;
+    });
   };
 
   const updateDetail = <K extends keyof SalesQuotationDetailFormData>(
@@ -162,18 +175,21 @@ export default function SalesQuotationForm({
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
         const updated = { ...detail, [key]: value };
-        if (key === "quantity" || key === "unitPrice") {
+        if (key === "quantity" || key === "unitPrice" || key === "discounts") {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
-          return { ...updated, lineTotal: quantity * unitPrice };
+          const lineDiscount = updated.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+          return { ...updated, lineTotal: (quantity * unitPrice) - lineDiscount };
         }
         return updated;
       });
 
-      const totalAmount = details.reduce(
+      const subTotal = details.reduce(
         (total, detail) => total + Number(detail.lineTotal ?? 0),
         0,
       );
+      const globalDiscount = previous.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+      const totalAmount = subTotal - globalDiscount;
 
       return { ...previous, details, totalAmount };
     });
@@ -190,10 +206,12 @@ export default function SalesQuotationForm({
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
       const safeDetails = details.length > 0 ? details : [createSalesQuotationDetail(1)];
-      const totalAmount = safeDetails.reduce(
+      const subTotal = safeDetails.reduce(
         (total, detail) => total + Number(detail.lineTotal ?? 0),
         0,
       );
+      const globalDiscount = previous.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+      const totalAmount = subTotal - globalDiscount;
 
       return { ...previous, details: safeDetails, totalAmount };
     });
@@ -314,6 +332,14 @@ export default function SalesQuotationForm({
                 <span className="font-bold uppercase text-slate-500">Lines</span>
                 <span className="font-black text-slate-900">{formData.details.length}</span>
               </div>
+              <div className="flex flex-col gap-2 rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                <span className="font-bold uppercase text-slate-500">Global Discounts</span>
+                <DiscountsManager
+                  discounts={formData.discounts}
+                  disabled={isViewMode || saving}
+                  onChange={(discounts) => updateForm("discounts", discounts)}
+                />
+              </div>
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
                 <span className="font-bold uppercase text-slate-500">Total</span>
                 <span className="font-black text-slate-900">{formatCurrency(Number(formData.totalAmount ?? 0))}</span>
@@ -359,7 +385,7 @@ function SalesFormSection<T extends object>({
             key={field.key}
             field={field}
             value={formData[field.key as keyof T]}
-            disabled={disabled}
+            disabled={disabled || Boolean(field.readOnly)}
             onChange={(value) => onChange(field.key as keyof T, value as T[keyof T])}
           />
         ))}
@@ -436,7 +462,7 @@ function SalesDetailSection({
                   key={field.key}
                   field={field}
                   value={detail[field.key as keyof SalesQuotationDetailFormData]}
-                  disabled={disabled || field.key === "lineTotal"}
+                  disabled={disabled || Boolean(field.readOnly)}
                   onChange={(value) =>
                     onChange(
                       detail.id,
@@ -446,6 +472,15 @@ function SalesDetailSection({
                   }
                 />
               ))}
+            </div>
+
+            <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
+              <span className="mb-2 block text-xs font-bold uppercase text-slate-500">Line Discounts</span>
+              <DiscountsManager
+                discounts={detail.discounts || []}
+                disabled={disabled}
+                onChange={(discounts) => onChange(detail.id, "discounts", discounts)}
+              />
             </div>
           </div>
         ))}

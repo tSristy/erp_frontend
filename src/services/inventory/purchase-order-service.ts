@@ -160,11 +160,17 @@ function mapPurchaseOrderDetail(detail: unknown, index: number): PurchaseOrderDe
   return {
     id: toNumberValue(item.id, index + 1),
     product: readEntityValue(product, ["id"]),
+    variant: "",
+    variantId: "",
     orderedQty: toStringValue(item.orderedQty ?? item.quantity, "0"),
     receivedQty: toStringValue(item.receivedQty, "0"),
     returnedQty: toStringValue(item.returnedQty, "0"),
     unitPrice: toStringValue(item.unitPrice ?? item.price, "0"),
     totalPrice: toStringValue(item.totalPrice ?? item.lineTotal ?? item.amount, "0"),
+    vatRate: "",
+    vdsRate: "",
+    tdsRate: "",
+    lineDiscountAmount: "",
     costs: costs.map((cost, costIndex) => {
       const costRecord = (cost || {}) as UnknownRecord;
       return {

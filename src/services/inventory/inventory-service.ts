@@ -287,13 +287,14 @@ export const emptyPurchaseOrderFormData: PurchaseOrderFormDataExtended = {
   orderType: "",
   expectedDeliveryDate: "",
   workflowInstanceId: "0",
-  totalAmount: "0",
-  taxAmount: "0",
-  discountAmount: "0",
+  totalAmount: "",
+  taxAmount: "",
+  discountAmount: "",
   remarks: "",
   currency: "BDT",
   exchangeRate: "1.0",
   letterOfCredit: "",
+  isVatInclusive: false,
   details: [createPurchaseOrderDetail(1)],
 };
 
@@ -334,6 +335,8 @@ const purchaseOrderFormSeed: Record<string, PurchaseOrderFormData> = {
       {
         id: 1,
         product: "PRD-001",
+        variant: "",
+        variantId: "",
         orderedQty: "100",
         receivedQty: "0",
         returnedQty: "0",
@@ -489,14 +492,20 @@ export function findStockTransferFormData(id: string | null): StockTransferFormD
 
 export function createPurchaseOrderDetail(id: number): PurchaseOrderDetailFormData {
   return {
-    id,
+    id: `temp-${id}`,
     product: "",
-    orderedQty: "0",
-    receivedQty: "0",
-    returnedQty: "0",
-    unitPrice: "0",
-    totalPrice: "0",
-    costs: [createPurchaseOrderDetailCost(1)],
+    variant: "",
+    variantId: "",
+    orderedQty: "",
+    receivedQty: "",
+    returnedQty: "",
+    unitPrice: "",
+    totalPrice: "",
+    vatRate: "",
+    vdsRate: "",
+    tdsRate: "",
+    lineDiscountAmount: "",
+    costs: [],
   };
 }
 

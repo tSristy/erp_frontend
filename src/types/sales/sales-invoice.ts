@@ -50,6 +50,18 @@ export interface SalesInvoiceRecord {
   regionalManagerId: string;
 }
 
+export interface DiscountDetailFormData {
+  id: number;
+  discountName: string;
+  discountAmount: number;
+}
+
+export interface DiscountPayload {
+  id?: number | string;
+  discountName?: string;
+  discountAmount?: number;
+}
+
 export interface SalesInvoiceDetailFormData {
   id: number;
   apiId?: number | string;
@@ -58,6 +70,7 @@ export interface SalesInvoiceDetailFormData {
   productName?: string;
   quantity: number;
   unitPrice: number;
+  discounts: DiscountDetailFormData[];
   lineTotal: number;
 }
 
@@ -70,6 +83,7 @@ export interface SalesInvoiceFormData {
   customer: string;
   warehouse: string;
   totalAmount: number;
+  discounts: DiscountDetailFormData[];
   invoiceType: SalesInvoiceType;
   remarks: string;
   salesChannel: string;
@@ -97,6 +111,7 @@ export interface SalesInvoiceDetailPayload {
   invoiceQty?: number;
   unitPrice?: number;
   price?: number;
+  discounts?: DiscountPayload[];
   lineTotal?: number;
   totalPrice?: number;
   amount?: number;
@@ -116,6 +131,7 @@ export interface SalesInvoicePayload {
   warehouse?: SalesInvoiceEntityReference;
   warehouseId?: number;
   totalAmount?: number;
+  discounts?: DiscountPayload[];
   invoiceType?: string;
   remarks?: string;
   salesChannel?: string;
