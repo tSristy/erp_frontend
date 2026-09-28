@@ -47,6 +47,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [accounts, setAccounts] = useState<any[]>([]);
+  const [territories, setTerritories] = useState<any[]>([]);
 
   const pageTitle = useMemo(() => {
     if (mode === "create") return "Create Business Partner";
@@ -66,6 +67,17 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
       }
     };
     fetchAccounts();
+    const fetchTerritories = async () => {
+      try {
+        const res = await api.get("/api/organizations/territories");
+        if (res.success) {
+          setTerritories(res.data);
+        }
+      } catch (err) {
+        console.error("Failed to fetch territories:", err);
+      }
+    };
+    fetchTerritories();
 
     if (id && mode !== "create") {
       getBusinessPartnerByCode(id)
@@ -81,6 +93,10 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
     }));
     return {
       accountsReceivableAccount: acctOptions,
+      territory: territories.map((t: any) => ({
+        value: t.id.toString(),
+        label: t.name,
+      })),
       accountsPayableAccount: acctOptions,
       grnClearingAccount: acctOptions,
       supplierType: [
@@ -147,6 +163,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
     { key: "creditLimit", label: "Credit Limit", type: "number" },
     { key: "customerPaymentTermDays", label: "Payment Term (Days)", type: "number" },
     { key: "allowPartialDelivery", label: "Allow Partial Delivery", type: "checkbox" },
+    { key: "territory", label: "Territory", type: "select", options: selectOptions.territory },
     { key: "accountsReceivableAccount", label: "A/R Account", type: "select", options: selectOptions.accountsReceivableAccount },
   ];
 

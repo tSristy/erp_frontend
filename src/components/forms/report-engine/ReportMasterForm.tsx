@@ -56,7 +56,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
       } else {
         await createReportMaster(formData);
       }
-      router.push("/report-engine/report-master");
+      router.push("/settings/report-master");
       router.refresh();
     } catch (err: any) {
       setError(err.message || "Failed to save report");
@@ -69,7 +69,7 @@ export default function ReportMasterForm({ initialData, id }: ReportMasterFormPr
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Link
-            href="/report-engine/report-master"
+            href="/settings/report-master"
             className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-slate-500 shadow-sm transition-colors hover:bg-slate-50 hover:text-accent-blue border border-slate-200"
           >
             <ArrowLeft size={18} />

@@ -5,17 +5,18 @@ import { getReportMasterById } from "@/services/report-engine/report-master-serv
 import ReportMasterForm from "@/components/forms/report-engine/ReportMasterForm";
 import { ReportMasterFormData } from "@/types/report-engine/report-master";
 
-export default function EditReportMasterPage({ params }: { params: { id: string } }) {
+export default function EditReportMasterPage({ params }: { params: Promise<{ id: string }> }) {
+  const resolvedParams = React.use(params);
   const [data, setData] = useState<ReportMasterFormData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    getReportMasterById(params.id)
+    getReportMasterById(resolvedParams.id)
       .then(setData)
       .catch((err) => setError(err.message))
       .finally(() => setLoading(false));
-  }, [params.id]);
+  }, [resolvedParams.id]);
 
   if (loading) {
     return (
@@ -40,7 +41,7 @@ export default function EditReportMasterPage({ params }: { params: { id: string 
   return (
     <div className="min-h-screen bg-slate-50 p-8 font-sans">
       <div className="mx-auto max-w-5xl">
-        <ReportMasterForm initialData={data} id={params.id} />
+        <ReportMasterForm initialData={data} id={resolvedParams.id} />
       </div>
     </div>
   );

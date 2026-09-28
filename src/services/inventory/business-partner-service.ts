@@ -45,6 +45,7 @@ export const emptyBusinessPartnerFormData: BusinessPartnerFormData = {
   customerGroup: "",
   priceList: "",
   allowPartialDelivery: true,
+  territory: "",
   customerPaymentTermDays: "",
 
 };
@@ -217,6 +218,7 @@ export function mapBusinessPartnerToFormData(record: unknown): BusinessPartnerFo
     customerGroup: item.customerDetail?.customerGroup || "",
     priceList: item.customerDetail?.priceList || "",
     allowPartialDelivery: item.customerDetail?.allowPartialDelivery ?? true,
+    territory: item.customerDetail?.territory?.id?.toString() || "",
     customerPaymentTermDays: item.customerDetail?.paymentTermDays?.toString() || "",
   };
 }
@@ -253,6 +255,7 @@ export function buildBusinessPartnerPayload(formData: BusinessPartnerFormData): 
       customerGroup: toNullableString(formData.customerGroup),
       priceList: toNullableString(formData.priceList),
       allowPartialDelivery: formData.allowPartialDelivery,
+      territory: formData.territory ? { id: Number(formData.territory) } : null,
     } : null,
     
     vendorDetail: ["VENDOR", "BOTH"].includes(formData.role) ? {

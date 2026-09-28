@@ -5,9 +5,10 @@ import { FileText } from "lucide-react";
 export default function UniversalReportViewerPage({
   searchParams,
 }: {
-  searchParams: { reportCode?: string; reportName?: string };
+  searchParams: Promise<{ reportCode?: string; reportName?: string }>;
 }) {
-  const { reportCode, reportName } = searchParams;
+  const resolvedSearchParams = React.use(searchParams);
+  const { reportCode, reportName } = resolvedSearchParams;
 
   return (
     <div className="min-h-screen bg-slate-50 p-8">

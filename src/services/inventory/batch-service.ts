@@ -5,9 +5,7 @@ import type {
   BatchPayload,
   BatchRecord,
 } from "@/types/inventory/batch";
-
-const BASE_PATH = "/api/batches";
-
+const BASE_PATH = "/api/inventory/batches";
 export const emptyBatchFormData: BatchFormData = {
   batchNo: "",
   product: "",

@@ -54,7 +54,16 @@ export default function ReportMasterListPage() {
       key: "id",
       render: (item) => (
         <div className="flex gap-2">
-          <Link href={`/report-engine/report-master/${item.id}`} className="p-1.5 text-slate-400 hover:text-accent-blue hover:bg-blue-50 rounded-lg transition-colors">
+          <Link 
+            href={`/report-engine/viewer?reportCode=${item.code}&reportName=${encodeURIComponent(item.title)}`} 
+            title="Preview Report"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="p-1.5 text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 rounded-lg transition-colors"
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+          </Link>
+          <Link href={`/settings/report-master/${item.id}`} className="p-1.5 text-slate-400 hover:text-accent-blue hover:bg-blue-50 rounded-lg transition-colors">
             <Edit2 size={16} />
           </Link>
           <button onClick={() => handleDelete(item.id!)} className="erp-delete-icon-button">
@@ -77,7 +86,7 @@ export default function ReportMasterListPage() {
             <p className="mt-1 text-sm font-medium text-slate-500">Manage report SQL queries and parameters</p>
           </div>
           <Link 
-            href="/report-engine/report-master/new"
+            href="/settings/report-master/new"
             className="flex items-center gap-2 rounded-xl bg-accent-blue px-6 py-2.5 text-sm font-bold text-white shadow-md shadow-accent-blue/20 hover:bg-blue-700 transition-all"
           >
             <Plus size={18} /> New Report

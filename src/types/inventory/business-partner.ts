@@ -77,6 +77,9 @@ export interface BusinessPartnerFormData {
   customerGroup: string;
   priceList: string;
   allowPartialDelivery: boolean;
+    territory?: { id: number; name: string };
+    territory: { id: number } | null;
+  territory: string;
   customerPaymentTermDays: string;
 
 }
@@ -110,6 +113,9 @@ export interface BusinessPartnerPayload {
     customerGroup: string | null;
     priceList: string | null;
     allowPartialDelivery: boolean;
+    territory?: { id: number; name: string };
+    territory: { id: number } | null;
+  territory: string;
     creditLimit: number | null;
     paymentTermDays: number | null;
 
