@@ -9,6 +9,7 @@ export type ActionState = {
   step?: 1 | 2;
   preAuthToken?: string;
   companyCodes?: string[];
+  username?: string;
 } | null;
 
 export async function loginAction(
@@ -40,14 +41,15 @@ export async function loginAction(
 
     if (companyCodes.length === 1) {
        // Auto-login if only 1 company
-       return await buildContextInternal(preAuthToken, companyCodes[0], prevState);
+       return await buildContextInternal(preAuthToken, companyCodes[0], username, prevState);
     } else {
        // Return step 2 to prompt user
        return {
          error: null,
          step: 2,
          preAuthToken,
-         companyCodes
+         companyCodes,
+         username
        };
     }
 
@@ -66,15 +68,21 @@ export async function buildContextAction(
 ): Promise<ActionState> {
   const preAuthToken = formData.get("preAuthToken") as string;
   const companyCode = formData.get("companyCode") as string;
+  const username = formData.get("username") as string;
   
   if (!preAuthToken || !companyCode) {
     return { ...prevState, error: "Missing required fields" } as ActionState;
   }
 
-  return await buildContextInternal(preAuthToken, companyCode, prevState);
+  return await buildContextInternal(preAuthToken, companyCode, username, prevState);
 }
 
-async function buildContextInternal(preAuthToken: string, companyCode: string, prevState?: ActionState): Promise<ActionState> {
+async function buildContextInternal(
+  preAuthToken: string,
+  companyCode: string,
+  username = "",
+  prevState?: ActionState,
+): Promise<ActionState> {
   let success = false;
   try {
     const response = await api.post("/auth/context", 
@@ -91,12 +99,42 @@ async function buildContextInternal(preAuthToken: string, companyCode: string, p
 
     const accessToken = response.data?.accessToken;
     if (accessToken) {
-       (await cookies()).set("accessToken", accessToken, {
+       const cookieStore = await cookies();
+       cookieStore.set("accessToken", accessToken, {
          httpOnly: true,
          secure: process.env.NODE_ENV === "production",
          path: "/",
          sameSite: "strict"
        });
+
+       cookieStore.set("erpCompanyCode", companyCode, {
+         httpOnly: false,
+         secure: process.env.NODE_ENV === "production",
+         path: "/",
+         sameSite: "strict"
+       });
+
+       const companyId = await resolveCurrentCompanyId({
+         accessToken,
+         companyCode,
+         username,
+         contextData: response.data,
+       });
+
+       if (companyId) {
+         cookieStore.set("erpCompanyId", String(companyId), {
+           httpOnly: false,
+           secure: process.env.NODE_ENV === "production",
+           path: "/",
+           sameSite: "strict"
+         });
+       } else {
+         cookieStore.delete("erpCompanyId");
+         console.warn(
+           `Could not resolve company ID for selected company ${companyCode}.`,
+         );
+       }
+
        success = true;
     } else {
        return { ...(prevState || {}), error: "Missing access token in response" } as ActionState;
@@ -114,6 +152,145 @@ async function buildContextInternal(preAuthToken: string, companyCode: string, p
   }
 
   return null;
+}
+
+type UnknownRecord = Record<string, unknown>;
+
+function getObject(value: unknown): UnknownRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as UnknownRecord)
+    : null;
+}
+
+function toPositiveInteger(value: unknown): number | undefined {
+  const numberValue = Number(value);
+  return Number.isInteger(numberValue) && numberValue > 0
+    ? numberValue
+    : undefined;
+}
+
+function readCompanyIdFromContext(data: unknown): number | undefined {
+  const root = getObject(data);
+  if (!root) return undefined;
+
+  const company = getObject(root.company);
+  const context = getObject(root.context);
+  const contextCompany = getObject(context?.company);
+
+  return (
+    toPositiveInteger(root.companyId) ||
+    toPositiveInteger(company?.id) ||
+    toPositiveInteger(context?.companyId) ||
+    toPositiveInteger(contextCompany?.id)
+  );
+}
+
+function normalizeRecords(data: unknown): unknown[] {
+  if (Array.isArray(data)) return data;
+
+  const root = getObject(data) ?? {};
+  const nestedData = getObject(root.data);
+  const payload = nestedData ?? root;
+
+  const candidates = [
+    payload.content,
+    payload.records,
+    payload.items,
+    payload.results,
+    payload.users,
+    payload.data,
+  ];
+
+  for (const candidate of candidates) {
+    if (Array.isArray(candidate)) return candidate;
+  }
+
+  return [];
+}
+
+async function resolveCurrentCompanyId({
+  accessToken,
+  companyCode,
+  username,
+  contextData,
+}: {
+  accessToken: string;
+  companyCode: string;
+  username: string;
+  contextData: unknown;
+}): Promise<number | undefined> {
+  const contextCompanyId = readCompanyIdFromContext(contextData);
+  if (contextCompanyId) return contextCompanyId;
+
+  try {
+    const companyResponse = await api.get("/api/organization/companies", {
+      token: accessToken,
+      params: {
+        page: 0,
+        size: 500,
+        limit: 500,
+        search: companyCode,
+      },
+    });
+
+    if (companyResponse.success) {
+      const normalizedCode = companyCode.trim().toLowerCase();
+      const matchingCompany = normalizeRecords(companyResponse.data)
+        .map((record) => getObject(record))
+        .find((record) => {
+          const code = String(
+            record?.code ?? record?.companyCode ?? "",
+          ).trim().toLowerCase();
+          return code === normalizedCode;
+        });
+
+      const companyId = toPositiveInteger(matchingCompany?.id);
+      if (companyId) return companyId;
+    }
+  } catch (error) {
+    console.warn("Failed to resolve selected company from company API.", error);
+  }
+
+  if (!username.trim()) return undefined;
+
+  try {
+    const userResponse = await api.get("/api/identity-access/users", {
+      token: accessToken,
+      params: {
+        page: 0,
+        size: 500,
+        limit: 500,
+        search: username.trim(),
+      },
+    });
+
+    if (!userResponse.success) return undefined;
+
+    const normalizedUsername = username.trim().toLowerCase();
+    const currentUser = normalizeRecords(userResponse.data)
+      .map((record) => getObject(record))
+      .find((record) =>
+        String(record?.username ?? record?.userName ?? "")
+          .trim()
+          .toLowerCase() === normalizedUsername
+      );
+
+    const companyIds = Array.isArray(currentUser?.companies)
+      ? currentUser.companies
+          .map((value) => {
+            if (typeof value === "object" && value !== null) {
+              return toPositiveInteger((value as UnknownRecord).id);
+            }
+            return toPositiveInteger(value);
+          })
+          .filter((value): value is number => Boolean(value))
+      : [];
+
+    return companyIds.length === 1 ? companyIds[0] : undefined;
+  } catch (error) {
+    console.warn("Failed to resolve company from logged-in user.", error);
+    return undefined;
+  }
 }
 
 export async function fetchMenusAction(moduleRoute: string) {
@@ -141,6 +318,8 @@ export async function logoutAction() {
   } finally {
     const cookieStore = await cookies();
     cookieStore.delete("accessToken");
+    cookieStore.delete("erpCompanyId");
+    cookieStore.delete("erpCompanyCode");
   }
   redirect("/");
 }

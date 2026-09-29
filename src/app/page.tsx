@@ -82,6 +82,7 @@ export default function LoginPage() {
           ) : (
             <form action={contextAction} className="space-y-5">
               <input type="hidden" name="preAuthToken" value={state?.preAuthToken} />
+              <input type="hidden" name="username" value={state?.username || ""} />
               
               <div className="space-y-2">
                 <div className="relative group">

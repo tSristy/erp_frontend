@@ -1,4 +1,5 @@
 import { api } from "@/utils/api.service";
+import { getCurrentCompanyId } from "@/utils/company-context";
 import type { InventoryListResponse } from "@/types/inventory/inventory";
 import type {
   WarehouseFormData,
@@ -312,7 +313,17 @@ export async function fetchWarehouses(params: FetchWarehouseParams = {}): Promis
   const search = params.search?.trim() ?? "";
 
   const endpoint = search ? SEARCH_PATH : BASE_PATH;
-  const result = await api.get(endpoint, { params: { page, size: limit, limit, search } });
+  const companyId = getCurrentCompanyId();
+
+  const result = await api.get(endpoint, {
+    params: {
+      page,
+      size: limit,
+      limit,
+      companyId,
+      ...(search ? { query: search } : {}),
+    },
+  });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch warehouses"));

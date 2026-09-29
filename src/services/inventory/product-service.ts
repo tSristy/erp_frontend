@@ -1,4 +1,5 @@
 import { api } from "@/utils/api.service";
+import { getCurrentCompanyId } from "@/utils/company-context";
 import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type {
   ProductFormData,
@@ -389,6 +390,7 @@ export async function fetchProducts(params: FetchProductParams = {}): Promise<In
   const search = params.search?.trim() ?? "";
   const isSearchRequest = Boolean(search);
   const endpoint = isSearchRequest ? SEARCH_PATH : BASE_PATH;
+  const companyId = getCurrentCompanyId();
 
   const apiPage = isSearchRequest ? Math.max(0, uiPage - 1) : uiPage;
 
@@ -397,7 +399,8 @@ export async function fetchProducts(params: FetchProductParams = {}): Promise<In
       page: apiPage,
       size: limit,
       limit,
-      search,
+      companyId,
+      ...(isSearchRequest ? { query: search } : {}),
     },
   });
 
