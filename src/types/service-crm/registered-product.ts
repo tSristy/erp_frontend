@@ -2,6 +2,8 @@ export interface RegisteredProductRecord {
   id: string | number;
   productId: string | number | null;
   customerId: string | number | null;
+  productName?: string;
+  brand?: string;
   serialNumber: string;
   purchaseDate: string;
   warrantyExpiryDate: string;
