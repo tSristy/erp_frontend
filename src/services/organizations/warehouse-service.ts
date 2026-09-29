@@ -309,7 +309,7 @@ export function buildWarehousePayload(formData: WarehouseFormData): WarehousePay
 export async function fetchWarehouses(params: FetchWarehouseParams = {}): Promise<InventoryListResponse<WarehouseRecord>> {
   const page = toApiPage(params.page);
   const limit = params.limit ?? 10;
-  const search = params.search ?? "";
+  const search = params.search?.trim() ?? "";
 
   const endpoint = search ? SEARCH_PATH : BASE_PATH;
   const result = await api.get(endpoint, { params: { page, size: limit, limit, search } });

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -55,32 +55,68 @@ export default function ProductPage() {
   const [data, setData] = useState<ProductRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const requestIdRef = useRef(0);
 
   const itemsPerPage = 10;
+  const searchDebounceMs = 350;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
   const canCreate = permissions.includes("inventory-create");
   const canEdit = permissions.includes("inventory-edit");
   const canDelete = permissions.includes("inventory-delete");
 
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm.trim());
+      setCurrentPage(1);
+    }, searchDebounceMs);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [searchTerm]);
+
   const loadRecords = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+
     try {
       setLoading(true);
       setErrorMessage("");
-      const result = await fetchProducts({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+
+      const result = await fetchProducts({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: debouncedSearchTerm,
+      });
+
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       setData(result.data);
       setTotalItems(result.total);
     } catch (error) {
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       console.error("Failed to load products:", error);
       setData([]);
       setTotalItems(0);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to load products.");
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to load products.",
+      );
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [currentPage, searchTerm]);
+  }, [currentPage, debouncedSearchTerm]);
 
   useEffect(() => {
     loadRecords();
@@ -134,7 +170,6 @@ export default function ProductPage() {
           value={searchTerm}
           onChange={(event) => {
             setSearchTerm(event.target.value);
-            setCurrentPage(1);
           }}
           placeholder="Search by SKU, name or type..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"

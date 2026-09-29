@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -13,10 +13,14 @@ export default function OrganizationWarehousePage() {
   const [data, setData] = useState<WarehouseRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const requestIdRef = useRef(0);
+
   const itemsPerPage = 10;
+  const searchDebounceMs = 350;
 
   const columns: Column<WarehouseRecord>[] = [
     {
@@ -61,27 +65,55 @@ export default function OrganizationWarehousePage() {
     },
   ];
 
+  useEffect(() => {
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm.trim());
+      setCurrentPage(1);
+    }, searchDebounceMs);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [searchTerm]);
+
   const loadRecords = useCallback(async () => {
+    const requestId = ++requestIdRef.current;
+
     try {
       setLoading(true);
       setErrorMessage("");
+
       const result = await fetchWarehouses({
         page: currentPage,
         limit: itemsPerPage,
-        search: searchTerm,
+        search: debouncedSearchTerm,
       });
+
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
 
       setData(result.data);
       setTotalItems(result.total);
     } catch (error) {
+      if (requestId !== requestIdRef.current) {
+        return;
+      }
+
       console.error("Failed to load warehouses:", error);
       setData([]);
       setTotalItems(0);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to load warehouses.");
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to load warehouses.",
+      );
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) {
+        setLoading(false);
+      }
     }
-  }, [currentPage, searchTerm]);
+  }, [currentPage, debouncedSearchTerm]);
 
   useEffect(() => {
     loadRecords();
@@ -142,7 +174,6 @@ export default function OrganizationWarehousePage() {
           value={searchTerm}
           onChange={(event) => {
             setSearchTerm(event.target.value);
-            setCurrentPage(1);
           }}
           placeholder="Search by code, name, branch, or type..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"

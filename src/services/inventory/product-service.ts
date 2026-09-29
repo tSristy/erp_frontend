@@ -384,12 +384,22 @@ export function buildProductPayload(formData: ProductFormData): ProductPayload {
 }
 
 export async function fetchProducts(params: FetchProductParams = {}): Promise<InventoryListResponse<ProductRecord>> {
-  const page = params.page ?? 1;
+  const uiPage = params.page ?? 1;
   const limit = params.limit ?? 10;
-  const search = params.search ?? "";
-  const endpoint = search ? SEARCH_PATH : BASE_PATH;
+  const search = params.search?.trim() ?? "";
+  const isSearchRequest = Boolean(search);
+  const endpoint = isSearchRequest ? SEARCH_PATH : BASE_PATH;
 
-  const result = await api.get(endpoint, { params: { page, limit, search } });
+  const apiPage = isSearchRequest ? Math.max(0, uiPage - 1) : uiPage;
+
+  const result = await api.get(endpoint, {
+    params: {
+      page: apiPage,
+      size: limit,
+      limit,
+      search,
+    },
+  });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch products"));
