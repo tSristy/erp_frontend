@@ -91,7 +91,6 @@ export default function ServicerequestsForm({
         const record = await getServiceRequestById(id);
         if (!cancelled) {
           setFormData({
-<<<<<<< HEAD
             registeredProductId:
               (record.registeredProductId ?? record.registeredProduct?.id) == null
                 ? ""
@@ -102,10 +101,6 @@ export default function ServicerequestsForm({
               (record.customerId ?? record.customer?.id) == null
                 ? ""
                 : String(record.customerId ?? record.customer?.id),
-=======
-            registeredProductId: (record.registeredProductId ?? record.registeredProduct?.id) == null ? "" : String(record.registeredProductId ?? record.registeredProduct?.id),
-            customerId: (record.customerId ?? record.customer?.id) == null ? "" : String(record.customerId ?? record.customer?.id),
->>>>>>> b428d9b5d6a4ed22c6b2af839a7e39c598e1d27e
             issueDescription: record.issueDescription || "",
             priority: record.priority || "MEDIUM",
             status: record.status || "OPEN",
@@ -126,7 +121,6 @@ export default function ServicerequestsForm({
   }, [id, isEditMode]);
 
   const filteredProducts = useMemo(
-<<<<<<< HEAD
     () =>
       formData.customerId
         ? allRegisteredProducts.filter(
@@ -135,10 +129,6 @@ export default function ServicerequestsForm({
         )
         : allRegisteredProducts,
     [allRegisteredProducts, formData.customerId],
-=======
-    () => formData.customerId ? allRegisteredProducts.filter((p) => String(p.customerId) === String(formData.customerId)) : allRegisteredProducts,
-    [allRegisteredProducts, formData.customerId]
->>>>>>> b428d9b5d6a4ed22c6b2af839a7e39c598e1d27e
   );
 
   useEffect(() => {
@@ -347,7 +337,6 @@ export default function ServicerequestsForm({
               </div>
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
-<<<<<<< HEAD
                   <label className={labelClasses}>Customer</label>
                   <SearchableSelect
                     name="customerId"
@@ -415,21 +404,6 @@ export default function ServicerequestsForm({
                     placeholder="Notes on how the issue was resolved..."
                   />
                 </div>
-=======
-                  <label className={labelClasses}>Location Type</label>
-                  <select name="serviceLocationType" value={formData.serviceLocationType} onChange={handleChange} className={inputClasses}>
-                    <option value="IN_SHOP">In-Shop (Brought to Center)</option>
-                    <option value="ON_SITE">On-Site (Customer Location)</option>
-                    <option value="REMOTE">Remote Support (Phone/Online)</option>
-                  </select>
-                </div>
-                {formData.serviceLocationType === "ON_SITE" && (
-                  <div>
-                    <label className={labelClasses}>Service Address</label>
-                    <textarea name="serviceAddress" value={formData.serviceAddress} onChange={handleChange} rows={2} className={inputClasses} placeholder="Enter the exact address for the technician..." />
-                  </div>
-                )}
->>>>>>> b428d9b5d6a4ed22c6b2af839a7e39c598e1d27e
               </div>
             </section>
           </div>
