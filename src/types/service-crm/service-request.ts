@@ -17,6 +17,8 @@ export interface ServiceRequestRecord {
     | "CLOSED";
   resolutionNotes: string;
   assignedTechnicianId: string | number | null;
+  serviceLocationType?: "IN_SHOP" | "ON_SITE" | "REMOTE";
+  serviceAddress?: string;
   registeredProduct?: { id?: string | number } | null;
   customer?: { id?: string | number; name?: string } | null;
 }

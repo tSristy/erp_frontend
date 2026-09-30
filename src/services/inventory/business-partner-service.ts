@@ -324,9 +324,14 @@ export async function updateBusinessPartner(code: string, data: BusinessPartnerP
 export async function fetchBusinessPartnerOptions(): Promise<InventorySelectOption[]> {
   const result = await fetchBusinessPartners({ page: 1, limit: 500 });
 
-  return result.data.map((partner) => ({
-    value: String(partner.id),
-    label: partner.name || partner.code || String(partner.id),
-    meta: partner.code || partner.role || "",
-  }));
+  return result.data.map((partner) => {
+    const phoneInfo = partner.phone || partner.mobile || "";
+    const phoneDisplay = phoneInfo ? ` - ${phoneInfo}` : "";
+    
+    return {
+      value: String(partner.id),
+      label: `${partner.name || "Unknown"}${phoneDisplay} (${partner.code || partner.id})`,
+      meta: partner.code || partner.role || "",
+    };
+  });
 }
