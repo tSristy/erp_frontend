@@ -19,6 +19,7 @@ export interface SalesOrderFieldConfig {
   required?: boolean;
   placeholder?: string;
   options?: SalesOrderSelectOption[];
+  searchable?: boolean;
   colSpan?: "full";
   readOnly?: boolean;
 }

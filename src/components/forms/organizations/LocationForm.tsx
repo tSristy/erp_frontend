@@ -1,23 +1,16 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { MapPinned, Save, Settings2, Undo2 } from "lucide-react";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
-import {
-  buildLocationPayload,
-  createLocation,
-  emptyLocationFormData,
-  fetchLocationOptions,
-  getLocationById,
-  locationTypes,
-  updateLocation,
-} from "@/services/organizations/location-service";
+import { buildLocationPayload, createLocation, emptyLocationFormData, fetchLocationOptions, getLocationById, locationTypes, updateLocation } from "@/services/organizations/location-service";
 import type { LocationFormData } from "@/types/organizations/location";
 
 type ManageMode = "create" | "edit" | "view";
-type LocationFormProps = { mode?: ManageMode; id?: string | null };
+type LocationFormProps = { mode?: ManageMode; id?: string | null; };
 
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
@@ -139,9 +132,9 @@ export default function LocationForm({ mode = "create", id = null }: LocationFor
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div><label className={labelClasses}>Location Code</label><input disabled={isViewMode || saving} required className={simpleInputClasses} placeholder="LOC-001" value={formData.code} onChange={(e) => set({ code: e.target.value })} /></div>
               <div><label className={labelClasses}>Location Name</label><input disabled={isViewMode || saving} required className={simpleInputClasses} placeholder="Aisle A1" value={formData.name} onChange={(e) => set({ name: e.target.value })} /></div>
-              <div><label className={labelClasses}>Warehouse</label><select disabled={isViewMode || saving} className={simpleInputClasses} value={formData.warehouse} onChange={(e) => set({ warehouse: e.target.value })}><option value="">Select warehouse</option>{warehouseOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}</select></div>
+              <div><label className={labelClasses}>Warehouse</label><SearchableSelect disabled={isViewMode || saving} className={simpleInputClasses} value={formData.warehouse} onChange={(e) => set({ warehouse: e.target.value })}><option value="">Select warehouse</option>{warehouseOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}</SearchableSelect></div>
               <div><label className={labelClasses}>Location Type</label><select disabled={isViewMode || saving} className={simpleInputClasses} value={formData.type} onChange={(e) => set({ type: e.target.value })}><option value="">Select type</option>{locationTypes.map((item) => <option key={item} value={item}>{item}</option>)}</select></div>
-              <div><label className={labelClasses}>Parent Location</label><select disabled={isViewMode || saving} className={simpleInputClasses} value={formData.parent} onChange={(e) => set({ parent: e.target.value })}><option value="">No parent</option>{parentOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}</select></div>
+              <div><label className={labelClasses}>Parent Location</label><SearchableSelect disabled={isViewMode || saving} className={simpleInputClasses} value={formData.parent} onChange={(e) => set({ parent: e.target.value })}><option value="">No parent</option>{parentOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}</SearchableSelect></div>
               <div><label className={labelClasses}>Sequence No</label><input disabled={isViewMode || saving} type="number" className={simpleInputClasses} placeholder="10" value={formData.sequenceNo} onChange={(e) => set({ sequenceNo: e.target.value })} /></div>
             </div>
           </div>

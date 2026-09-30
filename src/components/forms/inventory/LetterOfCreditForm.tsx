@@ -1,28 +1,21 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { LetterOfCreditFormData } from "@/types/inventory/letter-of-credit";
-import {
-  buildLetterOfCreditPayload,
-  createLetterOfCredit,
-  emptyLetterOfCreditFormData,
-  getLetterOfCreditById,
-  letterOfCreditStatusOptions,
-  updateLetterOfCreditStatus,
-  getPOsByLetterOfCredit
-} from "@/services/inventory/letter-of-credit-service";
+import { buildLetterOfCreditPayload, createLetterOfCredit, emptyLetterOfCreditFormData, getLetterOfCreditById, letterOfCreditStatusOptions, updateLetterOfCreditStatus, getPOsByLetterOfCredit } from "@/services/inventory/letter-of-credit-service";
 import { fetchBankAccounts } from "@/services/finance/bank-account-service";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import Link from "next/link";
 
 type ManageMode = "create" | "edit" | "view";
 
-type LetterOfCreditFormProps = { mode?: ManageMode; id?: string | null };
+type LetterOfCreditFormProps = { mode?: ManageMode; id?: string | null; };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
+const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }> = [
   {
     title: "Letter of Credit Information",
     description: "Create and maintain import LC information.",
@@ -51,7 +44,7 @@ export default function LetterOfCreditForm({ mode = "create", id = null }: Lette
   return <LetterOfCreditManageForm key={`${mode}:${id ?? "new"}`} id={id} pageTitle={pageTitle} isViewMode={isViewMode} isEditMode={isEditMode} />;
 }
 
-function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { id: string | null; pageTitle: string; isViewMode: boolean; isEditMode: boolean }) {
+function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { id: string | null; pageTitle: string; isViewMode: boolean; isEditMode: boolean; }) {
   const router = useRouter();
   const [formData, setFormData] = useState<LetterOfCreditFormData>(emptyLetterOfCreditFormData);
   const [loading, setLoading] = useState(isEditMode || isViewMode);
@@ -72,7 +65,7 @@ function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { i
   const utilizationTotal = useMemo(() => {
     return linkedPOs.reduce((sum, po) => sum + (Number(po.totalAmount) || 0), 0);
   }, [linkedPOs]);
-  
+
   const lcValue = Number(formData.lcValue) || 0;
   const utilizationPercentage = lcValue > 0 ? Math.min(100, Math.round((utilizationTotal / lcValue) * 100)) : 0;
 
@@ -160,7 +153,7 @@ function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { i
             <div className="mb-3 flex items-center gap-2"><Package size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">LC Details</h3>
             </div>
-            
+
             {isViewMode && (
               <div className="mt-6 space-y-4">
                 <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-4">
@@ -169,9 +162,9 @@ function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { i
                     {formData.currency} {utilizationTotal.toLocaleString()} / {lcValue.toLocaleString()}
                   </p>
                   <div className="mt-2 h-2 w-full overflow-hidden rounded-full bg-slate-200">
-                    <div 
-                      className={`h-full ${utilizationPercentage > 90 ? 'bg-red-500' : utilizationPercentage > 75 ? 'bg-amber-500' : 'bg-accent-blue'}`} 
-                      style={{ width: `${utilizationPercentage}%` }} 
+                    <div
+                      className={`h-full ${utilizationPercentage > 90 ? 'bg-red-500' : utilizationPercentage > 75 ? 'bg-amber-500' : 'bg-accent-blue'}`}
+                      style={{ width: `${utilizationPercentage}%` }}
                     />
                   </div>
                   <p className="mt-1 text-right text-[10px] text-slate-500">{utilizationPercentage}% used</p>
@@ -253,10 +246,17 @@ function InventoryField({ field, value, disabled, onChange }: { field: Inventory
       <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
       {field.type === "select" ? (
         <div className="relative">
-          <select disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
+            </SearchableSelect>
+          ) : (
+            <select disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (

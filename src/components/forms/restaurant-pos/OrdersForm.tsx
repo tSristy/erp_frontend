@@ -1,8 +1,9 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Plus, Save, Trash2, Undo2, CalendarClock } from "lucide-react";
+import { Plus, Save, Trash2, Undo2, CalendarClock } from "lucide-react";
 import type { RestaurantOrderFormData, RestaurantOrderDetailFormData, RestaurantPaymentFormData, RestaurantFieldConfig } from "@/types/restaurant-pos/restaurant";
 import { emptyRestaurantFormData, findRestaurantFormData, createRestaurantDetail, createRestaurantPayment, restaurantSelectOptions } from "@/services/restaurant-pos/restaurant-service";
 
@@ -128,8 +129,8 @@ export default function RestaurantOrdersManagePage() {
   const totalPayment = formData.payments.reduce((sum, p) => sum + Number(p.amount ?? 0), 0);
 
   // Dynamically include the PreOrder field if orderType is PRE_ORDER
-  const currentHeaderFields = formData.orderType === "PRE_ORDER" 
-    ? [...headerFields, preOrderField] 
+  const currentHeaderFields = formData.orderType === "PRE_ORDER"
+    ? [...headerFields, preOrderField]
     : headerFields;
 
   return (
@@ -166,11 +167,11 @@ export default function RestaurantOrdersManagePage() {
             </div>
             {formData.orderType === "PRE_ORDER" && formData.eventDateTime && (
               <div className="mt-4 p-4 border border-blue-100 bg-blue-50/50 rounded-xl flex items-start gap-3">
-                 <CalendarClock className="text-accent-blue mt-0.5" size={16} />
-                 <div>
-                   <p className="font-bold text-xs uppercase tracking-wider text-accent-blue mb-1">Pre-Order Event</p>
-                   <p className="text-xs font-medium text-slate-700">{new Date(formData.eventDateTime).toLocaleString()}</p>
-                 </div>
+                <CalendarClock className="text-accent-blue mt-0.5" size={16} />
+                <div>
+                  <p className="font-bold text-xs uppercase tracking-wider text-accent-blue mb-1">Pre-Order Event</p>
+                  <p className="text-xs font-medium text-slate-700">{new Date(formData.eventDateTime).toLocaleString()}</p>
+                </div>
               </div>
             )}
           </div>
@@ -225,10 +226,17 @@ function Field({ field, value, disabled, onChange }: any) {
     <div>
       <label className="block mb-1 text-xs font-bold uppercase text-slate-500">{field.label}</label>
       {field.type === "select" ? (
-        <select disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
-          <option value="">Select...</option>
-          {field.options?.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+        field.searchable ? (
+          <SearchableSelect disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
+            <option value="">Select...</option>
+            {field.options?.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </SearchableSelect>
+        ) : (
+          <select disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
+            <option value="">Select...</option>
+            {field.options?.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        )
       ) : (
         <input type={field.type} disabled={disabled} value={value || ""} onChange={(e) => onChange(field.type === "number" ? Number(e.target.value) : e.target.value)} className={inputClasses} />
       )}

@@ -1,22 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { FileSpreadsheet, Plus, Save, Trash2, Undo2 } from "lucide-react";
-import type {
-  FinanceFormMode,
-  FinanceSelectOption,
-  StatementSetupAccountFormData,
-  StatementSetupFormData,
-} from "@/types/finance/finance";
-import {
-  createStatementSetupAccountRow,
-  emptyStatementSetupFormData,
-  financeSelectOptions,
-  fetchStatementSetupById,
-  createStatementSetup,
-  updateStatementSetup,
-} from "@/services/finance/finance-service";
+import type { FinanceFormMode, FinanceSelectOption, StatementSetupAccountFormData, StatementSetupFormData } from "@/types/finance/finance";
+import { createStatementSetupAccountRow, emptyStatementSetupFormData, financeSelectOptions, fetchStatementSetupById, createStatementSetup, updateStatementSetup } from "@/services/finance/finance-service";
 
 type StatementSetupFormProps = {
   mode?: FinanceFormMode;
@@ -47,7 +36,7 @@ export default function StatementSetupForm({ mode = "create", id = null }: State
         if (mode !== "create" && id) {
           const data = await fetchStatementSetupById(id);
           if (!data.accounts || data.accounts.length === 0) {
-              data.accounts = [createStatementSetupAccountRow(1)];
+            data.accounts = [createStatementSetupAccountRow(1)];
           }
           setInitialData(data);
         }
@@ -313,6 +302,7 @@ function StatementSetupManageForm({
                       disabled={isViewMode}
                       value={row.account ?? ""}
                       onChange={(value) => updateAccount(index, "account", value)}
+                      searchable
                       options={accountOptions}
                       placeholder="Select Account"
                     />
@@ -373,6 +363,8 @@ function SelectField({
   disabled,
   onChange,
   placeholder,
+
+  searchable,
 }: {
   label: string;
   value: string;
@@ -380,23 +372,40 @@ function SelectField({
   disabled: boolean;
   onChange: (value: string) => void;
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div>
       <label className={labelClasses}>{label}</label>
-      <select
-        disabled={disabled}
-        className={inputClasses}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value || option.label} value={option.value}>
-            {option.label}{option.meta ? ` · ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          className={inputClasses}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value || option.label} value={option.value}>
+              {option.label}{option.meta ? ` · ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          className={inputClasses}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value || option.label} value={option.value}>
+              {option.label}{option.meta ? ` · ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }

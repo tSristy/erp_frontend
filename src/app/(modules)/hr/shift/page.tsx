@@ -1,28 +1,12 @@
 "use client";
+import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 
-import React, {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  ChevronDown,
-  Filter,
-  Plus,
-  Search,
-  X,
-} from "lucide-react";
-import {
-  DataTable,
-  type Column,
-} from "@/components/ui/DataTable";
+import { Plus } from "lucide-react";
+import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ShiftData } from "@/types/hr/shift";
-import {
-  deleteShift,
-  fetchShifts,
-} from "@/services/hr/shift-service";
+import { deleteShift, fetchShifts } from "@/services/hr/shift-service";
 
 export default function ShiftPage() {
   const router = useRouter();
@@ -30,6 +14,7 @@ export default function ShiftPage() {
   const [data, setData] = useState<ShiftData[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [listFilters, setListFilters] = useState<ListFilterValues>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
@@ -120,8 +105,7 @@ export default function ShiftPage() {
     if (id == null) return;
 
     router.push(
-      `/hr/shift/${encodeURIComponent(String(id))}${
-        mode === "view" ? "?mode=view" : ""
+      `/hr/shift/${encodeURIComponent(String(id))}${mode === "view" ? "?mode=view" : ""
       }`
     );
   };
@@ -142,6 +126,8 @@ export default function ShiftPage() {
     }
   };
 
+  const filteredData = applyListFilters(data, listFilters);
+
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
       <div className="mb-10 flex items-center justify-between">
@@ -157,9 +143,9 @@ export default function ShiftPage() {
         <button
           onClick={() => go("create")}
           className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-                                >
-                                  <Plus size={16} strokeWidth={3} />
-                                  Create new
+        >
+          <Plus size={16} strokeWidth={3} />
+          Create new
         </button>
       </div>
 
@@ -169,23 +155,28 @@ export default function ShiftPage() {
         </div>
       )}
 
-      <SearchBar
-        value={searchTerm}
-        onChange={(v) => {
-          setSearchTerm(v);
+      <ListToolbar
+        searchValue={searchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
           setCurrentPage(1);
         }}
-        placeholder="Search by code, name or time..."
+        searchPlaceholder="Search by code, name or time..."
+        records={data}
+        filterLabels={["Status"]}
+        filterValues={listFilters}
+        onFilterChange={(values) => {
+          setListFilters(values);
+          setCurrentPage(1);
+        }}
       />
-
-      <FilterBar />
 
       {loading ? (
         <Loading />
       ) : (
         <DataTable
           columns={columns}
-          data={data}
+          data={filteredData}
           currentPage={currentPage}
           totalPages={Math.max(
             1,
@@ -199,50 +190,6 @@ export default function ShiftPage() {
           onView={(r) => go("view", r.id)}
         />
       )}
-    </div>
-  );
-}
-
-function SearchBar({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <div className="relative mb-6">
-      <Search
-        className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-        size={18}
-      />
-
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none focus:border-accent-blue"
-      />
-    </div>
-  );
-}
-
-function FilterBar() {
-  return (
-    <div className="mb-8 flex items-center gap-2">
-      <button className="rounded-lg border border-slate-200 p-2 text-slate-500">
-        <Filter size={18} />
-      </button>
-
-      <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-xs font-bold uppercase text-white">
-        API Connected <X size={14} />
-      </div>
-
-      <button className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs text-slate-600">
-        Status <ChevronDown size={14} />
-      </button>
     </div>
   );
 }

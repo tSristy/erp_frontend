@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -6,13 +7,7 @@ import { ChevronDown, Save, TrendingUp, Undo2 } from "lucide-react";
 import type { EmployeeIncrementFormData } from "@/types/hr/employee-increment";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
-import {
-  buildEmployeeIncrementPayload,
-  createEmployeeIncrement,
-  emptyEmployeeIncrementFormData,
-  getEmployeeIncrementById,
-  updateEmployeeIncrement,
-} from "@/services/hr/employee-increment-service";
+import { buildEmployeeIncrementPayload, createEmployeeIncrement, emptyEmployeeIncrementFormData, getEmployeeIncrementById, updateEmployeeIncrement } from "@/services/hr/employee-increment-service";
 
 type Props = {
   mode?: HrFormMode;
@@ -117,16 +112,16 @@ export default function EmployeeIncrementForm({
   const resolved = useMemo(
     () =>
       !formData.employeeId ||
-      employeeOptions.some((o) => o.value === formData.employeeId)
+        employeeOptions.some((o) => o.value === formData.employeeId)
         ? employeeOptions
         : [
-            {
-              value: formData.employeeId,
-              label: `Employee #${formData.employeeId}`,
-              meta: "Saved backend relation",
-            },
-            ...employeeOptions,
-          ],
+          {
+            value: formData.employeeId,
+            label: `Employee #${formData.employeeId}`,
+            meta: "Saved backend relation",
+          },
+          ...employeeOptions,
+        ],
     [employeeOptions, formData.employeeId]
   );
 
@@ -260,6 +255,7 @@ export default function EmployeeIncrementForm({
                   required
                   value={formData.employeeId}
                   onChange={(v) => update("employeeId", v)}
+                  searchable
                   options={resolved}
                   placeholder="Select Employee"
                 />
@@ -345,6 +341,8 @@ function SelectField({
   onChange,
   options,
   placeholder,
+
+  searchable,
 }: {
   disabled?: boolean;
   required?: boolean;
@@ -352,24 +350,43 @@ function SelectField({
   onChange: (value: string) => void;
   options: HrSelectOption[];
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div className="relative">
-      <select
-        disabled={disabled}
-        required={required}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${inputClasses} appearance-none pr-10`}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-            {option.meta ? ` — ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
 
       <ChevronDown
         size={16}

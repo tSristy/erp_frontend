@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -6,13 +7,7 @@ import { Banknote, ChevronDown, Save, Undo2 } from "lucide-react";
 import type { EmployeeSalaryFormData } from "@/types/hr/employee-salary";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
-import {
-  buildEmployeeSalaryPayload,
-  createEmployeeSalary,
-  emptyEmployeeSalaryFormData,
-  getEmployeeSalaryById,
-  updateEmployeeSalary,
-} from "@/services/hr/employee-salary-service";
+import { buildEmployeeSalaryPayload, createEmployeeSalary, emptyEmployeeSalaryFormData, getEmployeeSalaryById, updateEmployeeSalary } from "@/services/hr/employee-salary-service";
 
 type EmployeeSalaryFormProps = {
   mode?: HrFormMode;
@@ -106,16 +101,16 @@ export default function EmployeeSalaryForm({
   const resolvedEmployeeOptions = useMemo(
     () =>
       !formData.employeeId ||
-      employeeOptions.some((option) => option.value === formData.employeeId)
+        employeeOptions.some((option) => option.value === formData.employeeId)
         ? employeeOptions
         : [
-            {
-              value: formData.employeeId,
-              label: `Employee #${formData.employeeId}`,
-              meta: "Saved backend relation",
-            },
-            ...employeeOptions,
-          ],
+          {
+            value: formData.employeeId,
+            label: `Employee #${formData.employeeId}`,
+            meta: "Saved backend relation",
+          },
+          ...employeeOptions,
+        ],
     [employeeOptions, formData.employeeId],
   );
 
@@ -234,6 +229,7 @@ export default function EmployeeSalaryForm({
                   required
                   value={formData.employeeId}
                   onChange={(value) => updateForm("employeeId", value)}
+                  searchable
                   options={resolvedEmployeeOptions}
                   placeholder="Select Employee"
                 />
@@ -280,6 +276,8 @@ function SelectField({
   onChange,
   options,
   placeholder,
+
+  searchable,
 }: {
   disabled?: boolean;
   required?: boolean;
@@ -287,23 +285,41 @@ function SelectField({
   onChange: (value: string) => void;
   options: HrSelectOption[];
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div className="relative">
-      <select
-        disabled={disabled}
-        required={required}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${inputClasses} appearance-none pr-10`}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}{option.meta ? ` — ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}{option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}{option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
       <ChevronDown
         size={16}
         className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"

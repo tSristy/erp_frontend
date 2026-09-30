@@ -1,24 +1,12 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Factory, Save, Undo2 } from "lucide-react";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
-import type {
-  ManufacturingBomOption,
-  ManufacturingOrderFormData,
-} from "@/types/production/manufacturing-order";
-import {
-  buildManufacturingOrderPayload,
-  createEmptyManufacturingOrderFormData,
-  createManufacturingOrder,
-  fetchManufacturingOrderDependencies,
-  getManufacturingOrderById,
-  updateManufacturingOrder,
-} from "@/services/production/manufacturing-order-service";
-import { fetchRoutingOptions } from "@/services/production/routing-service";
-
-type ManageMode = "create" | "edit" | "view";
+import type { ManufacturingBomOption, ManufacturingOrderFormData } from "@/types/production/manufacturing-order";
+import { buildManufacturingOrderPayload, createEmptyManufacturingOrderFormData, createManufacturingOrder, fetchManufacturingOrderDependencies, getManufacturingOrderById, updateManufacturingOrder } from "@/services/production/manufacturing-order-service"; type ManageMode = "create" | "edit" | "view";
 
 type OrdersFormProps = {
   mode?: ManageMode;
@@ -404,6 +392,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
               <SelectField
                 label="Finished Good / SFG"
                 value={formData.finishedGoodId}
+                searchable
                 options={displayedFinishedGoods}
                 required
                 onChange={handleFinishedGoodChange}
@@ -412,6 +401,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
               <SelectField
                 label="Bill of Materials"
                 value={formData.bomId}
+                searchable
                 options={displayedBoms}
                 required
                 onChange={handleBomChange}
@@ -420,6 +410,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
               <SelectField
                 label="Production Warehouse"
                 value={formData.productionWarehouseId}
+                searchable
                 options={displayedWarehouses}
                 required
                 onChange={(value) => updateForm("productionWarehouseId", value)}
@@ -522,6 +513,7 @@ type SelectFieldProps = {
   options: InventorySelectOption[];
   onChange: (value: string) => void;
   required?: boolean;
+  searchable?: boolean;
 };
 
 function SelectField({
@@ -530,25 +522,43 @@ function SelectField({
   options,
   onChange,
   required = false,
+
+  searchable,
 }: SelectFieldProps) {
   return (
     <div>
       <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
         {label} {required && <span className="text-red-500">*</span>}
       </label>
-      <select
-        required={required}
-        value={value || ""}
-        onChange={(event: React.ChangeEvent<HTMLSelectElement>) => onChange(event.target.value)}
-        className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:cursor-not-allowed disabled:bg-slate-50"
-      >
-        <option value="">Select...</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {optionText(option)}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          required={required}
+          value={value || ""}
+          onChange={(event: React.ChangeEvent<HTMLSelectElement>) => onChange(event.target.value)}
+          className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:cursor-not-allowed disabled:bg-slate-50"
+        >
+          <option value="">Select...</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {optionText(option)}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          required={required}
+          value={value || ""}
+          onChange={(event: React.ChangeEvent<HTMLSelectElement>) => onChange(event.target.value)}
+          className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:cursor-not-allowed disabled:bg-slate-50"
+        >
+          <option value="">Select...</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {optionText(option)}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }

@@ -1,15 +1,12 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2, Save, Settings2, Undo2, Wrench } from "lucide-react";
 import type { ServiceRequestFormData } from "@/types/service-crm/service-request";
 import type { RegisteredProductRecord } from "@/types/service-crm/registered-product";
-import {
-  createServiceRequest,
-  getServiceRequestById,
-  updateServiceRequest,
-} from "@/services/service-crm/service-request-service";
+import { createServiceRequest, getServiceRequestById, updateServiceRequest } from "@/services/service-crm/service-request-service";
 import { fetchRegisteredProducts } from "@/services/service-crm/registered-product-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 
@@ -38,7 +35,7 @@ export default function ServicerequestsForm({
     assignedTechnicianId: "",
   });
   const [customerOptions, setCustomerOptions] = useState<
-    { value: string; label: string }[]
+    { value: string; label: string; }[]
   >([]);
   const [allRegisteredProducts, setAllRegisteredProducts] = useState<
     RegisteredProductRecord[]
@@ -95,8 +92,8 @@ export default function ServicerequestsForm({
               (record.registeredProductId ?? record.registeredProduct?.id) == null
                 ? ""
                 : String(
-                    record.registeredProductId ?? record.registeredProduct?.id,
-                  ),
+                  record.registeredProductId ?? record.registeredProduct?.id,
+                ),
             customerId:
               (record.customerId ?? record.customer?.id) == null
                 ? ""
@@ -135,9 +132,9 @@ export default function ServicerequestsForm({
     () =>
       formData.customerId
         ? allRegisteredProducts.filter(
-            (product) =>
-              String(product.customerId) === String(formData.customerId),
-          )
+          (product) =>
+            String(product.customerId) === String(formData.customerId),
+        )
         : allRegisteredProducts,
     [allRegisteredProducts, formData.customerId],
   );
@@ -288,7 +285,7 @@ export default function ServicerequestsForm({
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
                   <label className={labelClasses}>Customer</label>
-                  <select
+                  <SearchableSelect
                     name="customerId"
                     value={formData.customerId}
                     onChange={handleChange}
@@ -301,12 +298,12 @@ export default function ServicerequestsForm({
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>
                   <label className={labelClasses}>Registered Product</label>
-                  <select
+                  <SearchableSelect
                     name="registeredProductId"
                     value={formData.registeredProductId}
                     onChange={handleChange}
@@ -322,7 +319,7 @@ export default function ServicerequestsForm({
                         {product.serialNumber} (Product ID: {product.productId})
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
 
                   {!formData.customerId && (
                     <span className="mt-1 block text-[10px] text-slate-400">

@@ -1,24 +1,18 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { PurchaseInvoiceFormData } from "@/types/inventory/purchase-invoice";
-import {
-  buildPurchaseInvoicePayload,
-  createPurchaseInvoice,
-  emptyPurchaseInvoiceFormData,
-  getPurchaseInvoiceById,
-  purchaseInvoiceStatusOptions,
-  updatePurchaseInvoiceStatus,
-} from "@/services/inventory/purchase-invoice-service";
+import { buildPurchaseInvoicePayload, createPurchaseInvoice, emptyPurchaseInvoiceFormData, getPurchaseInvoiceById, purchaseInvoiceStatusOptions, updatePurchaseInvoiceStatus } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchGoodsReceiptOptions } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrderOptions } from "@/services/inventory/purchase-order-service";
 
 type ManageMode = "create" | "edit" | "view";
-type PurchaseInvoiceFormProps = { mode?: ManageMode; id?: string | null };
+type PurchaseInvoiceFormProps = { mode?: ManageMode; id?: string | null; };
 
 
 export default function PurchaseInvoiceForm({ mode = "create", id = null }: PurchaseInvoiceFormProps) {
@@ -28,19 +22,19 @@ export default function PurchaseInvoiceForm({ mode = "create", id = null }: Purc
   return <PurchaseInvoiceManageForm key={`${mode}:${id ?? "new"}`} id={id} pageTitle={pageTitle} isViewMode={isViewMode} isEditMode={isEditMode} />;
 }
 
-function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { id: string | null; pageTitle: string; isViewMode: boolean; isEditMode: boolean }) {
+function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { id: string | null; pageTitle: string; isViewMode: boolean; isEditMode: boolean; }) {
   const router = useRouter();
   const [formData, setFormData] = useState<PurchaseInvoiceFormData>(emptyPurchaseInvoiceFormData);
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] = useState({
-    vendors: [] as { value: string; label: string; meta?: string }[],
-    purchaseOrders: [] as { value: string; label: string; meta?: string }[],
-    goodsReceipts: [] as { value: string; label: string; meta?: string; vendorId?: string; purchaseOrderId?: string; totalAmount?: string }[],
-    products: [] as { value: string; label: string; meta?: string }[],
+    vendors: [] as { value: string; label: string; meta?: string; }[],
+    purchaseOrders: [] as { value: string; label: string; meta?: string; }[],
+    goodsReceipts: [] as { value: string; label: string; meta?: string; vendorId?: string; purchaseOrderId?: string; totalAmount?: string; }[],
+    products: [] as { value: string; label: string; meta?: string; }[],
   });
-  const [variantsMap, setVariantsMap] = useState<Record<string, { value: string; label: string }[]>>({});
+  const [variantsMap, setVariantsMap] = useState<Record<string, { value: string; label: string; }[]>>({});
 
   useEffect(() => {
     let cancelled = false;
@@ -86,19 +80,19 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
         const record = await getPurchaseInvoiceById(id);
         if (!cancelled) {
           setFormData(record);
-          
+
           // Ensure the loaded GRN and PO are injected into the select options if they are missing
           setSelectOptions(prev => {
             const newOptions = { ...prev };
-            
+
             if (record.goodsReceiptId && !prev.goodsReceipts.find(g => g.value === record.goodsReceiptId)) {
-               newOptions.goodsReceipts = [...prev.goodsReceipts, { value: record.goodsReceiptId, label: `GRN ${record.goodsReceiptId}`, vendorId: record.vendorId }];
+              newOptions.goodsReceipts = [...prev.goodsReceipts, { value: record.goodsReceiptId, label: `GRN ${record.goodsReceiptId}`, vendorId: record.vendorId }];
             }
-            
+
             if (record.purchaseOrderId && !prev.purchaseOrders.find(p => p.value === record.purchaseOrderId)) {
-               newOptions.purchaseOrders = [...prev.purchaseOrders, { value: record.purchaseOrderId, label: `PO ${record.purchaseOrderId}` }];
+              newOptions.purchaseOrders = [...prev.purchaseOrders, { value: record.purchaseOrderId, label: `PO ${record.purchaseOrderId}` }];
             }
-            
+
             return newOptions;
           });
         }
@@ -129,16 +123,16 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
               const { getGoodsReceiptById } = await import("@/services/inventory/goods-receipt-service");
               const grnData = await getGoodsReceiptById(formData.goodsReceiptId);
               if (cancelled) return;
-              
+
               setFormData((prev) => {
                 const newDetails = grnData.details.map((d: any, idx: number) => ({
-                   id: Date.now() + idx,
-                   product: d.productId || d.product || "",
-                   variant: "",
-                   variantId: "",
-                   quantity: d.quantity || d.receivedQty || "0",
-                   unitPrice: d.unitCost || d.unitPrice || "0",
-                   lineTotal: ((parseFloat(d.quantity || d.receivedQty) || 0) * (parseFloat(d.unitCost || d.unitPrice) || 0)).toFixed(2)
+                  id: Date.now() + idx,
+                  product: d.productId || d.product || "",
+                  variant: "",
+                  variantId: "",
+                  quantity: d.quantity || d.receivedQty || "0",
+                  unitPrice: d.unitCost || d.unitPrice || "0",
+                  lineTotal: ((parseFloat(d.quantity || d.receivedQty) || 0) * (parseFloat(d.unitCost || d.unitPrice) || 0)).toFixed(2)
                 }));
                 return { ...prev, purchaseOrderId: selectedGrn.purchaseOrderId || prev.purchaseOrderId, details: newDetails };
               });
@@ -151,21 +145,21 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
             const { getPurchaseOrderById } = await import("@/services/inventory/purchase-order-service");
             const poData = await getPurchaseOrderById(formData.purchaseOrderId);
             if (cancelled) return;
-            
+
             setFormData((prev) => {
               const newDetails = poData.details.map((d: any, idx: number) => ({
-                 id: Date.now() + idx,
-                 product: d.product || "",
-                 variant: "",
-                 variantId: d.variant || "",
-                 quantity: d.orderedQty || "0",
-                 unitPrice: d.unitPrice || "0",
-                 lineTotal: ((parseFloat(d.orderedQty) || 0) * (parseFloat(d.unitPrice) || 0)).toFixed(2)
+                id: Date.now() + idx,
+                product: d.product || "",
+                variant: "",
+                variantId: d.variant || "",
+                quantity: d.orderedQty || "0",
+                unitPrice: d.unitPrice || "0",
+                lineTotal: ((parseFloat(d.orderedQty) || 0) * (parseFloat(d.unitPrice) || 0)).toFixed(2)
               }));
               return { ...prev, details: newDetails };
             });
           } catch (e) {
-             console.error("Failed to load PO details", e);
+            console.error("Failed to load PO details", e);
           }
         }
       }
@@ -187,16 +181,16 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
     });
   }, [formData.details, formData.taxAmount, formData.discountAmount]);
 
-  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }>>(() => [
+  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }>>(() => [
     {
       title: "Purchase Invoice Information",
       description: "Create purchase invoice header and amount information.",
       fields: [
         { key: "invoiceNo", label: "Invoice No", type: "text", required: true, readOnly: true, colSpan: "half" },
         { key: "invoiceDate", label: "Invoice Date", type: "date", colSpan: "half" },
-        { key: "vendorId", label: "Vendor", type: "select", options: selectOptions.vendors, colSpan: "half" },
-        { key: "purchaseOrderId", label: "Purchase Order", type: "select", options: selectOptions.purchaseOrders, colSpan: "half" },
-        { key: "goodsReceiptId", label: "Goods Receipt", type: "select", options: filteredGoodsReceipts, colSpan: "half" },
+        { key: "vendorId", label: "Vendor", type: "select", searchable: true, options: selectOptions.vendors, colSpan: "half" },
+        { key: "purchaseOrderId", label: "Purchase Order", type: "select", searchable: true, options: selectOptions.purchaseOrders, colSpan: "half" },
+        { key: "goodsReceiptId", label: "Goods Receipt", type: "select", searchable: true, options: filteredGoodsReceipts, colSpan: "half" },
         { key: "totalAmount", label: "Total Amount", type: "number", colSpan: "half", readOnly: true },
         { key: "taxAmount", label: "Tax Amount", type: "number", colSpan: "half" },
         { key: "discountAmount", label: "Discount Amount", type: "number", colSpan: "half" },
@@ -285,10 +279,17 @@ function InventoryField({ field, value, disabled, onChange }: { field: Inventory
       <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
       {field.type === "select" ? (
         <div className="relative">
-          <select disabled={isFieldDisabled} required={field.required} value={String(value ?? "")} onChange={(e) => !field.readOnly && onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect disabled={isFieldDisabled} required={field.required} value={String(value ?? "")} onChange={(e) => !field.readOnly && onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
+            </SearchableSelect>
+          ) : (
+            <select disabled={isFieldDisabled} required={field.required} value={String(value ?? "")} onChange={(e) => !field.readOnly && onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (
@@ -309,14 +310,14 @@ function PurchaseInvoiceDetailsSection({
   onChange,
 }: {
   details: import("@/types/inventory/purchase-invoice").PurchaseInvoiceDetailFormData[];
-  variantsMap: Record<string, { value: string; label: string }[]>;
-  setVariantsMap: React.Dispatch<React.SetStateAction<Record<string, { value: string; label: string }[]>>>;
+  variantsMap: Record<string, { value: string; label: string; }[]>;
+  setVariantsMap: React.Dispatch<React.SetStateAction<Record<string, { value: string; label: string; }[]>>>;
   disabled: boolean;
-  productOptions: { value: string; label: string; meta?: string }[];
+  productOptions: { value: string; label: string; meta?: string; }[];
   onChange: (details: import("@/types/inventory/purchase-invoice").PurchaseInvoiceDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, import("@/services/inventory/purchase-invoice-service").then(m => m.createPurchaseInvoiceDetail(Date.now())) as any]);
-  
+
   // Quick hack since createPurchaseInvoiceDetail is imported dynamically above incorrectly, we define it here:
   const createDetail = () => ({ id: Date.now(), product: "", variant: "", variantId: "", quantity: "", unitPrice: "", lineTotal: "" });
   const handleAddDetail = () => onChange([...details, createDetail()]);
@@ -333,22 +334,22 @@ function PurchaseInvoiceDetailsSection({
             [patch.product as string]: prod.variants.map((v: any) => ({ value: String(v.id), label: v.sku + " - " + v.attributesJson }))
           }));
         } else {
-           setVariantsMap(prev => ({ ...prev, [patch.product as string]: [] }));
-           updatedDetails[index].variant = "";
-           updatedDetails[index].variantId = "";
+          setVariantsMap(prev => ({ ...prev, [patch.product as string]: [] }));
+          updatedDetails[index].variant = "";
+          updatedDetails[index].variantId = "";
         }
       } catch (e) {
         console.error("Failed to load product variants", e);
       }
     }
-    
+
     // Recalculate line total if qty or price changes
     if (patch.quantity !== undefined || patch.unitPrice !== undefined) {
       const q = parseFloat(updatedDetails[index].quantity) || 0;
       const p = parseFloat(updatedDetails[index].unitPrice) || 0;
       updatedDetails[index].lineTotal = (q * p).toFixed(2);
     }
-    
+
     onChange(updatedDetails);
   };
 
@@ -372,54 +373,54 @@ function PurchaseInvoiceDetailsSection({
         )}
       </div>
       <div className="space-y-4">
-      {details.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm font-medium text-slate-400">
-          No lines added yet.
-        </div>
-      ) : (
-        details.map((detail, index) => (
-        <div key={detail.id} className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm transition-all hover:border-blue-100 hover:shadow-md">
-          <div className="mb-4 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">{index + 1}</span>
-              <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Line Detail</h4>
+        {details.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 py-8 text-center text-sm font-medium text-slate-400">
+            No lines added yet.
+          </div>
+        ) : (
+          details.map((detail, index) => (
+            <div key={detail.id} className="rounded-xl border border-slate-100 bg-white p-5 shadow-sm transition-all hover:border-blue-100 hover:shadow-md">
+              <div className="mb-4 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-slate-100 text-xs font-bold text-slate-500">{index + 1}</span>
+                  <h4 className="text-xs font-bold uppercase tracking-wider text-slate-700">Line Detail</h4>
+                </div>
+                {!disabled && (
+                  <button type="button" onClick={() => removeDetail(index)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500">
+                    Delete
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+                <SmallSelect
+                  label="Product" value={detail.product}
+                  options={productOptions}
+                  disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
+                />
+                {(variantsMap[detail.product] && variantsMap[detail.product].length > 0) && (
+                  <SmallSelect label="Variant" value={detail.variantId || ""} options={variantsMap[detail.product]} disabled={disabled} onChange={(value) => updateDetail(index, { variantId: value })} />
+                )}
+                <SmallInput
+                  label="Quantity" value={detail.quantity}
+                  disabled={disabled} onChange={(value) => updateDetail(index, { quantity: value })}
+                />
+                <SmallInput
+                  label="Unit Price" value={detail.unitPrice}
+                  disabled={disabled} onChange={(value) => updateDetail(index, { unitPrice: value })}
+                />
+                <SmallInput
+                  label="Line Total" value={detail.lineTotal} readOnly={true}
+                  disabled={disabled} onChange={(value) => updateDetail(index, { lineTotal: value })}
+                />
+              </div>
             </div>
-            {!disabled && (
-              <button type="button" onClick={() => removeDetail(index)} className="rounded-lg p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-500">
-                Delete
-              </button>
-            )}
-          </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <SmallSelect
-              label="Product" value={detail.product}
-              options={productOptions}
-              disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
-            />
-            {(variantsMap[detail.product] && variantsMap[detail.product].length > 0) && (
-               <SmallSelect label="Variant" value={detail.variantId || ""} options={variantsMap[detail.product]} disabled={disabled} onChange={(value) => updateDetail(index, { variantId: value })} />
-            )}
-            <SmallInput
-              label="Quantity" value={detail.quantity}
-              disabled={disabled} onChange={(value) => updateDetail(index, { quantity: value })}
-            />
-            <SmallInput
-              label="Unit Price" value={detail.unitPrice}
-              disabled={disabled} onChange={(value) => updateDetail(index, { unitPrice: value })}
-            />
-            <SmallInput
-              label="Line Total" value={detail.lineTotal} readOnly={true}
-              disabled={disabled} onChange={(value) => updateDetail(index, { lineTotal: value })}
-            />
-          </div>
-        </div>
-      )))}
+          )))}
       </div>
     </div>
   );
 }
 
-function SmallInput({ label, value, disabled, readOnly, onChange }: { label: string; value: string; disabled: boolean; readOnly?: boolean; onChange: (value: string) => void }) {
+function SmallInput({ label, value, disabled, readOnly, onChange }: { label: string; value: string; disabled: boolean; readOnly?: boolean; onChange: (value: string) => void; }) {
   return (
     <div>
       <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>
@@ -428,7 +429,7 @@ function SmallInput({ label, value, disabled, readOnly, onChange }: { label: str
   );
 }
 
-function SmallSelect({ label, value, options, disabled, onChange }: { label: string; value: string; options: { value: string; label: string; meta?: string }[]; disabled: boolean; onChange: (value: string) => void }) {
+function SmallSelect({ label, value, options, disabled, onChange }: { label: string; value: string; options: { value: string; label: string; meta?: string; }[]; disabled: boolean; onChange: (value: string) => void; }) {
   return (
     <div>
       <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>

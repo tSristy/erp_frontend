@@ -1,25 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Boxes,
-  Loader2,
-  Plus,
-  Save,
-  Settings2,
-  Trash2,
-  Undo2,
-} from "lucide-react";
-import type {
-  ServicePartsRequisitionDetailFormData,
-  ServicePartsRequisitionFormData,
-} from "@/types/service-crm/service-parts-requisition";
-import {
-  createServicePartsRequisition,
-  getServicePartsRequisitionById,
-  updateServicePartsRequisition,
-} from "@/services/service-crm/service-parts-requisition-service";
+import { Boxes, Loader2, Plus, Save, Settings2, Trash2, Undo2 } from "lucide-react";
+import type { ServicePartsRequisitionDetailFormData, ServicePartsRequisitionFormData } from "@/types/service-crm/service-parts-requisition";
+import { createServicePartsRequisition, getServicePartsRequisitionById, updateServicePartsRequisition } from "@/services/service-crm/service-parts-requisition-service";
 import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
@@ -55,13 +41,13 @@ export default function ServicepartsrequisitionsForm({
     details: [],
   });
   const [productOptions, setProductOptions] = useState<
-    { value: string; label: string }[]
+    { value: string; label: string; }[]
   >([]);
   const [warehouseOptions, setWarehouseOptions] = useState<
-    { value: string; label: string }[]
+    { value: string; label: string; }[]
   >([]);
   const [serviceRequestOptions, setServiceRequestOptions] = useState<
-    { value: string; label: string }[]
+    { value: string; label: string; }[]
   >([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
@@ -123,11 +109,11 @@ export default function ServicepartsrequisitionsForm({
             status: record.status || "REQUESTED",
             details: Array.isArray(record.details)
               ? record.details.map((detail) => ({
-                  id: detail.id,
-                  productId: detail.productId ?? "",
-                  quantityRequested: detail.quantityRequested ?? 1,
-                  quantityIssued: detail.quantityIssued ?? 0,
-                }))
+                id: detail.id,
+                productId: detail.productId ?? "",
+                quantityRequested: detail.quantityRequested ?? 1,
+                quantityIssued: detail.quantityIssued ?? 0,
+              }))
               : [],
           });
         }
@@ -310,7 +296,7 @@ export default function ServicepartsrequisitionsForm({
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
                   <label className={labelClasses}>Service Request</label>
-                  <select
+                  <SearchableSelect
                     name="serviceRequestId"
                     value={formData.serviceRequestId}
                     onChange={handleChange}
@@ -323,7 +309,7 @@ export default function ServicepartsrequisitionsForm({
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>
@@ -397,7 +383,7 @@ export default function ServicepartsrequisitionsForm({
                           className="hover:bg-slate-50/40"
                         >
                           <td className="px-4 py-3">
-                            <select
+                            <SearchableSelect
                               value={row.productId || ""}
                               onChange={(event) =>
                                 handleDetailChange(
@@ -415,7 +401,7 @@ export default function ServicepartsrequisitionsForm({
                                   {option.label}
                                 </option>
                               ))}
-                            </select>
+                            </SearchableSelect>
                           </td>
 
                           <td className="px-4 py-3">
@@ -485,7 +471,7 @@ export default function ServicepartsrequisitionsForm({
               <div className="space-y-5">
                 <div>
                   <label className={labelClasses}>Warehouse</label>
-                  <select
+                  <SearchableSelect
                     name="warehouseId"
                     value={formData.warehouseId}
                     onChange={handleChange}
@@ -498,7 +484,7 @@ export default function ServicepartsrequisitionsForm({
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>

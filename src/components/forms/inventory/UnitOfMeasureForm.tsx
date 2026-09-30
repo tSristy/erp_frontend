@@ -1,17 +1,12 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { UnitOfMeasureFormData } from "@/types/inventory/unit-of-measure";
-import {
-  buildUnitOfMeasurePayload,
-  createUnitOfMeasure,
-  emptyUnitOfMeasureFormData,
-  getUnitOfMeasureById,
-  updateUnitOfMeasure,
-} from "@/services/inventory/unit-of-measure-service";
+import { buildUnitOfMeasurePayload, createUnitOfMeasure, emptyUnitOfMeasureFormData, getUnitOfMeasureById, updateUnitOfMeasure } from "@/services/inventory/unit-of-measure-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -20,7 +15,7 @@ type UnitOfMeasureFormProps = {
   id?: string | null;
 };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
+const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }> = [
   {
     title: "Unit Information",
     description: "Create and maintain inventory measurement units.",
@@ -290,20 +285,37 @@ function InventoryField({
       <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            required={field.required}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value || option.label} value={option.value}>
-                {option.label}{option.meta ? ` · ${option.meta}` : ""}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              required={field.required}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value || option.label} value={option.value}>
+                  {option.label}{option.meta ? ` · ${option.meta}` : ""}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              required={field.required}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value || option.label} value={option.value}>
+                  {option.label}{option.meta ? ` · ${option.meta}` : ""}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : (

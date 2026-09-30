@@ -1,24 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2, X } from "lucide-react";
-import type {
-  DeliveryDetailFormData,
-  DeliveryFieldConfig,
-  DeliveryFormData,
-  DeliverySelectOption,
-} from "@/types/sales/delivery";
-import {
-  buildDeliveryPayload,
-  confirmDelivery,
-  createDelivery,
-  createDeliveryDetail,
-  emptyDeliveryFormData,
-  fetchDeliveryDependencyOptions,
-  getDelivery,
-  updateDelivery,
-} from "@/services/sales/delivery-service";
+import type { DeliveryDetailFormData, DeliveryFieldConfig, DeliveryFormData, DeliverySelectOption } from "@/types/sales/delivery";
+import { buildDeliveryPayload, confirmDelivery, createDelivery, createDeliveryDetail, emptyDeliveryFormData, fetchDeliveryDependencyOptions, getDelivery, updateDelivery } from "@/services/sales/delivery-service";
 import { getSalesOrder } from "@/services/sales/sales-order-service";
 
 type DeliveryNoteFormMode = "create" | "edit" | "view";
@@ -51,7 +38,7 @@ const deliveryTypeOptions: DeliverySelectOption[] = [
   { value: "INBOUND_RETURN", label: "Inbound Return" },
 ];
 
-function isMeaningfulDeliveryOrderDetail(detail: { product?: string; quantity?: number }) {
+function isMeaningfulDeliveryOrderDetail(detail: { product?: string; quantity?: number; }) {
   return Boolean(detail.product && Number(detail.quantity ?? 0) > 0);
 }
 
@@ -243,11 +230,11 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       {
         key: "salesOrder",
         label: isInboundReturn ? "Confirmed Return Sales Order" : "Sales Order",
-        type: "select",
+        type: "select", searchable: true,
         options: salesOrderOptions,
       },
-      { key: "customer", label: "Customer", type: "select", options: selectOptions.customers, readOnly: isInboundReturn },
-      { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses, readOnly: isInboundReturn },
+      { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers, readOnly: isInboundReturn },
+      { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses, readOnly: isInboundReturn },
       { key: "deliveryType", label: "Delivery Type", type: "select", options: deliveryTypeOptions },
       { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
     ];
@@ -262,20 +249,20 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   const detailFields = useMemo<DeliveryFieldConfig[]>(() => {
     if (isInboundReturn) {
       return [
-        { key: "product", label: "Product", type: "select", options: selectOptions.products, readOnly: true },
+        { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products, readOnly: true },
         { key: "sourceQuantity", label: "Return Order Quantity", type: "number", readOnly: true },
         { key: "quantity", label: "Received Quantity", type: "number" },
         { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
-        { key: "batch", label: "Batch", type: "select", options: selectOptions.batches },
+        { key: "batch", label: "Batch", type: "select", searchable: true, options: selectOptions.batches },
       ];
     }
 
     return [
-      { key: "product", label: "Product", type: "select", options: selectOptions.products },
+      { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products },
       { key: "quantity", label: "Quantity", type: "number" },
       { key: "invoicedQuantity", label: "Invoiced Quantity", type: "number", readOnly: true },
       { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
-      { key: "batch", label: "Batch", type: "select", options: selectOptions.batches },
+      { key: "batch", label: "Batch", type: "select", searchable: true, options: selectOptions.batches },
     ];
   }, [isInboundReturn, selectOptions.batches, selectOptions.products]);
 
@@ -921,19 +908,35 @@ function DeliveryField({
 
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
 
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
@@ -1096,7 +1099,7 @@ function SerialNumbersField({
   );
 }
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function SummaryRow({ label, value }: { label: string; value: string; }) {
   return (
     <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-3">
       <span className="text-[10px] font-bold uppercase text-slate-500">{label}</span>

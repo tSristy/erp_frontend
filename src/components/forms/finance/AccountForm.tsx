@@ -1,14 +1,10 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Landmark, Save, Undo2, Settings2 } from "lucide-react";
-import {
-  createAccount,
-  updateAccount,
-  getAccountById,
-  fetchAccounts,
-} from "@/services/finance/account-service";
+import { createAccount, updateAccount, getAccountById, fetchAccounts } from "@/services/finance/account-service";
 import type { AccountRecord } from "@/types/finance/account";
 import type { FinanceFormMode, FinanceSelectOption } from "@/types/finance/finance";
 import { financeSelectOptions } from "@/services/finance/finance-service";
@@ -18,7 +14,7 @@ const simpleInputClasses =
 const labelClasses =
   "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
-export default function AccountForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
+export default function AccountForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string; }) {
   const router = useRouter();
   const isView = mode === "view";
   const isEdit = mode === "edit";
@@ -61,15 +57,15 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
     async function loadAccounts() {
       try {
         const { data } = await fetchAccounts({ limit: 2000 });
-        
+
         // Build tree
         const map = new Map<number, any>();
         const roots: any[] = [];
-        
+
         data.forEach((acc: any) => {
           map.set(acc.id, { ...acc, children: [] });
         });
-        
+
         data.forEach((acc: any) => {
           const node = map.get(acc.id);
           const parentId = acc.parent?.id || acc.parentId;
@@ -79,15 +75,15 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
             roots.push(node);
           }
         });
-        
+
         // Flatten tree for select
         const options: FinanceSelectOption[] = [];
-        
+
         function traverse(node: any, level: number, isDisabled: boolean = false) {
           const prefix = level > 0 ? "\u00A0\u00A0\u00A0\u00A0".repeat(level) + "└─ " : "";
           // Disable if the account is the current one (to prevent cyclical parents) or if its parent is disabled
           const disableNode = isDisabled || (id && String(node.id) === String(id));
-          
+
           options.push({
             value: String(node.id),
             label: prefix + node.code + " - " + node.name,
@@ -96,9 +92,9 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
           } as any);
           node.children.forEach((child: any) => traverse(child, level + 1, disableNode as boolean));
         }
-        
+
         roots.forEach(root => traverse(root, 0));
-        
+
         setAccountOptions(options);
       } catch (e) {
         console.error("Failed to load parent accounts:", e);
@@ -220,6 +216,7 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
                 disabled={isView}
                 value={formData.parentId ? String(formData.parentId) : ""}
                 onChange={(value) => setFormData({ ...formData, parentId: value ? Number(value) : undefined })}
+                searchable
                 options={accountOptions}
                 placeholder="Select Parent Account"
               />
@@ -310,6 +307,8 @@ function SelectField({
   disabled,
   onChange,
   placeholder,
+
+  searchable,
 }: {
   label: string;
   value: string;
@@ -317,23 +316,40 @@ function SelectField({
   disabled: boolean;
   onChange: (value: string) => void;
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div>
       <label className={labelClasses}>{label}</label>
-      <select
-        disabled={disabled}
-        className={simpleInputClasses}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option: any) => (
-          <option key={option.value || option.label} value={option.value} disabled={option.disabled}>
-            {option.label}{option.meta ? ` · ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          className={simpleInputClasses}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option: any) => (
+            <option key={option.value || option.label} value={option.value} disabled={option.disabled}>
+              {option.label}{option.meta ? ` · ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          className={simpleInputClasses}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option: any) => (
+            <option key={option.value || option.label} value={option.value} disabled={option.disabled}>
+              {option.label}{option.meta ? ` · ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }

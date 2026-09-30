@@ -1,20 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { KeyRound, Save, Settings2, Undo2 } from "lucide-react";
-import {
-  buildPermissionPayload,
-  createPermission,
-  emptyPermissionFormData,
-  fetchPermissionModuleOptions,
-  getPermissionById,
-  updatePermission,
-} from "@/services/identity-access/permission-service";
-import type {
-  IamSelectOption,
-  PermissionFormData,
-} from "@/types/identity-access/iam";
+import { buildPermissionPayload, createPermission, emptyPermissionFormData, fetchPermissionModuleOptions, getPermissionById, updatePermission } from "@/services/identity-access/permission-service";
+import type { IamSelectOption, PermissionFormData } from "@/types/identity-access/iam";
 
 type PermissionFormMode = "create" | "edit" | "view";
 
@@ -293,7 +284,7 @@ export default function PermissionForm({
               <div>
                 <label className={labelClasses}>Module Code</label>
                 {moduleOptions.length > 0 ? (
-                  <select
+                  <SearchableSelect
                     disabled={isViewMode || saving}
                     required
                     className={simpleInputClasses}
@@ -311,7 +302,7 @@ export default function PermissionForm({
                         {module.label}{module.meta ? ` · ${module.meta}` : ""}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 ) : (
                   <input
                     disabled={isViewMode || saving}

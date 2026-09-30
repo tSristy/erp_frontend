@@ -1,26 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Calculator,
-  FileText,
-  Loader2,
-  Plus,
-  Save,
-  Settings2,
-  Trash2,
-  Undo2,
-} from "lucide-react";
-import type {
-  ServiceEstimateDetailFormData,
-  ServiceEstimateFormData,
-} from "@/types/service-crm/service-estimate";
-import {
-  createServiceEstimate,
-  getServiceEstimateById,
-  updateServiceEstimate,
-} from "@/services/service-crm/service-estimate-service";
+import { Calculator, FileText, Loader2, Plus, Save, Settings2, Trash2, Undo2 } from "lucide-react";
+import type { ServiceEstimateDetailFormData, ServiceEstimateFormData } from "@/types/service-crm/service-estimate";
+import { createServiceEstimate, getServiceEstimateById, updateServiceEstimate } from "@/services/service-crm/service-estimate-service";
 import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 
@@ -51,10 +36,10 @@ export default function ServiceestimatesForm({
     details: [],
   });
   const [productOptions, setProductOptions] = useState<
-    { value: string; label: string }[]
+    { value: string; label: string; }[]
   >([]);
   const [serviceRequestOptions, setServiceRequestOptions] = useState<
-    { value: string; label: string }[]
+    { value: string; label: string; }[]
   >([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
@@ -105,16 +90,16 @@ export default function ServiceestimatesForm({
             status: record.status || "DRAFT",
             details: Array.isArray(record.details)
               ? record.details.map((detail) => ({
-                  id: detail.id,
-                  productId: detail.productId ?? "",
-                  description: detail.description || "",
-                  quantity: detail.quantity ?? 1,
-                  unitPrice: detail.unitPrice ?? 0,
-                  lineTotal:
-                    detail.lineTotal ??
-                    Number(detail.quantity || 0) * Number(detail.unitPrice || 0),
-                  isPart: Boolean(detail.isPart),
-                }))
+                id: detail.id,
+                productId: detail.productId ?? "",
+                description: detail.description || "",
+                quantity: detail.quantity ?? 1,
+                unitPrice: detail.unitPrice ?? 0,
+                lineTotal:
+                  detail.lineTotal ??
+                  Number(detail.quantity || 0) * Number(detail.unitPrice || 0),
+                isPart: Boolean(detail.isPart),
+              }))
               : [],
           });
         }
@@ -310,7 +295,7 @@ export default function ServiceestimatesForm({
               </div>
 
               <label className={labelClasses}>Service Request</label>
-              <select
+              <SearchableSelect
                 name="serviceRequestId"
                 value={formData.serviceRequestId}
                 onChange={handleChange}
@@ -323,7 +308,7 @@ export default function ServiceestimatesForm({
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </section>
 
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
@@ -404,7 +389,7 @@ export default function ServiceestimatesForm({
                           </td>
 
                           <td className="px-4 py-3">
-                            <select
+                            <SearchableSelect
                               value={row.productId || ""}
                               onChange={(event) =>
                                 handleDetailChange(
@@ -424,7 +409,7 @@ export default function ServiceestimatesForm({
                                   {option.label}
                                 </option>
                               ))}
-                            </select>
+                            </SearchableSelect>
                           </td>
 
                           <td className="px-4 py-3">

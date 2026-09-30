@@ -1,21 +1,16 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Map, Save, Settings2, Undo2 } from "lucide-react";
-import {
-  buildAreaPayload,
-  createArea,
-  emptyAreaFormData,
-  getAreaById,
-  updateArea,
-} from "@/services/organizations/area-service";
+import { buildAreaPayload, createArea, emptyAreaFormData, getAreaById, updateArea } from "@/services/organizations/area-service";
 import { fetchZoneOptions } from "@/services/organizations/zone-service";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import type { AreaFormData } from "@/types/organizations/area";
 
 type ManageMode = "create" | "edit" | "view";
-type AreaFormProps = { mode?: ManageMode; id?: string | null };
+type AreaFormProps = { mode?: ManageMode; id?: string | null; };
 
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
@@ -234,7 +229,7 @@ export default function AreaForm({ mode = "create", id = null }: AreaFormProps) 
 
               <div>
                 <label className={labelClasses}>Zone</label>
-                <select
+                <SearchableSelect
                   disabled={isViewMode || saving || zoneOptionsLoading}
                   className={simpleInputClasses}
                   value={formData.zoneId}
@@ -249,7 +244,7 @@ export default function AreaForm({ mode = "create", id = null }: AreaFormProps) 
                       {item.label}{item.meta ? ` · ${item.meta}` : ""}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>

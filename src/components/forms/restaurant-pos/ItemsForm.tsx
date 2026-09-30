@@ -1,15 +1,13 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Save } from "lucide-react";
-import { getMockRestaurantProducts, saveRestaurantProduct } from "@/services/restaurant-pos/restaurant-service";
+import { ArrowLeft, Save } from "lucide-react"; import { api } from "@/utils/api.service";
 
-import { api } from "@/utils/api.service";
-
-export default function ManageMenuItemPage({ mode = "create", id = null }: { mode?: string, id?: string | null }) {
+export default function ManageMenuItemPage({ mode = "create", id = null }: { mode?: string, id?: string | null; }) {
   const router = useRouter();
-  
+
   const [formData, setFormData] = useState<any>({ value: "", label: "", price: 0, category: "" });
   const [originalProduct, setOriginalProduct] = useState<any>(null);
   const [categories, setCategories] = useState<any[]>([]);
@@ -26,15 +24,15 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
     if (mode === "edit" && id) {
       api.get(`/api/products/${id}`).then(res => {
         if (res.success && res.data) {
-           setOriginalProduct(res.data);
-           setFormData({
-             id: res.data.id,
-             sku: res.data.sku,
-             code: res.data.code,
-             label: res.data.name,
-             price: res.data.price,
-             category: res.data.category?.id || "",
-           });
+          setOriginalProduct(res.data);
+          setFormData({
+            id: res.data.id,
+            sku: res.data.sku,
+            code: res.data.code,
+            label: res.data.name,
+            price: res.data.price,
+            category: res.data.category?.id || "",
+          });
         }
       });
     }
@@ -60,9 +58,9 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
       if (mode === "edit" && id) {
         payload = { ...originalProduct, ...payload };
         if (payload.prices && payload.prices.length > 0) {
-           payload.prices[0].price = Number(formData.price);
+          payload.prices[0].price = Number(formData.price);
         } else {
-           payload.prices = [{ price: Number(formData.price), currency: "BDT", priceType: "RETAIL" }];
+          payload.prices = [{ price: Number(formData.price), currency: "BDT", priceType: "RETAIL" }];
         }
         await api.put(`/api/products/${id}`, payload);
       } else {
@@ -107,7 +105,7 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
 
           <div>
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Category</label>
-            <select
+            <SearchableSelect
               value={formData.category || ""}
               onChange={(e) => handleChange("category", e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-slate-400"
@@ -116,7 +114,7 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
               {categories.map(c => (
                 <option key={c.id} value={c.id}>{c.name}</option>
               ))}
-            </select>
+            </SearchableSelect>
           </div>
 
           <div>

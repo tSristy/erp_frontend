@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,13 +8,7 @@ import type { MobileAttendanceFormData } from "@/types/hr/mobile-attendance";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { hrSelectOptions } from "@/services/hr/hr-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
-import {
-  buildMobileAttendancePayload,
-  createMobileAttendance,
-  emptyMobileAttendanceFormData,
-  getMobileAttendanceById,
-  updateMobileAttendance,
-} from "@/services/hr/mobile-attendance-service";
+import { buildMobileAttendancePayload, createMobileAttendance, emptyMobileAttendanceFormData, getMobileAttendanceById, updateMobileAttendance } from "@/services/hr/mobile-attendance-service";
 
 type Props = {
   mode?: HrFormMode;
@@ -125,16 +120,16 @@ export default function MobileAttendanceForm({
   const resolvedEmployees = useMemo(
     () =>
       !formData.employeeId ||
-      employeeOptions.some((o) => o.value === formData.employeeId)
+        employeeOptions.some((o) => o.value === formData.employeeId)
         ? employeeOptions
         : [
-            {
-              value: formData.employeeId,
-              label: `Employee #${formData.employeeId}`,
-              meta: "Saved backend relation",
-            },
-            ...employeeOptions,
-          ],
+          {
+            value: formData.employeeId,
+            label: `Employee #${formData.employeeId}`,
+            meta: "Saved backend relation",
+          },
+          ...employeeOptions,
+        ],
     [employeeOptions, formData.employeeId]
   );
 
@@ -265,6 +260,7 @@ export default function MobileAttendanceForm({
                   required
                   value={formData.employeeId}
                   onChange={(v) => updateForm("employeeId", v)}
+                  searchable
                   options={resolvedEmployees}
                   placeholder="Select Employee"
                 />
@@ -356,6 +352,8 @@ function SelectField({
   onChange,
   options,
   placeholder,
+
+  searchable,
 }: {
   disabled?: boolean;
   required?: boolean;
@@ -363,25 +361,45 @@ function SelectField({
   onChange: (value: string) => void;
   options: HrSelectOption[];
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div className="relative">
-      <select
-        disabled={disabled}
-        required={required}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${inputClasses} appearance-none pr-10`}
-      >
-        <option value="">{placeholder}</option>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
 
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-            {o.meta ? ` — ${o.meta}` : ""}
-          </option>
-        ))}
-      </select>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+              {o.meta ? ` — ${o.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+              {o.meta ? ` — ${o.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
 
       <ChevronDown
         size={16}

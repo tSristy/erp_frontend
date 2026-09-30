@@ -1,40 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  CreditCard,
-  Package,
-  Plus,
-  Save,
-  ShoppingCart,
-  Trash2,
-  Undo2,
-  UserRound,
-  Warehouse,
-  X,
-} from "lucide-react";
-import type {
-  RetailDiscountFormData,
-  RetailSalesDependencies,
-  RetailTransactionDetailFormData,
-  RetailTransactionFormData,
-  RetailTransactionPaymentFormData,
-} from "@/types/retail-pos/retail-transaction";
-import {
-  WALK_IN_CUSTOMER,
-  calculateRetailLineTotal,
-  calculateRetailSalesTotals,
-  createRetailDetail,
-  createRetailDiscount,
-  createRetailPayment,
-  createRetailSale,
-  emptyRetailSalesFormData,
-  fetchRetailSalesDependencies,
-  getRetailTransactionById,
-  retailPaymentModeOptions,
-  updateRetailSale,
-} from "@/services/retail-pos/retail-transaction-service";
+import { CreditCard, Package, Plus, Save, ShoppingCart, Trash2, Undo2, UserRound, Warehouse, X } from "lucide-react";
+import type { RetailDiscountFormData, RetailSalesDependencies, RetailTransactionDetailFormData, RetailTransactionFormData, RetailTransactionPaymentFormData } from "@/types/retail-pos/retail-transaction";
+import { WALK_IN_CUSTOMER, calculateRetailLineTotal, calculateRetailSalesTotals, createRetailDetail, createRetailDiscount, createRetailPayment, createRetailSale, emptyRetailSalesFormData, fetchRetailSalesDependencies, getRetailTransactionById, retailPaymentModeOptions, updateRetailSale } from "@/services/retail-pos/retail-transaction-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -149,12 +120,12 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
   const totals = financialPreviewMode
     ? previewTotals
     : {
-        subtotal: formData.subTotal,
-        globalDiscount: formData.discountAmount,
-        total: formData.totalAmount,
-        paid: formData.amountPaid,
-        due: formData.amountDue,
-      };
+      subtotal: formData.subTotal,
+      globalDiscount: formData.discountAmount,
+      total: formData.totalAmount,
+      paid: formData.amountPaid,
+      due: formData.amountDue,
+    };
   const enabledProductCount = dependencies.products.filter((option) => !option.disabled).length;
 
   function updateForm<K extends keyof RetailTransactionFormData>(
@@ -224,9 +195,9 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
       const details = previous.details.map((detail) =>
         detail.id === detailId
           ? {
-              ...detail,
-              discounts: [...detail.discounts, createRetailDiscount(Date.now())],
-            }
+            ...detail,
+            discounts: [...detail.discounts, createRetailDiscount(Date.now())],
+          }
           : detail,
       );
       return synchronizeTotals({ ...previous, details });
@@ -260,9 +231,9 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
       const details = previous.details.map((detail) =>
         detail.id === detailId
           ? {
-              ...detail,
-              discounts: detail.discounts.filter((discount) => discount.id !== discountId),
-            }
+            ...detail,
+            discounts: detail.discounts.filter((discount) => discount.id !== discountId),
+          }
           : detail,
       );
       return synchronizeTotals({ ...previous, details });
@@ -453,7 +424,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
             </Field>
 
             <Field label="Customer" required>
-              <select
+              <SearchableSelect
                 value={formData.customer}
                 disabled={isViewMode}
                 onChange={(event) => updateForm("customer", event.target.value)}
@@ -464,13 +435,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                     {option.label}{option.meta ? ` — ${option.meta}` : ""}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </Field>
 
             <Field label="Warehouse" required>
               <div className="relative">
                 <Warehouse className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
-                <select
+                <SearchableSelect
                   value={formData.warehouse}
                   disabled={isViewMode}
                   onChange={(event) => updateForm("warehouse", event.target.value)}
@@ -482,7 +453,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                       {option.label}{option.meta ? ` — ${option.meta}` : ""}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </Field>
 
@@ -563,7 +534,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                 <div className="grid grid-cols-1 gap-5 md:grid-cols-4">
                   <div className="md:col-span-2">
                     <Field label="Product" required>
-                      <select
+                      <SearchableSelect
                         value={detail.product}
                         disabled={isViewMode}
                         onChange={(event) => updateDetail(detail.id, "product", event.target.value)}
@@ -575,7 +546,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                             {option.label}{option.meta ? ` — ${option.meta}` : ""}
                           </option>
                         ))}
-                      </select>
+                      </SearchableSelect>
                     </Field>
                   </div>
 

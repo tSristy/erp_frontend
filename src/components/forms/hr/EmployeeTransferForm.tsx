@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,13 +9,7 @@ import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchBranchOptions } from "@/services/organizations/branch-service";
 import { fetchDepartmentOptions } from "@/services/hr/department-service";
-import {
-  buildEmployeeTransferPayload,
-  createEmployeeTransfer,
-  emptyEmployeeTransferFormData,
-  getEmployeeTransferById,
-  updateEmployeeTransfer,
-} from "@/services/hr/employee-transfer-service";
+import { buildEmployeeTransferPayload, createEmployeeTransfer, emptyEmployeeTransferFormData, getEmployeeTransferById, updateEmployeeTransfer } from "@/services/hr/employee-transfer-service";
 
 type Props = {
   mode?: HrFormMode;
@@ -309,6 +304,7 @@ export default function EmployeeTransferForm({
                   required
                   value={formData.employeeId}
                   onChange={(v) => updateForm("employeeId", v)}
+                  searchable
                   options={employees}
                   placeholder="Select Employee"
                 />
@@ -333,6 +329,7 @@ export default function EmployeeTransferForm({
                   required
                   value={formData.previousBranchId}
                   onChange={(v) => updateForm("previousBranchId", v)}
+                  searchable
                   options={previousBranches}
                   placeholder="Select Previous Branch"
                 />
@@ -345,6 +342,7 @@ export default function EmployeeTransferForm({
                   required
                   value={formData.newBranchId}
                   onChange={(v) => updateForm("newBranchId", v)}
+                  searchable
                   options={newBranches}
                   placeholder="Select New Branch"
                 />
@@ -357,6 +355,7 @@ export default function EmployeeTransferForm({
                   required
                   value={formData.previousDepartmentId}
                   onChange={(v) => updateForm("previousDepartmentId", v)}
+                  searchable
                   options={previousDepartments}
                   placeholder="Select Previous Department"
                 />
@@ -369,6 +368,7 @@ export default function EmployeeTransferForm({
                   required
                   value={formData.newDepartmentId}
                   onChange={(v) => updateForm("newDepartmentId", v)}
+                  searchable
                   options={newDepartments}
                   placeholder="Select New Department"
                 />
@@ -416,13 +416,13 @@ function resolveSavedOption(
   return !value || options.some((o) => o.value === value)
     ? options
     : [
-        {
-          value,
-          label: `${label} #${value}`,
-          meta: "Saved backend relation",
-        },
-        ...options,
-      ];
+      {
+        value,
+        label: `${label} #${value}`,
+        meta: "Saved backend relation",
+      },
+      ...options,
+    ];
 }
 
 function SelectField({
@@ -432,6 +432,8 @@ function SelectField({
   onChange,
   options,
   placeholder,
+
+  searchable,
 }: {
   disabled?: boolean;
   required?: boolean;
@@ -439,25 +441,45 @@ function SelectField({
   onChange: (value: string) => void;
   options: HrSelectOption[];
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div className="relative">
-      <select
-        disabled={disabled}
-        required={required}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={`${inputClasses} appearance-none pr-10`}
-      >
-        <option value="">{placeholder}</option>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
 
-        {options.map((o) => (
-          <option key={o.value} value={o.value}>
-            {o.label}
-            {o.meta ? ` — ${o.meta}` : ""}
-          </option>
-        ))}
-      </select>
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+              {o.meta ? ` — ${o.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+
+          {options.map((o) => (
+            <option key={o.value} value={o.value}>
+              {o.label}
+              {o.meta ? ` — ${o.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
 
       <ChevronDown
         size={16}

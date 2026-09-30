@@ -1,35 +1,12 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  BriefcaseBusiness,
-  ChevronDown,
-  GraduationCap,
-  Plus,
-  Save,
-  Trash2,
-  Undo2,
-  UserRound,
-  WalletCards,
-} from "lucide-react";
-import type {
-  EmployeeEducationFormData,
-  EmployeeExperienceFormData,
-  EmployeeFormData,
-  EmployeeSalaryFormData,
-} from "@/types/hr/employee";
+import { BriefcaseBusiness, ChevronDown, GraduationCap, Plus, Save, Trash2, Undo2, UserRound, WalletCards } from "lucide-react";
+import type { EmployeeEducationFormData, EmployeeExperienceFormData, EmployeeFormData, EmployeeSalaryFormData } from "@/types/hr/employee";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
-import {
-  buildEmployeePayload,
-  createEmployee,
-  createEmployeeEducationRow,
-  createEmployeeExperienceRow,
-  createEmployeeSalaryRow,
-  emptyEmployeeFormData,
-  getEmployeeById,
-  updateEmployee,
-} from "@/services/hr/employee-service";
+import { buildEmployeePayload, createEmployee, createEmployeeEducationRow, createEmployeeExperienceRow, createEmployeeSalaryRow, emptyEmployeeFormData, getEmployeeById, updateEmployee } from "@/services/hr/employee-service";
 import { fetchBranchOptions } from "@/services/organizations/branch-service";
 import { fetchDepartmentOptions } from "@/services/hr/department-service";
 import { fetchDesignationOptions } from "@/services/hr/designation-service";
@@ -541,6 +518,7 @@ function EmployeeManageForm({
                   required
                   value={formData.branch}
                   onChange={(value) => updateForm("branch", value)}
+                  searchable
                   options={branchOptions}
                   placeholder="Select Branch"
                 />
@@ -553,6 +531,7 @@ function EmployeeManageForm({
                   required
                   value={formData.department}
                   onChange={(value) => updateForm("department", value)}
+                  searchable
                   options={departmentOptions}
                   placeholder="Select Department"
                 />
@@ -565,6 +544,7 @@ function EmployeeManageForm({
                   required
                   value={formData.designation}
                   onChange={(value) => updateForm("designation", value)}
+                  searchable
                   options={designationOptions}
                   placeholder="Select Designation"
                 />
@@ -576,6 +556,7 @@ function EmployeeManageForm({
                   disabled={isViewMode}
                   value={formData.defaultShift}
                   onChange={(value) => updateForm("defaultShift", value)}
+                  searchable
                   options={resolvedShiftOptions}
                   placeholder="Select Shift"
                 />
@@ -785,30 +766,50 @@ function SelectField({
   onChange,
   options,
   placeholder,
+
+  searchable,
 }: {
   disabled?: boolean;
   required?: boolean;
   value: string;
   onChange: (value: string) => void;
-  options: Array<{ value: string; label: string; meta?: string }>;
+  options: Array<{ value: string; label: string; meta?: string; }>;
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div className="relative">
-      <select
-        disabled={disabled}
-        required={required}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${inputClasses} appearance-none pr-10`}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}{option.meta ? ` — ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}{option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}{option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
       <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
     </div>
   );

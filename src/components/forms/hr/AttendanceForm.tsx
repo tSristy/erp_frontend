@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,13 +8,7 @@ import type { AttendanceFormData } from "@/types/hr/attendance";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchShiftOptions } from "@/services/hr/shift-service";
-import {
-  buildAttendancePayload,
-  createAttendance,
-  emptyAttendanceFormData,
-  getAttendanceById,
-  updateAttendance,
-} from "@/services/hr/attendance-service";
+import { buildAttendancePayload, createAttendance, emptyAttendanceFormData, getAttendanceById, updateAttendance } from "@/services/hr/attendance-service";
 
 type AttendanceFormProps = {
   mode?: HrFormMode;
@@ -275,7 +270,7 @@ export default function AttendanceForm({ mode = "create", id = null }: Attendanc
               <div>
                 <label className={labelClasses}>Employee *</label>
                 <div className="relative">
-                  <select
+                  <SearchableSelect
                     disabled={isViewMode || saving}
                     required
                     value={formData.employeeId}
@@ -288,7 +283,7 @@ export default function AttendanceForm({ mode = "create", id = null }: Attendanc
                         {option.label}{option.meta ? ` — ${option.meta}` : ""}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 </div>
               </div>
@@ -308,7 +303,7 @@ export default function AttendanceForm({ mode = "create", id = null }: Attendanc
               <div>
                 <label className={labelClasses}>Shift</label>
                 <div className="relative">
-                  <select
+                  <SearchableSelect
                     disabled={isViewMode || saving}
                     value={formData.shiftId}
                     onChange={(event) => updateForm("shiftId", event.target.value)}
@@ -320,7 +315,7 @@ export default function AttendanceForm({ mode = "create", id = null }: Attendanc
                         {option.label}{option.meta ? ` — ${option.meta}` : ""}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                   <ChevronDown size={16} className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
                 </div>
               </div>

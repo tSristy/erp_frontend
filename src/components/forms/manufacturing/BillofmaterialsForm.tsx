@@ -1,23 +1,12 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Plus, Save, Trash2 } from "lucide-react";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
-import type {
-  BillOfMaterialFormData,
-  BomItemFormData,
-} from "@/types/production/bill-of-material";
-import {
-  buildBillOfMaterialPayload,
-  createBillOfMaterial,
-  createEmptyBomItem,
-  emptyBillOfMaterialFormData,
-  fetchFinishedGoodOptions,
-  fetchRawMaterialOptions,
-  getBillOfMaterialById,
-  updateBillOfMaterial,
-} from "@/services/production/bill-of-material-service";
+import type { BillOfMaterialFormData, BomItemFormData } from "@/types/production/bill-of-material";
+import { buildBillOfMaterialPayload, createBillOfMaterial, createEmptyBomItem, emptyBillOfMaterialFormData, fetchFinishedGoodOptions, fetchRawMaterialOptions, getBillOfMaterialById, updateBillOfMaterial } from "@/services/production/bill-of-material-service";
 import { fetchRoutingOptions } from "@/services/production/routing-service";
 
 type ManageMode = "create" | "edit" | "view";
@@ -312,7 +301,7 @@ export default function BillofmaterialsForm({
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
                 Finished Good <span className="text-red-500">*</span>
               </label>
-              <select
+              <SearchableSelect
                 required
                 value={formData.finishedGoodId}
                 onChange={(event) => updateForm("finishedGoodId", event.target.value)}
@@ -324,7 +313,7 @@ export default function BillofmaterialsForm({
                     {optionText(option)}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <div>
@@ -346,7 +335,7 @@ export default function BillofmaterialsForm({
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
                 Routing
               </label>
-              <select
+              <SearchableSelect
                 value={formData.routingId || ""}
                 onChange={(event) => updateForm("routingId", event.target.value)}
                 className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-medium text-slate-900 outline-none transition-all focus:border-indigo-400 disabled:cursor-not-allowed disabled:bg-slate-100"
@@ -357,7 +346,7 @@ export default function BillofmaterialsForm({
                     {option.label}
                   </option>
                 ))}
-              </select>
+              </SearchableSelect>
             </div>
 
             <label className="flex items-center gap-3">
@@ -402,7 +391,7 @@ export default function BillofmaterialsForm({
                     <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">
                       Component {index + 1}
                     </label>
-                    <select
+                    <SearchableSelect
                       required
                       value={item.rawMaterialId}
                       onChange={(event) =>
@@ -416,7 +405,7 @@ export default function BillofmaterialsForm({
                           {optionText(option)}
                         </option>
                       ))}
-                    </select>
+                    </SearchableSelect>
                   </div>
 
                   <div>

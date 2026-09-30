@@ -1,24 +1,18 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useState, useEffect } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, Save, Loader2, Plus, Trash2 } from "lucide-react";
-import { 
-  createWorkflowDefinition, 
-  updateWorkflowDefinition, 
-  fetchWorkflowDefinition,
-  WorkflowDefinitionFormData,
-  WorkflowStepFormData,
-  WorkflowRuleFormData
-} from "@/services/workflow/workflow-service";
+import { createWorkflowDefinition, updateWorkflowDefinition, fetchWorkflowDefinition, WorkflowDefinitionFormData, WorkflowStepFormData, WorkflowRuleFormData } from "@/services/workflow/workflow-service";
 import { fetchUsers, fetchRoles } from "@/services/identity-access/iam-service";
 
-export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id?: string | null }) {
+export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id?: string | null; }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const searchMode = searchParams.get("mode");
   const mode = searchMode || props.mode || "create";
-  
+
   const effectiveId = (props.id === "manage" || props.id === "new") ? null : props.id;
 
   const [formData, setFormData] = useState<WorkflowDefinitionFormData>({
@@ -35,7 +29,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
     steps: [],
     rules: []
   });
-  
+
   const [loading, setLoading] = useState(mode === "edit");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -76,8 +70,8 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
 
   // --- STEPS MANAGEMENT ---
   const handleAddStep = () => {
-    const newStepNo = formData.steps.length > 0 
-      ? Math.max(...formData.steps.map(s => s.stepNo)) + 1 
+    const newStepNo = formData.steps.length > 0
+      ? Math.max(...formData.steps.map(s => s.stepNo)) + 1
       : 1;
 
     setFormData({
@@ -154,7 +148,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
       } else {
         await createWorkflowDefinition(formData);
       }
-      
+
       router.back();
     } catch (err: any) {
       console.error(err);
@@ -202,11 +196,10 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab as any)}
-                className={`whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium ${
-                  activeTab === tab
-                    ? "border-indigo-500 text-indigo-600"
-                    : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
-                }`}
+                className={`whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium ${activeTab === tab
+                  ? "border-indigo-500 text-indigo-600"
+                  : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
+                  }`}
               >
                 {tab.charAt(0).toUpperCase() + tab.slice(1)}
               </button>
@@ -260,7 +253,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                 placeholder="e.g. PurchaseOrder"
               />
             </div>
-            
+
             <div className="col-span-1 md:col-span-2 lg:col-span-3 grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
               <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
                 <input type="checkbox" name="active" checked={formData.active} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
@@ -323,16 +316,16 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                       </td>
                       <td className="px-4 py-3">
                         {row.approvalType === 'ROLE' && (
-                          <select value={row.roleId || ''} onChange={(e) => handleStepChange(idx, 'roleId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                          <SearchableSelect value={row.roleId || ''} onChange={(e) => handleStepChange(idx, 'roleId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
                             <option value="">Select Role</option>
                             {roles.map(r => <option key={r.id} value={r.id}>{r.name || r.code || r.roleName || `Role ${r.id}`}</option>)}
-                          </select>
+                          </SearchableSelect>
                         )}
                         {row.approvalType === 'USER' && (
-                          <select value={row.userId || ''} onChange={(e) => handleStepChange(idx, 'userId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                          <SearchableSelect value={row.userId || ''} onChange={(e) => handleStepChange(idx, 'userId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
                             <option value="">Select User</option>
                             {users.map(u => <option key={u.id} value={u.id}>{u.name || u.username || u.email || `User ${u.id}`}</option>)}
-                          </select>
+                          </SearchableSelect>
                         )}
                         {row.approvalType === 'DYNAMIC' && <span className="text-slate-400 italic">Determined at runtime</span>}
                       </td>

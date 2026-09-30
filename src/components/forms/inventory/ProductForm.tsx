@@ -1,37 +1,18 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
 import type { InventoryFieldConfig, InventorySelectOption } from "@/types/inventory/inventory";
-import type { 
-  ProductFormData, 
-  ProductPriceFormData, 
-  ProductSupplierFormData, 
-  ProductTaxFormData, 
-  ProductImageFormData, 
-  ProductAttributeValueFormData, 
-  ProductVariantFormData, 
-  ProductUomConversionFormData, 
-  ProductBundleFormData 
-} from "@/types/inventory/product";
+import type { ProductFormData } from "@/types/inventory/product";
 import { fetchAttributes } from "@/services/inventory/attribute-service";
 import { fetchAccounts } from "@/services/finance/account-service";
 import { fetchBrands } from "@/services/inventory/brand-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 import { fetchCategories } from "@/services/inventory/category-service";
 import { fetchTaxes } from "@/services/inventory/tax-service";
-import { fetchUnitOfMeasures } from "@/services/inventory/unit-of-measure-service";
-import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
-import {
-  buildProductPayload,
-  createProduct,
-  emptyProductFormData,
-  fetchCostingMethodOptions,
-  fetchProductTypeOptions,
-  getProductById,
-  updateProduct,
-} from "@/services/inventory/product-service";
+import { fetchUnitOfMeasures } from "@/services/inventory/unit-of-measure-service"; import { buildProductPayload, createProduct, emptyProductFormData, fetchCostingMethodOptions, fetchProductTypeOptions, getProductById, updateProduct } from "@/services/inventory/product-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -78,28 +59,28 @@ function toOption(value: string | number, label: string, meta?: string | number)
 
 const sidebarControlGroups: Array<{
   title: string;
-  fields: Array<{ key: keyof ProductFormData; label: string }>;
+  fields: Array<{ key: keyof ProductFormData; label: string; }>;
 }> = [
-  {
-    title: "Status Controls",
-    fields: [{ key: "active", label: "Active" }],
-  },
-  {
-    title: "Tracking Controls",
-    fields: [
-      { key: "isBatchManaged", label: "Batch Managed" },
-      { key: "isSerialManaged", label: "Serial Managed" },
-    ],
-  },
-  {
-    title: "Commercial Flags",
-    fields: [
-      { key: "inventoryItem", label: "Inventory Item" },
-      { key: "purchasable", label: "Purchasable" },
-      { key: "saleable", label: "Saleable" },
-    ],
-  },
-];
+    {
+      title: "Status Controls",
+      fields: [{ key: "active", label: "Active" }],
+    },
+    {
+      title: "Tracking Controls",
+      fields: [
+        { key: "isBatchManaged", label: "Batch Managed" },
+        { key: "isSerialManaged", label: "Serial Managed" },
+      ],
+    },
+    {
+      title: "Commercial Flags",
+      fields: [
+        { key: "inventoryItem", label: "Inventory Item" },
+        { key: "purchasable", label: "Purchasable" },
+        { key: "saleable", label: "Saleable" },
+      ],
+    },
+  ];
 
 export default function ProductForm({ mode = "create", id = null }: ProductFormProps) {
   const isViewMode = mode === "view";
@@ -350,18 +331,17 @@ function ProductManageForm({
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-9">
-          
+
           <div className="flex space-x-1 rounded-xl bg-blue-50 p-1">
             {tabs.map((tab) => (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex-shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
-                  activeTab === tab.id
-                    ? "bg-white text-accent-blue shadow-lg shadow-blue-100/50"
-                    : "text-slate-500 hover:text-slate-700 hover:bg-white/50 hover:cursor-pointer"
-                }`}
+                className={`flex-shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${activeTab === tab.id
+                  ? "bg-white text-accent-blue shadow-lg shadow-blue-100/50"
+                  : "text-slate-500 hover:text-slate-700 hover:bg-white/50 hover:cursor-pointer"
+                  }`}
               >
                 {tab.label}
               </button>
@@ -401,7 +381,7 @@ function ProductManageForm({
                 onChange={(list: any) => updateList("suppliers", list)}
                 renderRow={(item: any, updateItem: any) => (
                   <>
-                    <InventoryField field={{ key: "supplier", label: "Supplier", type: "select", options: selectOptions.suppliers, required: true }} value={item.supplier} onChange={(v) => updateItem({ ...item, supplier: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "supplier", label: "Supplier", type: "select", searchable: true, options: selectOptions.suppliers, required: true }} value={item.supplier} onChange={(v) => updateItem({ ...item, supplier: v as string })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "supplierSku", label: "Supplier SKU", type: "text" }} value={item.supplierSku} onChange={(v) => updateItem({ ...item, supplierSku: v as string })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "costPrice", label: "Cost Price", type: "number" }} value={item.costPrice} onChange={(v) => updateItem({ ...item, costPrice: v as string })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "leadTimeDays", label: "Lead Time Days", type: "number" }} value={item.leadTimeDays} onChange={(v) => updateItem({ ...item, leadTimeDays: v as string })} disabled={isViewMode || saving} />
@@ -418,7 +398,7 @@ function ProductManageForm({
                 disabled={isViewMode || saving}
                 onChange={(list: any) => updateList("taxes", list)}
                 renderRow={(item: any, updateItem: any) => (
-                  <InventoryField field={{ key: "tax", label: "Tax", type: "select", options: selectOptions.taxes, required: true, colSpan: "full" }} value={item.tax} onChange={(v) => updateItem({ ...item, tax: v as string })} disabled={isViewMode || saving} />
+                  <InventoryField field={{ key: "tax", label: "Tax", type: "select", searchable: true, options: selectOptions.taxes, required: true, colSpan: "full" }} value={item.tax} onChange={(v) => updateItem({ ...item, tax: v as string })} disabled={isViewMode || saving} />
                 )}
               />
             )}
@@ -451,7 +431,7 @@ function ProductManageForm({
                 onChange={(list: any) => updateList("attributes", list)}
                 renderRow={(item: any, updateItem: any) => (
                   <>
-                    <InventoryField field={{ key: "attribute", label: "Attribute", type: "select", options: selectOptions.attributes, required: true }} value={item.attribute} onChange={(v) => updateItem({ ...item, attribute: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "attribute", label: "Attribute", type: "select", searchable: true, options: selectOptions.attributes, required: true }} value={item.attribute} onChange={(v) => updateItem({ ...item, attribute: v as string })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "value", label: "Value", type: "text", required: true }} value={item.value} onChange={(v) => updateItem({ ...item, value: v as string })} disabled={isViewMode || saving} />
                   </>
                 )}
@@ -485,8 +465,8 @@ function ProductManageForm({
                 onChange={(list: any) => updateList("uomConversions", list)}
                 renderRow={(item: any, updateItem: any) => (
                   <>
-                    <InventoryField field={{ key: "fromUom", label: "From UOM", type: "select", options: selectOptions.uoms, required: true }} value={item.fromUom} onChange={(v) => updateItem({ ...item, fromUom: v as string })} disabled={isViewMode || saving} />
-                    <InventoryField field={{ key: "toUom", label: "To UOM", type: "select", options: selectOptions.uoms, required: true }} value={item.toUom} onChange={(v) => updateItem({ ...item, toUom: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "fromUom", label: "From UOM", type: "select", searchable: true, options: selectOptions.uoms, required: true }} value={item.fromUom} onChange={(v) => updateItem({ ...item, fromUom: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "toUom", label: "To UOM", type: "select", searchable: true, options: selectOptions.uoms, required: true }} value={item.toUom} onChange={(v) => updateItem({ ...item, toUom: v as string })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "conversionFactor", label: "Factor", type: "number", required: true }} value={item.conversionFactor} onChange={(v) => updateItem({ ...item, conversionFactor: v as string })} disabled={isViewMode || saving} />
                   </>
                 )}
@@ -537,20 +517,20 @@ function GeneralTab({ formData, onChange, options, disabled }: any) {
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <InventoryField field={{ key: "sku", label: "SKU", type: "text", required: true }} value={formData.sku} onChange={(v) => onChange("sku", v)} disabled={disabled} />
           <InventoryField field={{ key: "name", label: "Name", type: "text", required: true }} value={formData.name} onChange={(v) => onChange("name", v)} disabled={disabled} />
-          <InventoryField field={{ key: "productType", label: "Product Type", type: "select", options: options.productTypes, required: true }} value={formData.productType} onChange={(v) => onChange("productType", v)} disabled={disabled} />
-          <InventoryField field={{ key: "category", label: "Category", type: "select", options: options.categories }} value={formData.category} onChange={(v) => onChange("category", v)} disabled={disabled} />
-          <InventoryField field={{ key: "brand", label: "Brand", type: "select", options: options.brands }} value={formData.brand} onChange={(v) => onChange("brand", v)} disabled={disabled} />
-          <InventoryField field={{ key: "baseUom", label: "Base UOM", type: "select", options: options.uoms }} value={formData.baseUom} onChange={(v) => onChange("baseUom", v)} disabled={disabled} />
-          <InventoryField field={{ key: "costingMethod", label: "Costing Method", type: "select", options: options.costingMethods }} value={formData.costingMethod} onChange={(v) => onChange("costingMethod", v)} disabled={disabled} />
+          <InventoryField field={{ key: "productType", label: "Product Type", type: "select", searchable: true, options: options.productTypes, required: true }} value={formData.productType} onChange={(v) => onChange("productType", v)} disabled={disabled} />
+          <InventoryField field={{ key: "category", label: "Category", type: "select", searchable: true, options: options.categories }} value={formData.category} onChange={(v) => onChange("category", v)} disabled={disabled} />
+          <InventoryField field={{ key: "brand", label: "Brand", type: "select", searchable: true, options: options.brands }} value={formData.brand} onChange={(v) => onChange("brand", v)} disabled={disabled} />
+          <InventoryField field={{ key: "baseUom", label: "Base UOM", type: "select", searchable: true, options: options.uoms }} value={formData.baseUom} onChange={(v) => onChange("baseUom", v)} disabled={disabled} />
+          <InventoryField field={{ key: "costingMethod", label: "Costing Method", type: "select", searchable: true, options: options.costingMethods }} value={formData.costingMethod} onChange={(v) => onChange("costingMethod", v)} disabled={disabled} />
         </div>
       </div>
 
       <div>
         <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">Accounting Setup</h3>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <InventoryField field={{ key: "inventoryAccount", label: "Inventory Account", type: "select", options: options.accounts }} value={formData.inventoryAccount} onChange={(v) => onChange("inventoryAccount", v)} disabled={disabled} />
-          <InventoryField field={{ key: "cogsAccount", label: "COGS Account", type: "select", options: options.accounts }} value={formData.cogsAccount} onChange={(v) => onChange("cogsAccount", v)} disabled={disabled} />
-          <InventoryField field={{ key: "salesAccount", label: "Sales Account", type: "select", options: options.accounts }} value={formData.salesAccount} onChange={(v) => onChange("salesAccount", v)} disabled={disabled} />
+          <InventoryField field={{ key: "inventoryAccount", label: "Inventory Account", type: "select", searchable: true, options: options.accounts }} value={formData.inventoryAccount} onChange={(v) => onChange("inventoryAccount", v)} disabled={disabled} />
+          <InventoryField field={{ key: "cogsAccount", label: "COGS Account", type: "select", searchable: true, options: options.accounts }} value={formData.cogsAccount} onChange={(v) => onChange("cogsAccount", v)} disabled={disabled} />
+          <InventoryField field={{ key: "salesAccount", label: "Sales Account", type: "select", searchable: true, options: options.accounts }} value={formData.salesAccount} onChange={(v) => onChange("salesAccount", v)} disabled={disabled} />
         </div>
       </div>
     </div>
@@ -620,7 +600,7 @@ function SidebarControlCard({
   onChange,
 }: {
   title: string;
-  fields: Array<{ key: keyof ProductFormData; label: string }>;
+  fields: Array<{ key: keyof ProductFormData; label: string; }>;
   values: ProductFormData;
   disabled: boolean;
   onChange: <K extends keyof ProductFormData>(key: K, value: ProductFormData[K]) => void;
@@ -695,20 +675,37 @@ function InventoryField({
 
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            required={field.required}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}{option.meta ? ` · ${option.meta}` : ""}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              required={field.required}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}{option.meta ? ` · ${option.meta}` : ""}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              required={field.required}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}{option.meta ? ` · ${option.meta}` : ""}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (

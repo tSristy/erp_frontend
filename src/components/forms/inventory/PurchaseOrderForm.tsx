@@ -1,8 +1,9 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
 import type { InventoryFieldConfig, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import { emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
@@ -36,7 +37,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     warehouses: [] as InventorySelectOption[],
     products: [] as InventorySelectOption[],
     costHeads: [] as InventorySelectOption[],
-    letterOfCredits: [] as (InventorySelectOption & { currency?: string; exchangeRate?: string | number })[],
+    letterOfCredits: [] as (InventorySelectOption & { currency?: string; exchangeRate?: string | number; })[],
   });
 
   const pageTitle = useMemo(() => {
@@ -45,15 +46,15 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     return "Create New Purchase Order";
   }, [isEditMode, isViewMode]);
 
-  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }>>(() => [
+  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }>>(() => [
     {
       title: "Purchase Order",
       description: "Create purchase order information.",
       fields: [
         { key: "poNo", label: "PO No", type: "text", required: true, readOnly: true, placeholder: "Auto-generated" },
         { key: "poDate", label: "PO Date", type: "date" },
-        { key: "vendor", label: "Vendor", type: "select", options: selectOptions.vendors },
-        { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
+        { key: "vendor", label: "Vendor", type: "select", searchable: true, options: selectOptions.vendors },
+        { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
         { key: "isVatInclusive", label: "Prices are VAT Inclusive", type: "checkbox" },
         { key: "totalAmount", label: "Total Amount", type: "number", readOnly: true },
         { key: "taxAmount", label: "Tax Amount", type: "number", readOnly: true },
@@ -160,7 +161,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
 
         vdsAmount = vatAmount * vdsRate;
         tdsAmount = exclusivePrice * tdsRate;
-        
+
         const lineDiscountAmount = parseFloat(detail.lineDiscountAmount || "0");
         const lineTotal = (rawPrice * qty) - lineDiscountAmount;
         subTotal += lineTotal;
@@ -170,31 +171,31 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
       });
 
       const discountAmount = parseFloat(prev.discountAmount) || 0;
-      
+
       let taxAmountStr = totalTaxImpact.toFixed(2);
       let calculatedTotal = subTotal + totalTaxImpact - discountAmount;
-      
+
       if (prev.isVatInclusive) {
-          // If inclusive, subTotal is already gross. 
-          // Deduct only VDS and TDS from the supplier payment.
-          let totalDeductions = 0;
-          newDetails.forEach(d => {
-             const qty = parseFloat(d.orderedQty) || 0;
-             const rawPrice = parseFloat(d.unitPrice) || 0;
-             const vatRate = parseFloat(d.vatRate || "0") / 100;
-             const vdsRate = parseFloat(d.vdsRate || "0") / 100;
-             const tdsRate = parseFloat(d.tdsRate || "0") / 100;
-             
-             const vatAmt = rawPrice * (vatRate / (1 + vatRate));
-             const excPrice = rawPrice - vatAmt;
-             
-             totalDeductions += (vatAmt * vdsRate + excPrice * tdsRate) * qty;
-          });
-          
-          taxAmountStr = (-totalDeductions).toFixed(2);
-          calculatedTotal = subTotal - totalDeductions - discountAmount;
+        // If inclusive, subTotal is already gross. 
+        // Deduct only VDS and TDS from the supplier payment.
+        let totalDeductions = 0;
+        newDetails.forEach(d => {
+          const qty = parseFloat(d.orderedQty) || 0;
+          const rawPrice = parseFloat(d.unitPrice) || 0;
+          const vatRate = parseFloat(d.vatRate || "0") / 100;
+          const vdsRate = parseFloat(d.vdsRate || "0") / 100;
+          const tdsRate = parseFloat(d.tdsRate || "0") / 100;
+
+          const vatAmt = rawPrice * (vatRate / (1 + vatRate));
+          const excPrice = rawPrice - vatAmt;
+
+          totalDeductions += (vatAmt * vdsRate + excPrice * tdsRate) * qty;
+        });
+
+        taxAmountStr = (-totalDeductions).toFixed(2);
+        calculatedTotal = subTotal - totalDeductions - discountAmount;
       }
-      
+
       const newTotalStr = calculatedTotal.toFixed(2);
 
       if (prev.taxAmount !== taxAmountStr || prev.totalAmount !== newTotalStr || JSON.stringify(prev.details) !== JSON.stringify(newDetails)) {
@@ -212,7 +213,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
   const updateForm = <K extends keyof PurchaseOrderFormDataExtended>(key: K, value: PurchaseOrderFormDataExtended[K]) => {
     setFormData((previous) => {
       const updated = { ...previous, [key]: value };
-      
+
       // Auto-fill currency and exchange rate when LC is selected
       if (key === "letterOfCredit" && value) {
         const selectedLc = selectOptions.letterOfCredits.find(lc => lc.value === String(value));
@@ -221,7 +222,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
           if (selectedLc.exchangeRate) updated.exchangeRate = String(selectedLc.exchangeRate);
         }
       }
-      
+
       return updated;
     });
   };
@@ -249,73 +250,75 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
       const tdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('TDS'))?.value;
       const discountCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('DISCOUNT'))?.value;
 
-      const augmentedFormData = { ...formData, details: formData.details.map(detail => {
-        const rawPrice = parseFloat(detail.unitPrice) || 0;
-        const qty = parseFloat(detail.orderedQty) || 0;
-        const lineDiscountAmt = parseFloat(detail.lineDiscountAmount || "0");
-        
-        let exclusivePrice = rawPrice;
-        let vatAmount = 0;
-        let vdsAmount = 0;
-        let tdsAmount = 0;
+      const augmentedFormData = {
+        ...formData, details: formData.details.map(detail => {
+          const rawPrice = parseFloat(detail.unitPrice) || 0;
+          const qty = parseFloat(detail.orderedQty) || 0;
+          const lineDiscountAmt = parseFloat(detail.lineDiscountAmount || "0");
 
-        const vatRate = parseFloat(detail.vatRate || "0") / 100;
-        const vdsRate = parseFloat(detail.vdsRate || "0") / 100;
-        const tdsRate = parseFloat(detail.tdsRate || "0") / 100;
+          let exclusivePrice = rawPrice;
+          let vatAmount = 0;
+          let vdsAmount = 0;
+          let tdsAmount = 0;
 
-        if (formData.isVatInclusive) {
-          vatAmount = rawPrice * (vatRate / (1 + vatRate));
-          exclusivePrice = rawPrice - vatAmount;
-        } else {
-          vatAmount = rawPrice * vatRate;
-        }
+          const vatRate = parseFloat(detail.vatRate || "0") / 100;
+          const vdsRate = parseFloat(detail.vdsRate || "0") / 100;
+          const tdsRate = parseFloat(detail.tdsRate || "0") / 100;
 
-        vdsAmount = vatAmount * vdsRate;
-        tdsAmount = exclusivePrice * tdsRate;
+          if (formData.isVatInclusive) {
+            vatAmount = rawPrice * (vatRate / (1 + vatRate));
+            exclusivePrice = rawPrice - vatAmount;
+          } else {
+            vatAmount = rawPrice * vatRate;
+          }
 
-        const generatedCosts = [];
-        
-        if (lineDiscountAmt > 0 && discountCostHead) {
-           generatedCosts.push({
-             id: Date.now() + Math.random(),
-             costHead: String(discountCostHead),
-             amount: (-lineDiscountAmt).toFixed(2), // Negative since it's a discount
-             includedInInventoryCost: true // Discounts usually reduce inventory valuation
-           });
-        }
-        
-        if (vatAmount > 0 && vatCostHead) {
-           generatedCosts.push({
-             id: Date.now() + Math.random(),
-             costHead: String(vatCostHead),
-             amount: vatAmount.toFixed(2),
-             includedInInventoryCost: false
-           });
-        }
-        if (vdsAmount > 0 && vdsCostHead) {
-           generatedCosts.push({
-             id: Date.now() + Math.random(),
-             costHead: String(vdsCostHead),
-             amount: (-vdsAmount).toFixed(2),
-             includedInInventoryCost: false
-           });
-        }
-        if (tdsAmount > 0 && tdsCostHead) {
-           generatedCosts.push({
-             id: Date.now() + Math.random(),
-             costHead: String(tdsCostHead),
-             amount: (-tdsAmount).toFixed(2),
-             includedInInventoryCost: false
-           });
-        }
+          vdsAmount = vatAmount * vdsRate;
+          tdsAmount = exclusivePrice * tdsRate;
 
-        return {
-           ...detail,
-           // If VAT inclusive, the base unit price sent to backend should be the exclusive price!
-           unitPrice: formData.isVatInclusive ? exclusivePrice.toFixed(2) : detail.unitPrice,
-           costs: [...detail.costs, ...generatedCosts]
-        };
-      })};
+          const generatedCosts = [];
+
+          if (lineDiscountAmt > 0 && discountCostHead) {
+            generatedCosts.push({
+              id: Date.now() + Math.random(),
+              costHead: String(discountCostHead),
+              amount: (-lineDiscountAmt).toFixed(2), // Negative since it's a discount
+              includedInInventoryCost: true // Discounts usually reduce inventory valuation
+            });
+          }
+
+          if (vatAmount > 0 && vatCostHead) {
+            generatedCosts.push({
+              id: Date.now() + Math.random(),
+              costHead: String(vatCostHead),
+              amount: vatAmount.toFixed(2),
+              includedInInventoryCost: false
+            });
+          }
+          if (vdsAmount > 0 && vdsCostHead) {
+            generatedCosts.push({
+              id: Date.now() + Math.random(),
+              costHead: String(vdsCostHead),
+              amount: (-vdsAmount).toFixed(2),
+              includedInInventoryCost: false
+            });
+          }
+          if (tdsAmount > 0 && tdsCostHead) {
+            generatedCosts.push({
+              id: Date.now() + Math.random(),
+              costHead: String(tdsCostHead),
+              amount: (-tdsAmount).toFixed(2),
+              includedInInventoryCost: false
+            });
+          }
+
+          return {
+            ...detail,
+            // If VAT inclusive, the base unit price sent to backend should be the exclusive price!
+            unitPrice: formData.isVatInclusive ? exclusivePrice.toFixed(2) : detail.unitPrice,
+            costs: [...detail.costs, ...generatedCosts]
+          };
+        })
+      };
 
       await createPurchaseOrder(buildPurchaseOrderPayload(augmentedFormData));
       router.push("/inventory/purchaseorder");
@@ -408,7 +411,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
                   <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Letter of Credit</label>
-                  <select
+                  <SearchableSelect
                     disabled={isViewMode || saving}
                     value={formData.letterOfCredit ?? ""}
                     onChange={(e) => updateForm("letterOfCredit", e.target.value)}
@@ -420,7 +423,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
                         {lc.label} {lc.currency ? `(${lc.currency})` : ""}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
                 <div>
                   <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Currency</label>
@@ -573,19 +576,35 @@ function InventoryField({
 
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (
@@ -642,8 +661,8 @@ function PurchaseOrderDetailsSection({
             [patch.product as string]: prod.variants.map((v: any) => ({ value: String(v.id), label: v.sku + " - " + v.attributesJson }))
           }));
         } else {
-           setVariantsMap(prev => ({ ...prev, [patch.product as string]: [] }));
-           updatedDetails[index].variant = "";
+          setVariantsMap(prev => ({ ...prev, [patch.product as string]: [] }));
+          updatedDetails[index].variant = "";
         }
       } catch (e) {
         console.error("Failed to load product variants", e);
@@ -672,7 +691,7 @@ function PurchaseOrderDetailsSection({
               disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
             />
             {(variantsMap[detail.product] && variantsMap[detail.product].length > 0) && (
-               <SmallSelect label="Variant" value={detail.variant || ""} options={variantsMap[detail.product]} disabled={disabled} onChange={(value) => updateDetail(index, { variant: value })} />
+              <SmallSelect label="Variant" value={detail.variant || ""} options={variantsMap[detail.product]} disabled={disabled} onChange={(value) => updateDetail(index, { variant: value })} />
             )}
             <SmallInput
               label="Ordered Qty" value={detail.orderedQty}
@@ -837,7 +856,7 @@ function DynamicCard({
   );
 }
 
-function SmallInput({ label, value, disabled, readOnly, onChange }: { label: string; value: string; disabled: boolean; readOnly?: boolean; onChange: (value: string) => void }) {
+function SmallInput({ label, value, disabled, readOnly, onChange }: { label: string; value: string; disabled: boolean; readOnly?: boolean; onChange: (value: string) => void; }) {
   return (
     <div>
       <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>

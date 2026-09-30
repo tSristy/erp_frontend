@@ -1,13 +1,10 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
-import React, { Suspense, useEffect, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Save, Settings2, Undo2, Library, Landmark } from "lucide-react";
-import {
-  createBankAccount,
-  updateBankAccount,
-  getBankAccountById,
-} from "@/services/finance/bank-account-service";
+import { createBankAccount, updateBankAccount, getBankAccountById } from "@/services/finance/bank-account-service";
 import { fetchAccounts } from "@/services/finance/account-service";
 import type { BankAccountRecord } from "@/types/finance/bank-account";
 import type { AccountRecord } from "@/types/finance/account";
@@ -18,7 +15,7 @@ const labelClasses =
   "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 import type { FinanceFormMode } from "@/types/finance/finance";
 
-export default function BankAccountForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
+export default function BankAccountForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string; }) {
   const router = useRouter();
   const isView = mode === "view";
 
@@ -40,7 +37,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
       try {
         const accountsRes = await fetchAccounts();
         setAccounts(accountsRes.data);
-        
+
         if ((mode === "edit" || mode === "view") && id) {
           const record = await getBankAccountById(id);
           setFormData({
@@ -184,7 +181,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
               </div>
             </div>
           </div>
-          
+
           <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
             <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
               <div className="rounded-lg bg-blue-50 p-2 text-blue-600">
@@ -198,7 +195,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
             <div className="grid grid-cols-1 gap-6">
               <div>
                 <label className={labelClasses}>Map to GL Account</label>
-                <select
+                <SearchableSelect
                   disabled={isView}
                   className={simpleInputClasses}
                   value={formData.account?.id || ""}
@@ -214,7 +211,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
                       {acc.name} ({acc.code})
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
                 <p className="mt-1 ml-1 text-[10px] text-slate-400">
                   Select the Chart of Accounts ledger where transactions for this bank will be posted.
                 </p>

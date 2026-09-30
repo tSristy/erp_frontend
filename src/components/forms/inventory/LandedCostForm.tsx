@@ -1,17 +1,12 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
-import type { LandedCostVoucherFormData, LandedCostDetailFormData } from "@/types/inventory/landed-cost";
-import {
-  buildLandedCostVoucherPayload,
-  createLandedCostVoucher,
-  emptyLandedCostVoucherFormData,
-  getLandedCostVoucherById,
-  postLandedCostVoucher,
-} from "@/services/inventory/landed-cost-service";
+import type { LandedCostVoucherFormData } from "@/types/inventory/landed-cost";
+import { buildLandedCostVoucherPayload, createLandedCostVoucher, emptyLandedCostVoucherFormData, getLandedCostVoucherById, postLandedCostVoucher } from "@/services/inventory/landed-cost-service";
 import { fetchGoodsReceiptOptions, getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
 import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
 import { fetchPurchaseInvoiceOptions } from "@/services/inventory/purchase-invoice-service";
@@ -25,7 +20,7 @@ type LandedCostFormProps = {
   id?: string | null;
 };
 
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> = [
+const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }> = [
   {
     title: "Voucher Information",
     description: "Create landed cost voucher header information.",
@@ -144,7 +139,7 @@ function LandedCostManageForm({
           if (poDetail && poDetail.costs) {
             const poQty = Number(poDetail.orderedQty) || 1;
             const proportion = Number(grnDetail.quantity) / poQty;
-            
+
             for (const cost of poDetail.costs) {
               if (cost.includedInInventoryCost && cost.costHead) {
                 const amount = (Number(cost.amount) || 0) * proportion;
@@ -342,7 +337,7 @@ function LandedCostManageForm({
                   {formData.details.map((detail, index) => (
                     <tr key={index} className="hover:bg-slate-50/50 transition-colors">
                       <td className="px-4 py-2">
-                        <select
+                        <SearchableSelect
                           disabled={isViewMode || saving}
                           value={detail.costHead}
                           onChange={(e) => {
@@ -354,7 +349,7 @@ function LandedCostManageForm({
                         >
                           <option value="" disabled>Select Cost Head</option>
                           {costHeadOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-                        </select>
+                        </SearchableSelect>
                       </td>
                       <td className="px-4 py-2">
                         <input
@@ -370,7 +365,7 @@ function LandedCostManageForm({
                         />
                       </td>
                       <td className="px-4 py-2">
-                        <select
+                        <SearchableSelect
                           disabled={isViewMode || saving}
                           value={detail.relatedInvoice || ""}
                           onChange={(e) => {
@@ -382,7 +377,7 @@ function LandedCostManageForm({
                         >
                           <option value="">None</option>
                           {purchaseInvoiceOptions.map(opt => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-                        </select>
+                        </SearchableSelect>
                       </td>
                       {!isViewMode && (
                         <td className="px-4 py-2 text-center">
@@ -524,20 +519,37 @@ function InventoryField({
           className={inputClasses}
         />
       ) : field.type === "select" ? (
-        <select
-          disabled={disabled}
-          required={field.required}
-          value={String(value ?? "")}
-          onChange={(event) => onChange(event.target.value)}
-          className={`${inputClasses} appearance-none`}
-        >
-          <option value="" disabled>Select {field.label}</option>
-          {field.options?.map((opt) => (
-            <option key={opt.value} value={opt.value}>
-              {opt.label} {opt.meta ? `(${opt.meta})` : ""}
-            </option>
-          ))}
-        </select>
+        field.searchable ? (
+          <SearchableSelect
+            disabled={disabled}
+            required={field.required}
+            value={String(value ?? "")}
+            onChange={(event) => onChange(event.target.value)}
+            className={`${inputClasses} appearance-none`}
+          >
+            <option value="" disabled>Select {field.label}</option>
+            {field.options?.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label} {opt.meta ? `(${opt.meta})` : ""}
+              </option>
+            ))}
+          </SearchableSelect>
+        ) : (
+          <select
+            disabled={disabled}
+            required={field.required}
+            value={String(value ?? "")}
+            onChange={(event) => onChange(event.target.value)}
+            className={`${inputClasses} appearance-none`}
+          >
+            <option value="" disabled>Select {field.label}</option>
+            {field.options?.map((opt) => (
+              <option key={opt.value} value={opt.value}>
+                {opt.label} {opt.meta ? `(${opt.meta})` : ""}
+              </option>
+            ))}
+          </select>
+        )
       ) : (
         <input
           type={field.type}

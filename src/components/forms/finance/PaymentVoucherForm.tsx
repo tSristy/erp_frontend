@@ -1,21 +1,10 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  CreditCard,
-  Plus,
-  ReceiptText,
-  Save,
-  Settings2,
-  Trash2,
-  Undo2,
-} from "lucide-react";
-import {
-  createPaymentVoucher,
-  getPaymentVoucherById,
-  updatePaymentVoucher,
-} from "@/services/finance/payment-voucher-service";
+import { CreditCard, Plus, ReceiptText, Save, Settings2, Trash2, Undo2 } from "lucide-react";
+import { createPaymentVoucher, getPaymentVoucherById, updatePaymentVoucher } from "@/services/finance/payment-voucher-service";
 import { getUnpaidPurchaseInvoices } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 import { fetchBankAccounts } from "@/services/finance/bank-account-service";
@@ -385,7 +374,7 @@ export default function PaymentVoucherForm({
 
               <div>
                 <label className={labelClasses}>Vendor *</label>
-                <select
+                <SearchableSelect
                   className={inputClasses}
                   value={formData.vendor?.id || ""}
                   onChange={(event) => void handleVendorChange(event.target.value)}
@@ -398,12 +387,12 @@ export default function PaymentVoucherForm({
                       {vendor.name}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
                 <label className={labelClasses}>Bank Account *</label>
-                <select
+                <SearchableSelect
                   className={inputClasses}
                   value={formData.bankAccount?.id || ""}
                   onChange={(event) =>
@@ -421,7 +410,7 @@ export default function PaymentVoucherForm({
                       {account.bankName} - {account.accountNumber}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>
@@ -532,7 +521,7 @@ export default function PaymentVoucherForm({
                   );
                   const balance = invoice
                     ? Number(invoice.totalAmount || 0) -
-                      Number(invoice.paidAmount || 0)
+                    Number(invoice.paidAmount || 0)
                     : 0;
 
                   return (
@@ -561,7 +550,7 @@ export default function PaymentVoucherForm({
                       <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
                         <div>
                           <label className={labelClasses}>Purchase Invoice</label>
-                          <select
+                          <SearchableSelect
                             className={inputClasses}
                             value={detail.purchaseInvoice?.id || ""}
                             onChange={(event) =>
@@ -588,7 +577,7 @@ export default function PaymentVoucherForm({
                                 {item.invoiceNo} (Due: {item.dueDate})
                               </option>
                             ))}
-                          </select>
+                          </SearchableSelect>
                         </div>
 
                         <div>
@@ -655,11 +644,10 @@ export default function PaymentVoucherForm({
                     type="button"
                     onClick={() => switchAllocationMode("FIFO")}
                     disabled={isViewMode || saving}
-                    className={`rounded-lg px-3 py-2 text-xs font-bold transition-all disabled:cursor-not-allowed ${
-                      allocationMode === "FIFO"
-                        ? "bg-white text-accent-blue shadow-sm"
-                        : "text-slate-500 hover:text-slate-700"
-                    }`}
+                    className={`rounded-lg px-3 py-2 text-xs font-bold transition-all disabled:cursor-not-allowed ${allocationMode === "FIFO"
+                      ? "bg-white text-accent-blue shadow-sm"
+                      : "text-slate-500 hover:text-slate-700"
+                      }`}
                   >
                     Auto FIFO
                   </button>
@@ -667,11 +655,10 @@ export default function PaymentVoucherForm({
                     type="button"
                     onClick={() => switchAllocationMode("MANUAL")}
                     disabled={isViewMode || saving}
-                    className={`rounded-lg px-3 py-2 text-xs font-bold transition-all disabled:cursor-not-allowed ${
-                      allocationMode === "MANUAL"
-                        ? "bg-white text-accent-blue shadow-sm"
-                        : "text-slate-500 hover:text-slate-700"
-                    }`}
+                    className={`rounded-lg px-3 py-2 text-xs font-bold transition-all disabled:cursor-not-allowed ${allocationMode === "MANUAL"
+                      ? "bg-white text-accent-blue shadow-sm"
+                      : "text-slate-500 hover:text-slate-700"
+                      }`}
                   >
                     Manual
                   </button>

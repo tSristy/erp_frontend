@@ -1,15 +1,13 @@
 "use client";
 
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
+import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { LeaveTypeData } from "@/types/hr/leave-type";
-import {
-  deleteLeaveType,
-  fetchLeaveTypes,
-} from "@/services/hr/leave-type-service";
+import { deleteLeaveType, fetchLeaveTypes } from "@/services/hr/leave-type-service";
 
 export default function LeaveTypePage() {
   const router = useRouter();
@@ -17,6 +15,7 @@ export default function LeaveTypePage() {
   const [data, setData] = useState<LeaveTypeData[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [listFilters, setListFilters] = useState<ListFilterValues>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
@@ -104,8 +103,7 @@ export default function LeaveTypePage() {
     if (id == null) return;
 
     router.push(
-      `/hr/leavetype/${encodeURIComponent(String(id))}${
-        mode === "view" ? "?mode=view" : ""
+      `/hr/leavetype/${encodeURIComponent(String(id))}${mode === "view" ? "?mode=view" : ""
       }`
     );
   };
@@ -130,6 +128,8 @@ export default function LeaveTypePage() {
     }
   };
 
+  const filteredData = applyListFilters(data, listFilters);
+
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
       <Header
@@ -141,23 +141,28 @@ export default function LeaveTypePage() {
 
       {errorMessage && <ErrorBox message={errorMessage} />}
 
-      <SearchBox
-        value={searchTerm}
-        onChange={(v) => {
-          setSearchTerm(v);
+      <ListToolbar
+        searchValue={searchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
           setCurrentPage(1);
         }}
-        placeholder="Search by name, description or type..."
+        searchPlaceholder="Search by name, description or type..."
+        records={data}
+        filterLabels={[]}
+        filterValues={listFilters}
+        onFilterChange={(values) => {
+          setListFilters(values);
+          setCurrentPage(1);
+        }}
       />
-
-      <FilterBar labels={["Type", "Status"]} />
 
       {loading ? (
         <Loading />
       ) : (
         <DataTable
           columns={columns}
-          data={data}
+          data={filteredData}
           currentPage={currentPage}
           totalPages={Math.max(
             1,
@@ -202,69 +207,19 @@ function Header({
         type="button"
         onClick={onAdd}
         className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-                                >
-                                  <Plus size={16} strokeWidth={3} />
-                                  
+      >
+        <Plus size={16} strokeWidth={3} />
+
         {button}
       </button>
     </div>
   );
 }
 
-function ErrorBox({ message }: { message: string }) {
+function ErrorBox({ message }: { message: string; }) {
   return (
     <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm text-red-600">
       {message}
-    </div>
-  );
-}
-
-function SearchBox({
-  value,
-  onChange,
-  placeholder,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-}) {
-  return (
-    <div className="relative mb-6">
-      <Search
-        className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-        size={18}
-      />
-
-      <input
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        placeholder={placeholder}
-        className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none focus:border-accent-blue"
-      />
-    </div>
-  );
-}
-
-function FilterBar({ labels }: { labels: string[] }) {
-  return (
-    <div className="mb-8 flex items-center gap-2">
-      <button className="rounded-lg border border-slate-200 p-2 text-slate-500">
-        <Filter size={18} />
-      </button>
-
-      <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-xs font-bold uppercase text-white">
-        API Connected <X size={14} />
-      </div>
-
-      {labels.map((label) => (
-        <button
-          key={label}
-          className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs text-slate-600"
-        >
-          {label}
-          <ChevronDown size={14} />
-        </button>
-      ))}
     </div>
   );
 }

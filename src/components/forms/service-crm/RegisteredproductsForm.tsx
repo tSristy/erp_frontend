@@ -1,20 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Loader2,
-  PackageCheck,
-  Save,
-  Settings2,
-  Undo2,
-} from "lucide-react";
+import { Loader2, PackageCheck, Save, Settings2, Undo2 } from "lucide-react";
 import type { RegisteredProductFormData } from "@/types/service-crm/registered-product";
-import {
-  createRegisteredProduct,
-  getRegisteredProductById,
-  updateRegisteredProduct,
-} from "@/services/service-crm/registered-product-service";
+import { createRegisteredProduct, getRegisteredProductById, updateRegisteredProduct } from "@/services/service-crm/registered-product-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 
@@ -251,6 +242,7 @@ export default function RegisteredproductsForm({
                   onChange={handleChange}
                   disabled={loadingOptions}
                   placeholder="Select Customer..."
+                  searchable
                   options={customerOptions}
                 />
                 <SelectField
@@ -260,6 +252,7 @@ export default function RegisteredproductsForm({
                   onChange={handleChange}
                   disabled={loadingOptions}
                   placeholder="Select Product..."
+                  searchable
                   options={productOptions}
                 />
 
@@ -341,6 +334,7 @@ type SelectFieldProps = {
   disabled?: boolean;
   placeholder: string;
   options: SelectOption[];
+  searchable?: boolean;
 };
 
 function SelectField({
@@ -351,24 +345,43 @@ function SelectField({
   disabled,
   placeholder,
   options,
+
+  searchable,
 }: SelectFieldProps) {
   return (
     <div>
       <label className={labelClasses}>{label}</label>
-      <select
-        name={name}
-        value={value}
-        onChange={onChange}
-        disabled={disabled}
-        className={inputClasses}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          name={name}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          className={inputClasses}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          name={name}
+          value={value}
+          onChange={onChange}
+          disabled={disabled}
+          className={inputClasses}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }

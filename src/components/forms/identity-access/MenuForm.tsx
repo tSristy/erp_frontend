@@ -1,22 +1,12 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ListTree, Save, Settings2, Undo2 } from "lucide-react";
-import {
-  buildMenuPayload,
-  createMenu,
-  emptyMenuFormData,
-  fetchMenus,
-  getMenuById,
-  updateMenu,
-} from "@/services/identity-access/menu-service";
+import { buildMenuPayload, createMenu, emptyMenuFormData, fetchMenus, getMenuById, updateMenu } from "@/services/identity-access/menu-service";
 import { fetchIamModuleOptions } from "@/services/identity-access/module-service";
-import type {
-  IamSelectOption,
-  MenuData,
-  MenuFormData,
-} from "@/types/identity-access/iam";
+import type { IamSelectOption, MenuData, MenuFormData } from "@/types/identity-access/iam";
 
 type MenuFormMode = "create" | "edit" | "view";
 
@@ -391,7 +381,7 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
               <div>
                 <label className={labelClasses}>Module</label>
                 {modules.length > 0 ? (
-                  <select
+                  <SearchableSelect
                     disabled={isViewMode || saving}
                     required
                     className={simpleInputClasses}
@@ -414,7 +404,7 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
                         {module.label}{module.meta ? ` · ${module.meta}` : ""}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 ) : (
                   <input
                     disabled={isViewMode || saving}
@@ -438,7 +428,7 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
               <div>
                 <label className={labelClasses}>Parent Menu</label>
                 {parentOptions.length > 0 || !lookupWarning ? (
-                  <select
+                  <SearchableSelect
                     disabled={isViewMode || saving}
                     className={simpleInputClasses}
                     value={formData.parentId}
@@ -455,7 +445,7 @@ export default function MenuForm({ mode = "create", id = null }: MenuFormProps) 
                         {menu.label}{menu.meta ? ` · ${menu.meta}` : ""}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 ) : (
                   <input
                     disabled={isViewMode || saving}

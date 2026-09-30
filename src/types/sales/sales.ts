@@ -24,6 +24,7 @@ export interface SalesFieldConfig {
   required?: boolean;
   placeholder?: string;
   options?: SalesSelectOption[];
+  searchable?: boolean;
   colSpan?: "full";
 }
 

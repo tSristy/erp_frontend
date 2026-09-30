@@ -1,21 +1,16 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Building2, GitBranch, Save, Settings2, Undo2 } from "lucide-react";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
-import {
-  buildBranchPayload,
-  createBranch,
-  emptyBranchFormData,
-  getBranchById,
-  updateBranch,
-} from "@/services/organizations/branch-service";
+import { buildBranchPayload, createBranch, emptyBranchFormData, getBranchById, updateBranch } from "@/services/organizations/branch-service";
 import { fetchCompanyOptions } from "@/services/organizations/company-service";
 import type { BranchFormData } from "@/types/organizations/branch";
 
 type ManageMode = "create" | "edit" | "view";
-type BranchFormProps = { mode?: ManageMode; id?: string | null };
+type BranchFormProps = { mode?: ManageMode; id?: string | null; };
 
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
@@ -141,7 +136,7 @@ export default function BranchForm({ mode = "create", id = null }: BranchFormPro
             <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4"><div className="rounded-lg bg-blue-50 p-2 text-accent-blue"><GitBranch size={18} /></div><h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Branch Profile</h3></div>
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div><label className={labelClasses}>Branch Code</label><input disabled={isViewMode || saving} required className={simpleInputClasses} placeholder="BR-001" value={formData.code} onChange={(e) => set({ code: e.target.value })} /></div>
-              <div><label className={labelClasses}>Company</label><select disabled={isViewMode || saving || companyOptionsLoading} required className={simpleInputClasses} value={formData.company} onChange={(e) => set({ company: e.target.value })}><option value="">{companyOptionsLoading ? "Loading companies..." : "Select company"}</option>{formData.company && !companyOptions.some((item) => item.value === formData.company) && <option value={formData.company}>Company #{formData.company}</option>}{companyOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}</select></div>
+              <div><label className={labelClasses}>Company</label><SearchableSelect disabled={isViewMode || saving || companyOptionsLoading} required className={simpleInputClasses} value={formData.company} onChange={(e) => set({ company: e.target.value })}><option value="">{companyOptionsLoading ? "Loading companies..." : "Select company"}</option>{formData.company && !companyOptions.some((item) => item.value === formData.company) && <option value={formData.company}>Company #{formData.company}</option>}{companyOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}</SearchableSelect></div>
               <div><label className={labelClasses}>Branch Name</label><input disabled={isViewMode || saving} required className={simpleInputClasses} placeholder="Dhaka Branch" value={formData.name} onChange={(e) => set({ name: e.target.value })} /></div>
               <div><label className={labelClasses}>Short Name</label><input disabled={isViewMode || saving} className={simpleInputClasses} placeholder="DHK" value={formData.shortName} onChange={(e) => set({ shortName: e.target.value })} /></div>
               <div><label className={labelClasses}>Branch Type</label><input disabled={isViewMode || saving} className={simpleInputClasses} placeholder="Regional Office" value={formData.branchType} onChange={(e) => set({ branchType: e.target.value })} /></div>

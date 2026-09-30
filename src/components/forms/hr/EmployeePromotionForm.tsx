@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,13 +8,7 @@ import type { EmployeePromotionFormData } from "@/types/hr/employee-promotion";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchDesignationOptions } from "@/services/hr/designation-service";
-import {
-  buildEmployeePromotionPayload,
-  createEmployeePromotion,
-  emptyEmployeePromotionFormData,
-  getEmployeePromotionById,
-  updateEmployeePromotion,
-} from "@/services/hr/employee-promotion-service";
+import { buildEmployeePromotionPayload, createEmployeePromotion, emptyEmployeePromotionFormData, getEmployeePromotionById, updateEmployeePromotion } from "@/services/hr/employee-promotion-service";
 
 type Props = {
   mode?: HrFormMode;
@@ -135,13 +130,13 @@ export default function EmployeePromotionForm({
     !value || opts.some((o) => o.value === value)
       ? opts
       : [
-          {
-            value,
-            label: `${label} #${value}`,
-            meta: "Saved backend relation",
-          },
-          ...opts,
-        ];
+        {
+          value,
+          label: `${label} #${value}`,
+          meta: "Saved backend relation",
+        },
+        ...opts,
+      ];
 
   const employees = useMemo(
     () => ensure(employeeOptions, formData.employeeId, "Employee"),
@@ -294,6 +289,7 @@ export default function EmployeePromotionForm({
                   required
                   value={formData.employeeId}
                   onChange={(v) => update("employeeId", v)}
+                  searchable
                   options={employees}
                   placeholder="Select Employee"
                 />
@@ -320,6 +316,7 @@ export default function EmployeePromotionForm({
                   required
                   value={formData.previousDesignationId}
                   onChange={(v) => update("previousDesignationId", v)}
+                  searchable
                   options={prev}
                   placeholder="Select Previous Designation"
                 />
@@ -332,6 +329,7 @@ export default function EmployeePromotionForm({
                   required
                   value={formData.newDesignationId}
                   onChange={(v) => update("newDesignationId", v)}
+                  searchable
                   options={next}
                   placeholder="Select New Designation"
                 />
@@ -378,6 +376,8 @@ function SelectField({
   onChange,
   options,
   placeholder,
+
+  searchable,
 }: {
   disabled?: boolean;
   required?: boolean;
@@ -385,24 +385,43 @@ function SelectField({
   onChange: (value: string) => void;
   options: HrSelectOption[];
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div className="relative">
-      <select
-        disabled={disabled}
-        required={required}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${inputClasses} appearance-none pr-10`}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-            {option.meta ? ` — ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
 
       <ChevronDown
         size={16}

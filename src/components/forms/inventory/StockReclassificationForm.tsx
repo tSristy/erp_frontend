@@ -1,8 +1,9 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AlertCircle, ChevronDown, Package, Save, Trash2, Undo2, Plus } from "lucide-react";
+import { ChevronDown, Package, Save, Trash2, Undo2, Plus } from "lucide-react";
 import type { StockReclassificationFormData, InventoryFieldConfig, InventorySelectOption, StockReclassificationDetailFormData } from "@/types/inventory/inventory";
 import { emptyStockReclassificationFormData, inventorySelectOptions, createStockReclassificationDetail } from "@/services/inventory/inventory-service";
 import { buildStockReclassificationPayload, completeStockReclassification, createStockReclassification, getStockReclassificationById } from "@/services/inventory/stock-reclassification-service";
@@ -100,14 +101,14 @@ export default function StockReclassificationForm({ mode = "create", id = null }
     return "Create New Stock Reclassification";
   }, [isEditMode, isViewMode]);
 
-  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }>>(() => [
+  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }>>(() => [
     {
       title: "Reclassification Header",
       description: "Create stock reclassification header information.",
       fields: [
         { key: "reclassNo", label: "Reclass No", type: "text", required: true },
         { key: "reclassDate", label: "Reclass Date", type: "date" },
-        { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
+        { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
         { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus },
       ],
     },
@@ -248,19 +249,19 @@ export default function StockReclassificationForm({ mode = "create", id = null }
               <Package size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
             </div>
-              {id && (
-                <button
-                  type="button"
-                  disabled={saving}
-                  onClick={handleComplete}
-                  className="mt-4 w-full rounded-lg border border-accent-blue px-4 py-2 text-xs font-bold uppercase text-accent-blue transition-all hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-70"
-                >
-                  Complete Reclassification
-                </button>
-              )}
-            </div>
+            {id && (
+              <button
+                type="button"
+                disabled={saving}
+                onClick={handleComplete}
+                className="mt-4 w-full rounded-lg border border-accent-blue px-4 py-2 text-xs font-bold uppercase text-accent-blue transition-all hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-70"
+              >
+                Complete Reclassification
+              </button>
+            )}
           </div>
         </div>
+      </div>
     </form>
   );
 }
@@ -348,19 +349,35 @@ function InventoryField({
 
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (
@@ -426,43 +443,43 @@ function StockReclassificationDetailsSection({
             )}
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-          <SmallSelect
-            label="Source Product" value={detail.sourceProduct}
-            options={productOptions}
-            disabled={disabled}
-            onChange={(value) => updateDetail(index, { sourceProduct: value })}
-          />
-          <SmallSelect
-            label="Destination Product"
-            value={detail.destinationProduct}
-            options={productOptions}
-            disabled={disabled}
-            onChange={(value) => updateDetail(index, { destinationProduct: value })}
-          />
-          <SmallInput
-            label="Source Qty"
-            value={detail.sourceQuantity}
-            disabled={disabled}
-            onChange={(value) => updateDetail(index, { sourceQuantity: value })}
-          />
-          <SmallInput
-            label="Destination Qty"
-            value={detail.destinationQuantity}
-            disabled={disabled}
-            onChange={(value) => updateDetail(index, { destinationQuantity: value })}
-          />
-          <SmallInput
-            label="Unit Cost"
-            value={detail.unitCost}
-            disabled={disabled}
-            onChange={(value) => updateDetail(index, { unitCost: value })}
-          />
-          <SmallInput
-            label="Line Total"
-            value={detail.lineTotal}
-            disabled={disabled}
-            onChange={(value) => updateDetail(index, { lineTotal: value })}
-          />
+            <SmallSelect
+              label="Source Product" value={detail.sourceProduct}
+              options={productOptions}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { sourceProduct: value })}
+            />
+            <SmallSelect
+              label="Destination Product"
+              value={detail.destinationProduct}
+              options={productOptions}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { destinationProduct: value })}
+            />
+            <SmallInput
+              label="Source Qty"
+              value={detail.sourceQuantity}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { sourceQuantity: value })}
+            />
+            <SmallInput
+              label="Destination Qty"
+              value={detail.destinationQuantity}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { destinationQuantity: value })}
+            />
+            <SmallInput
+              label="Unit Cost"
+              value={detail.unitCost}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { unitCost: value })}
+            />
+            <SmallInput
+              label="Line Total"
+              value={detail.lineTotal}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { lineTotal: value })}
+            />
           </div>
         </div>
       ))}
@@ -499,7 +516,7 @@ function DynamicCard({
   );
 }
 
-function SmallInput({ label, value, disabled, onChange }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void }) {
+function SmallInput({ label, value, disabled, onChange }: { label: string; value: string; disabled: boolean; onChange: (value: string) => void; }) {
   return (
     <div>
       <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>

@@ -1,29 +1,16 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Package, Plus, RotateCcw, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
-import type {
-  GoodsReceiptDetailFormData,
-  GoodsReceiptFormData,
-} from "@/types/inventory/goods-receipt";
-import {
-  buildGoodsReceiptPayload,
-  createGoodsReceipt,
-  createGoodsReceiptReturn,
-  emptyGoodsReceiptFormData,
-  getGoodsReceiptById,
-  postGoodsReceipt,
-  updateGoodsReceipt,
-} from "@/services/inventory/goods-receipt-service";
+import type { GoodsReceiptDetailFormData, GoodsReceiptFormData } from "@/types/inventory/goods-receipt";
+import { buildGoodsReceiptPayload, createGoodsReceipt, createGoodsReceiptReturn, emptyGoodsReceiptFormData, getGoodsReceiptById, postGoodsReceipt, updateGoodsReceipt } from "@/services/inventory/goods-receipt-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
-import {
-  fetchPurchaseOrderOptions,
-  getPurchaseOrderById,
-} from "@/services/inventory/purchase-order-service";
+import { fetchPurchaseOrderOptions, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
 type GoodsReceiptFormProps = {
@@ -370,6 +357,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
               <SelectField
                 label="Purchase Order"
                 value={formData.purchaseOrderId}
+                searchable
                 options={poOptions.filter(
                   (po) => !formData.vendorId || po.vendorId === formData.vendorId,
                 )}
@@ -389,6 +377,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
               <SelectField
                 label="Vendor"
                 value={formData.vendorId}
+                searchable
                 options={vendorOptions}
                 disabled={isViewMode || saving || isPurchaseOrderLinked}
                 placeholder="Select Vendor"
@@ -398,6 +387,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
               <SelectField
                 label="Warehouse"
                 value={formData.warehouseId}
+                searchable
                 options={warehouseOptions}
                 disabled={isViewMode || saving || isPurchaseOrderLinked}
                 placeholder="Select Warehouse"
@@ -470,6 +460,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                       <SelectField
                         label="Product"
                         value={row.productId}
+                        searchable
                         options={productOptions}
                         disabled={isViewMode || saving || isPurchaseOrderLinked}
                         placeholder="Select Product"
@@ -561,11 +552,10 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
             <div className="space-y-4">
               <SummaryItem label="Current Status">
                 <span
-                  className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${
-                    isPosted
-                      ? "bg-emerald-50 text-emerald-600"
-                      : "bg-amber-50 text-amber-600"
-                  }`}
+                  className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${isPosted
+                    ? "bg-emerald-50 text-emerald-600"
+                    : "bg-amber-50 text-amber-600"
+                    }`}
                 >
                   {formData.status || "DRAFT"}
                 </span>
@@ -598,6 +588,8 @@ function SelectField({
   disabled,
   placeholder,
   onChange,
+
+  searchable,
 }: {
   label: string;
   value: string;
@@ -605,26 +597,44 @@ function SelectField({
   disabled: boolean;
   placeholder: string;
   onChange: (value: string) => void;
+  searchable?: boolean;
 }) {
   return (
     <div>
       <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">
         {label}
       </label>
-      <select
-        value={value}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-        className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-            {option.meta ? ` · ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` · ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          value={value}
+          disabled={disabled}
+          onChange={(event) => onChange(event.target.value)}
+          className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500"
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` · ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }

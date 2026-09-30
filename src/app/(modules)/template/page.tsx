@@ -19,8 +19,9 @@
 
 "use client";
 
-import React, { useState, useEffect } from 'react';
-import { Plus, Search, Filter, X, ChevronDown } from 'lucide-react';
+import { useEffect, useState } from "react";
+import { Plus } from "lucide-react";
+import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import { DataTable, Column } from '@/components/ui/DataTable';
 import { Badge } from '@/components/ui/Badge';
 import type { UserData } from "@/types/template/template";
@@ -29,7 +30,8 @@ import { fetchUsers } from "@/services/template/template-service";
 export default function TemplatePage() {
   const [data, setData] = useState<UserData[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [searchTerm, setSearchTerm] = useState("");
+  const [listFilters, setListFilters] = useState<ListFilterValues>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
@@ -121,14 +123,16 @@ export default function TemplatePage() {
     };
   }, [currentPage, searchTerm]);
 
+  const filteredData = applyListFilters(data, listFilters);
+
   return (
     <div className="p-10 bg-white min-h-screen font-sans">
       <div className="flex items-center justify-between mb-10">
         <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">User Management</h1>
-         <p className="text-xs font-medium text-slate-500">Identity & Access Management</p>
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">User Management</h1>
+          <p className="text-xs font-medium text-slate-500">Identity & Access Management</p>
         </div>
-         
+
         {canCreate && (
           <button className="flex items-center gap-2 bg-accent-blue text-white px-5 py-2 rounded-lg text-xs font-bold uppercase hover:bg-blue-700 transition-all shadow-sm shadow-accent-blue/10">
             <Plus size={16} strokeWidth={3} /> Add New
@@ -136,42 +140,35 @@ export default function TemplatePage() {
         )}
       </div>
 
-      <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-          placeholder="Search by name, email or username..."
-          className="w-full max-w-lg pl-12 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl text-sm focus:border-accent-blue outline-none transition-all shadow-sm"
-        />
-      </div>
-
-      <div className="flex items-center gap-2 mb-8">
-        <button className="p-2 border border-slate-200 rounded-lg text-slate-500 hover:bg-slate-50 transition-colors"><Filter size={18} /></button>
-        <div className="flex items-center gap-2 bg-accent-blue text-white px-3 py-1.5 rounded-full text-xs font-bold uppercase tracking-wide">
-          Active <X size={14} className="cursor-pointer" />
-        </div>
-        {['Role', 'Department'].map(f => (
-          <button key={f} className="flex items-center gap-2 px-4 py-1.5 border border-slate-200 rounded-full text-xs font-medium text-slate-600 hover:bg-slate-50 transition-colors">
-            {f} <ChevronDown size={14} />
-          </button>
-        ))}
-      </div>
+      <ListToolbar
+        searchValue={searchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
+          setCurrentPage(1);
+        }}
+        searchPlaceholder="Search by name, email or username..."
+        records={data}
+        filterLabels={["Status"]}
+        filterValues={listFilters}
+        onFilterChange={(values) => {
+          setListFilters(values);
+          setCurrentPage(1);
+        }}
+      />
 
       {loading ? (
         <div className='py-5 '>
 
           <div className="w-full h-1 bg-gray-200 overflow-hidden z-50">
-      <div className="h-full bg-blue-100 animate-linear-loading"></div>
-    </div>
-          
+            <div className="h-full bg-blue-100 animate-linear-loading"></div>
+          </div>
+
           <div className="py-20 text-center text-slate-400 text-sm animate-pulse">Synchronizing with server...</div>
         </div>
       ) : (
         <DataTable
           columns={columns}
-          data={data}
+          data={filteredData}
           currentPage={currentPage}
           totalPages={Math.ceil(totalItems / itemsPerPage)}
           onPageChange={setCurrentPage}

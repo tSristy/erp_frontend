@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState, useId } from "react";
 import { useRouter } from "next/navigation";
@@ -9,25 +10,10 @@ import { fetchProfitCenters } from "@/services/finance/profit-center-service";
 import type { AccountRecord } from "@/types/finance/account";
 import type { CostCenterRecord } from "@/types/finance/cost-center";
 import type { ProfitCenterRecord } from "@/types/finance/profit-center";
-import type {
-  FinanceFormMode,
-  FinanceSelectOption,
-} from "@/types/finance/finance";
-import type {
-  JournalEntryFormData,
-  JournalEntryLineFormData,
-} from "@/types/finance/journal";
-import {
-  createJournalEntryLineRow,
-  emptyJournalEntryFormData,
-  financeSelectOptions,
-} from "@/services/finance/finance-service";
-import {
-  buildJournalEntryPayload,
-  createJournalEntry,
-  getJournalEntryById,
-  updateJournalEntry,
-} from "@/services/finance/journal-entry-service";
+import type { FinanceFormMode, FinanceSelectOption } from "@/types/finance/finance";
+import type { JournalEntryFormData, JournalEntryLineFormData } from "@/types/finance/journal";
+import { createJournalEntryLineRow, emptyJournalEntryFormData, financeSelectOptions } from "@/services/finance/finance-service";
+import { buildJournalEntryPayload, createJournalEntry, getJournalEntryById, updateJournalEntry } from "@/services/finance/journal-entry-service";
 
 type JournalEntryFormProps = {
   mode?: FinanceFormMode;
@@ -133,15 +119,15 @@ function JournalEntryManageForm({
               ? accountResult.value.data
               : [];
           setRawAccounts(accounts);
-          
+
           // Build hierarchy
           const accMap = new Map<number, any>();
           const accRoots: any[] = [];
-          
+
           accounts.forEach((acc: any) => {
             accMap.set(acc.id, { ...acc, children: [] });
           });
-          
+
           accounts.forEach((acc: any) => {
             const node = accMap.get(acc.id);
             const parentId = acc.parent?.id || acc.parentId;
@@ -151,7 +137,7 @@ function JournalEntryManageForm({
               accRoots.push(node);
             }
           });
-          
+
           const accountHierarchicalOptions: any[] = [];
           function traverse(node: any, level: number) {
             const prefix = level > 0 ? "\u00A0\u00A0\u00A0\u00A0".repeat(level) + "└─ " : "";
@@ -185,22 +171,22 @@ function JournalEntryManageForm({
 
             costCenters: costCenters.length
               ? costCenters
-                  .filter((costCenter: CostCenterRecord) => costCenter.id)
-                  .map((costCenter: CostCenterRecord) => ({
-                    value: String(costCenter.id),
-                    label: costCenter.name,
-                    meta: costCenter.code,
-                  }))
+                .filter((costCenter: CostCenterRecord) => costCenter.id)
+                .map((costCenter: CostCenterRecord) => ({
+                  value: String(costCenter.id),
+                  label: costCenter.name,
+                  meta: costCenter.code,
+                }))
               : previous.costCenters,
 
             profitCenters: profitCenters.length
               ? profitCenters
-                  .filter((profitCenter: ProfitCenterRecord) => profitCenter.id)
-                  .map((profitCenter: ProfitCenterRecord) => ({
-                    value: String(profitCenter.id),
-                    label: profitCenter.name,
-                    meta: profitCenter.code,
-                  }))
+                .filter((profitCenter: ProfitCenterRecord) => profitCenter.id)
+                .map((profitCenter: ProfitCenterRecord) => ({
+                  value: String(profitCenter.id),
+                  label: profitCenter.name,
+                  meta: profitCenter.code,
+                }))
               : previous.profitCenters,
           };
         });
@@ -565,6 +551,7 @@ function JournalEntryManageForm({
                         disabled={isViewMode || saving}
                         value={String(row.branch)}
                         onChange={(value) => updateLine(index, "branch", value)}
+                        searchable
                         options={selectOptions.branches}
                         placeholder="Select Branch"
                       />
@@ -604,6 +591,7 @@ function JournalEntryManageForm({
                         onChange={(value) =>
                           updateLine(index, "profitCenter", value)
                         }
+                        searchable
                         options={selectOptions.profitCenters}
                         placeholder="Select Profit Center (Optional)"
                       />
@@ -614,71 +602,76 @@ function JournalEntryManageForm({
                       selectedAccount?.projectRequired ||
                       selectedAccount?.lcRequired ||
                       selectedAccount?.loanRequired) && (
-                      <div className="mt-5 grid grid-cols-1 gap-5 border-t border-slate-100 pt-5 md:grid-cols-3">
-                        {selectedAccount?.costCenterRequired && (
-                          <SelectField
-                            label="Cost Center *"
-                            disabled={isViewMode || saving}
-                            value={String(row.costCenter)}
-                            onChange={(value) =>
-                              updateLine(index, "costCenter", value)
-                            }
-                            options={selectOptions.costCenters}
-                            placeholder="Select Cost Center"
-                          />
-                        )}
+                        <div className="mt-5 grid grid-cols-1 gap-5 border-t border-slate-100 pt-5 md:grid-cols-3">
+                          {selectedAccount?.costCenterRequired && (
+                            <SelectField
+                              label="Cost Center *"
+                              disabled={isViewMode || saving}
+                              value={String(row.costCenter)}
+                              onChange={(value) =>
+                                updateLine(index, "costCenter", value)
+                              }
+                              searchable
+                              options={selectOptions.costCenters}
+                              placeholder="Select Cost Center"
+                            />
+                          )}
 
-                        {selectedAccount?.businessPartnerRequired && (
-                          <SelectField
-                            label="Business Partner *"
-                            disabled={isViewMode || saving}
-                            value={String(row.businessPartner)}
-                            onChange={(value) =>
-                              updateLine(index, "businessPartner", value)
-                            }
-                            options={selectOptions.businessPartners}
-                            placeholder="Select Business Partner"
-                          />
-                        )}
+                          {selectedAccount?.businessPartnerRequired && (
+                            <SelectField
+                              label="Business Partner *"
+                              disabled={isViewMode || saving}
+                              value={String(row.businessPartner)}
+                              onChange={(value) =>
+                                updateLine(index, "businessPartner", value)
+                              }
+                              searchable
+                              options={selectOptions.businessPartners}
+                              placeholder="Select Business Partner"
+                            />
+                          )}
 
-                        {selectedAccount?.projectRequired && (
-                          <SelectField
-                            label="Project *"
-                            disabled={isViewMode || saving}
-                            value={String(row.project)}
-                            onChange={(value) =>
-                              updateLine(index, "project", value)
-                            }
-                            options={selectOptions.projects}
-                            placeholder="Select Project"
-                          />
-                        )}
+                          {selectedAccount?.projectRequired && (
+                            <SelectField
+                              label="Project *"
+                              disabled={isViewMode || saving}
+                              value={String(row.project)}
+                              onChange={(value) =>
+                                updateLine(index, "project", value)
+                              }
+                              searchable
+                              options={selectOptions.projects}
+                              placeholder="Select Project"
+                            />
+                          )}
 
-                        {selectedAccount?.lcRequired && (
-                          <SelectField
-                            label="Letter of Credit *"
-                            disabled={isViewMode || saving}
-                            value={String(row.letterOfCredit)}
-                            onChange={(value) =>
-                              updateLine(index, "letterOfCredit", value)
-                            }
-                            options={selectOptions.lettersOfCredit}
-                            placeholder="Select LC"
-                          />
-                        )}
+                          {selectedAccount?.lcRequired && (
+                            <SelectField
+                              label="Letter of Credit *"
+                              disabled={isViewMode || saving}
+                              value={String(row.letterOfCredit)}
+                              onChange={(value) =>
+                                updateLine(index, "letterOfCredit", value)
+                              }
+                              searchable
+                              options={selectOptions.lettersOfCredit}
+                              placeholder="Select LC"
+                            />
+                          )}
 
-                        {selectedAccount?.loanRequired && (
-                          <SelectField
-                            label="Loan *"
-                            disabled={isViewMode || saving}
-                            value={String(row.loan)}
-                            onChange={(value) => updateLine(index, "loan", value)}
-                            options={selectOptions.loans}
-                            placeholder="Select Loan"
-                          />
-                        )}
-                      </div>
-                    )}
+                          {selectedAccount?.loanRequired && (
+                            <SelectField
+                              label="Loan *"
+                              disabled={isViewMode || saving}
+                              value={String(row.loan)}
+                              onChange={(value) => updateLine(index, "loan", value)}
+                              searchable
+                              options={selectOptions.loans}
+                              placeholder="Select Loan"
+                            />
+                          )}
+                        </div>
+                      )}
                   </div>
                 );
               })}
@@ -769,8 +762,8 @@ function SearchableSelectField({
         onBlur={(e) => {
           const matched = options.find((o) => (o.label + (o.meta ? ` · ${o.meta}` : "")) === e.target.value);
           if (!matched || matched.disabled) {
-             const original = options.find((o) => o.value === value);
-             setInputValue(original ? original.label + (original.meta ? ` · ${original.meta}` : "") : "");
+            const original = options.find((o) => o.value === value);
+            setInputValue(original ? original.label + (original.meta ? ` · ${original.meta}` : "") : "");
           }
         }}
       />
@@ -796,6 +789,8 @@ function SelectField({
   disabled,
   onChange,
   placeholder,
+
+  searchable,
 }: {
   label: string;
   value: string;
@@ -803,29 +798,47 @@ function SelectField({
   disabled: boolean;
   onChange: (value: string) => void;
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div>
       <label className={labelClasses}>{label}</label>
-      <select
-        disabled={disabled}
-        className={inputClasses}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value || option.label} value={option.value} disabled={option.disabled}>
-            {option.label}
-            {option.meta ? ` · ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          className={inputClasses}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value || option.label} value={option.value} disabled={option.disabled}>
+              {option.label}
+              {option.meta ? ` · ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          className={inputClasses}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value || option.label} value={option.value} disabled={option.disabled}>
+              {option.label}
+              {option.meta ? ` · ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
     </div>
   );
 }
 
-function SummaryRow({ label, value }: { label: string; value: string }) {
+function SummaryRow({ label, value }: { label: string; value: string; }) {
   return (
     <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-3">
       <span className="text-xs font-bold uppercase text-slate-500">

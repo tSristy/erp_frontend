@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,13 +8,7 @@ import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { BusinessPartnerFormData } from "@/types/inventory/business-partner";
 import { inventorySelectOptions } from "@/services/inventory/inventory-service";
 import { api } from "@/utils/api.service";
-import {
-  buildBusinessPartnerPayload,
-  createBusinessPartner,
-  emptyBusinessPartnerFormData,
-  getBusinessPartnerByCode,
-  updateBusinessPartner,
-} from "@/services/inventory/business-partner-service";
+import { buildBusinessPartnerPayload, createBusinessPartner, emptyBusinessPartnerFormData, getBusinessPartnerByCode, updateBusinessPartner } from "@/services/inventory/business-partner-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -139,11 +134,11 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
   };
 
   const tabs = [{ id: "general", label: "General" }];
-  
+
   if (formData.role === "VENDOR" || formData.role === "BOTH") {
     tabs.push({ id: "vendor", label: "Vendor Details" });
   }
-  
+
   if (formData.role === "CUSTOMER" || formData.role === "BOTH") {
     tabs.push({ id: "customer", label: "Customer Details" });
   }
@@ -153,8 +148,8 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
     { key: "leadTimeDays", label: "Lead Time (Days)", type: "number" },
     { key: "vendorPaymentTermDays", label: "Payment Term (Days)", type: "number" },
     { key: "preferredVendor", label: "Preferred Vendor", type: "checkbox" },
-    { key: "accountsPayableAccount", label: "A/P Account", type: "select", options: selectOptions.accountsPayableAccount },
-    { key: "grnClearingAccount", label: "GRN Clearing Account", type: "select", options: selectOptions.grnClearingAccount },
+    { key: "accountsPayableAccount", label: "A/P Account", type: "select", searchable: true, options: selectOptions.accountsPayableAccount },
+    { key: "grnClearingAccount", label: "GRN Clearing Account", type: "select", searchable: true, options: selectOptions.grnClearingAccount },
   ];
 
   const customerFields: InventoryFieldConfig[] = [
@@ -163,8 +158,8 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
     { key: "creditLimit", label: "Credit Limit", type: "number" },
     { key: "customerPaymentTermDays", label: "Payment Term (Days)", type: "number" },
     { key: "allowPartialDelivery", label: "Allow Partial Delivery", type: "checkbox" },
-    { key: "territory", label: "Territory", type: "select", options: selectOptions.territory },
-    { key: "accountsReceivableAccount", label: "A/R Account", type: "select", options: selectOptions.accountsReceivableAccount },
+    { key: "territory", label: "Territory", type: "select", searchable: true, options: selectOptions.territory },
+    { key: "accountsReceivableAccount", label: "A/R Account", type: "select", searchable: true, options: selectOptions.accountsReceivableAccount },
   ];
 
   return (
@@ -216,11 +211,10 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex-shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${
-                  activeTab === tab.id
-                    ? "bg-white text-accent-blue shadow-lg shadow-blue-100/50"
-                    : "text-slate-500 hover:text-slate-700 hover:bg-white/50 hover:cursor-pointer"
-                }`}
+                className={`flex-shrink-0 rounded-lg px-4 py-2 text-sm font-semibold transition-all ${activeTab === tab.id
+                  ? "bg-white text-accent-blue shadow-lg shadow-blue-100/50"
+                  : "text-slate-500 hover:text-slate-700 hover:bg-white/50 hover:cursor-pointer"
+                  }`}
               >
                 {tab.label}
               </button>
@@ -237,7 +231,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
                   <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Partner Profile</h3>
                 </div>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-6">
-                  
+
                   {generalFields.map((field) => (
                     <InventoryField
                       key={field.key}
@@ -261,7 +255,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
                   <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Vendor Setup</h3>
                 </div>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-6">
-                  
+
                   {vendorFields.map((field) => (
                     <InventoryField
                       key={field.key}
@@ -275,7 +269,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
                 </div>
               </div>
             )}
-            
+
             {activeTab === "customer" && (
               <div className="space-y-6">
                 <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
@@ -285,7 +279,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
                   <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Customer Setup</h3>
                 </div>
                 <div className="grid grid-cols-2 gap-x-6 gap-y-6">
-                  
+
                   {customerFields.map((field) => (
                     <InventoryField
                       key={field.key}
@@ -365,21 +359,39 @@ function InventoryField({
 
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            required={field.required}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-                {option.meta ? ` · ${option.meta}` : ""}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              required={field.required}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                  {option.meta ? ` · ${option.meta}` : ""}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              required={field.required}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                  {option.meta ? ` · ${option.meta}` : ""}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "checkbox" ? (

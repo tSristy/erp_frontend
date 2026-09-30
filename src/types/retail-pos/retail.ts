@@ -45,7 +45,8 @@ export interface RetailFieldConfig {
   key: string;
   label: string;
   type: "text" | "number" | "date" | "select" | "textarea";
-  options?: { value: string; label: string }[];
+  options?: { value: string; label: string; }[];
+  searchable?: boolean;
   placeholder?: string;
   colSpan?: "full" | "half";
 }

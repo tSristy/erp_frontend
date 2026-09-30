@@ -1,37 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  CreditCard,
-  PackageCheck,
-  Plus,
-  RotateCcw,
-  Save,
-  Trash2,
-  Undo2,
-  UserRound,
-  Warehouse,
-} from "lucide-react";
-import type {
-  RetailReturnDependencies,
-  RetailTransactionDetailFormData,
-  RetailTransactionFormData,
-  RetailTransactionPaymentFormData,
-} from "@/types/retail-pos/retail-transaction";
-import {
-  WALK_IN_CUSTOMER,
-  createRetailPayment,
-  createRetailReturn,
-  createRetailReturnFromSale,
-  emptyRetailReturnFormData,
-  fetchRetailReturnDependencies,
-  getRetailReturnById,
-  getRetailSaleReferenceById,
-  hydrateRetailReturnFromReference,
-  retailPaymentModeOptions,
-  updateRetailReturn,
-} from "@/services/retail-pos/retail-transaction-service";
+import { CreditCard, PackageCheck, Plus, RotateCcw, Save, Trash2, Undo2, UserRound, Warehouse } from "lucide-react";
+import type { RetailReturnDependencies, RetailTransactionDetailFormData, RetailTransactionFormData, RetailTransactionPaymentFormData } from "@/types/retail-pos/retail-transaction";
+import { WALK_IN_CUSTOMER, createRetailPayment, createRetailReturn, createRetailReturnFromSale, emptyRetailReturnFormData, fetchRetailReturnDependencies, getRetailReturnById, getRetailSaleReferenceById, hydrateRetailReturnFromReference, retailPaymentModeOptions, updateRetailReturn } from "@/services/retail-pos/retail-transaction-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -393,7 +367,7 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
 
             <div className="md:col-span-2">
               <Field label="Reference POS Sale" required>
-                <select
+                <SearchableSelect
                   value={formData.referenceTransactionId || ""}
                   disabled={isViewMode || isEditMode || loadingReference}
                   onChange={(event) => selectReferenceSale(event.target.value)}
@@ -411,7 +385,7 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
                       {option.label}{option.meta ? ` · ${option.meta}` : ""}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </Field>
             </div>
           </div>
@@ -737,7 +711,7 @@ function ReturnLine({
   );
 }
 
-function ReadOnlyValue({ label, value }: { label: string; value: string }) {
+function ReadOnlyValue({ label, value }: { label: string; value: string; }) {
   return (
     <div>
       <label className="mb-2 block text-xs font-bold uppercase text-slate-500">
@@ -781,9 +755,8 @@ function SummaryRow({
 }) {
   return (
     <div
-      className={`flex items-center justify-between rounded-xl px-4 py-3 ${
-        strong ? "bg-slate-900 text-white" : "bg-slate-50"
-      }`}
+      className={`flex items-center justify-between rounded-xl px-4 py-3 ${strong ? "bg-slate-900 text-white" : "bg-slate-50"
+        }`}
     >
       <span
         className={`font-semibold ${strong ? "text-white" : "text-slate-500"}`}
@@ -791,9 +764,8 @@ function SummaryRow({
         {label}
       </span>
       <span
-        className={`${strong ? "text-lg font-black text-white" : "font-bold"} ${
-          danger ? "text-red-600" : "text-slate-900"
-        }`}
+        className={`${strong ? "text-lg font-black text-white" : "font-bold"} ${danger ? "text-red-600" : "text-slate-900"
+          }`}
       >
         {value}
       </span>

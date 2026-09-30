@@ -1,19 +1,15 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, Undo2, ArrowRightLeft, Plus, Trash2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { RoutingFormData, RoutingOperationFormData } from "@/types/production/routing";
-import {
-  createRouting,
-  emptyRoutingFormData,
-  getRoutingById,
-  updateRouting,
-} from "@/services/production/routing-service";
+import { createRouting, emptyRoutingFormData, getRoutingById, updateRouting } from "@/services/production/routing-service";
 import { fetchWorkCenterOptions } from "@/services/production/work-center-service";
 
-export default function RoutingForm({ mode = "create", id = null }: { mode?: "create" | "edit" | "view"; id?: string | null }) {
+export default function RoutingForm({ mode = "create", id = null }: { mode?: "create" | "edit" | "view"; id?: string | null; }) {
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
   const pageTitle = useMemo(() => isViewMode ? "View Routing" : isEditMode ? "Edit Routing" : "Create New Routing", [isEditMode, isViewMode]);
@@ -23,7 +19,7 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [workCenters, setWorkCenters] = useState<{ value: string; label: string }[]>([]);
+  const [workCenters, setWorkCenters] = useState<{ value: string; label: string; }[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -31,13 +27,13 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
       try {
         const wcOptions = await fetchWorkCenterOptions();
         if (!cancelled) setWorkCenters(wcOptions);
-        
+
         if (!id || (!isEditMode && !isViewMode)) {
           setFormData(emptyRoutingFormData);
           setLoading(false);
           return;
         }
-        
+
         setLoading(true);
         const record = await getRoutingById(id);
         if (!cancelled) setFormData(record);
@@ -81,7 +77,7 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
   };
 
   const fields: InventoryFieldConfig[] = [
-      { key: "code", label: "Routing Code", type: "text", required: true, colSpan: "half" },
+    { key: "code", label: "Routing Code", type: "text", required: true, colSpan: "half" },
 
     { key: "name", label: "Routing Name", type: "text", required: true, colSpan: "half" },
     {
@@ -141,7 +137,7 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
           )}
         </div>
       </div>
-      
+
       {errorMessage && <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">{errorMessage}</div>}
 
       <div className="mx-auto max-w-5xl space-y-6">
@@ -150,22 +146,35 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
             <div className="rounded-lg bg-indigo-50 p-2 text-indigo-600"><ArrowRightLeft size={18} /></div>
             <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Routing Details</h3>
           </div>
-          
+
           <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
             {fields.map((field) => (
               <div key={field.key} className={field.colSpan === "full" ? "md:col-span-2" : ""}>
                 <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
                 {field.type === "select" ? (
-                  <select
-                    disabled={isViewMode}
-                    required={field.required}
-                    value={String(formData[field.key as keyof RoutingFormData])}
-                    onChange={(e) => updateForm(field.key as keyof RoutingFormData, e.target.value === "true" ? true : e.target.value === "false" ? false : e.target.value as any)}
-                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50"
-                  >
-                    <option value="">Select...</option>
-                    {field.options?.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
-                  </select>
+                  field.searchable ? (
+                    <SearchableSelect
+                      disabled={isViewMode}
+                      required={field.required}
+                      value={String(formData[field.key as keyof RoutingFormData])}
+                      onChange={(e) => updateForm(field.key as keyof RoutingFormData, e.target.value === "true" ? true : e.target.value === "false" ? false : e.target.value as any)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50"
+                    >
+                      <option value="">Select...</option>
+                      {field.options?.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    </SearchableSelect>
+                  ) : (
+                    <select
+                      disabled={isViewMode}
+                      required={field.required}
+                      value={String(formData[field.key as keyof RoutingFormData])}
+                      onChange={(e) => updateForm(field.key as keyof RoutingFormData, e.target.value === "true" ? true : e.target.value === "false" ? false : e.target.value as any)}
+                      className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50"
+                    >
+                      <option value="">Select...</option>
+                      {field.options?.map((opt) => <option key={opt.value} value={opt.value}>{opt.label}</option>)}
+                    </select>
+                  )
                 ) : (
                   <input
                     type={field.type}
@@ -194,7 +203,7 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
               </button>
             )}
           </div>
-          
+
           <div className="p-6">
             {formData.operations.length === 0 ? (
               <div className="rounded-xl border border-dashed border-slate-200 py-12 text-center text-sm text-slate-400">
@@ -222,12 +231,12 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
                           <input type="text" required disabled={isViewMode} value={op.operationName} onChange={(e) => updateOperation(index, "operationName", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50" />
                         </td>
                         <td className="py-2 pr-4">
-                          <select required disabled={isViewMode} value={op.workCenterId} onChange={(e) => updateOperation(index, "workCenterId", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50">
+                          <SearchableSelect required disabled={isViewMode} value={op.workCenterId} onChange={(e) => updateOperation(index, "workCenterId", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50">
                             <option value="">Select Work Center</option>
                             {workCenters.map((wc) => (
                               <option key={wc.value} value={wc.value}>{wc.label}</option>
                             ))}
-                          </select>
+                          </SearchableSelect>
                         </td>
                         <td className="py-2 pr-4">
                           <input type="number" required disabled={isViewMode} value={op.durationMinutes} onChange={(e) => updateOperation(index, "durationMinutes", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50" />

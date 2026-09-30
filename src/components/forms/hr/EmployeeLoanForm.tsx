@@ -1,24 +1,13 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import {
-  Banknote,
-  ChevronDown,
-  ListChecks,
-  Save,
-  Undo2,
-} from "lucide-react";
+import { Banknote, ChevronDown, Save, Undo2 } from "lucide-react";
 import type { EmployeeLoanFormData } from "@/types/hr/employee-loan";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
-import {
-  buildEmployeeLoanPayload,
-  createEmployeeLoan,
-  emptyEmployeeLoanFormData,
-  getEmployeeLoanById,
-  updateEmployeeLoan,
-} from "@/services/hr/employee-loan-service";
+import { buildEmployeeLoanPayload, createEmployeeLoan, emptyEmployeeLoanFormData, getEmployeeLoanById, updateEmployeeLoan } from "@/services/hr/employee-loan-service";
 
 type EmployeeLoanFormProps = {
   mode?: HrFormMode;
@@ -291,6 +280,7 @@ export default function EmployeeLoanForm({
                   onChange={(value) =>
                     updateForm("employeeId", value)
                   }
+                  searchable
                   options={resolvedEmployeeOptions}
                   placeholder="Select Employee"
                 />
@@ -480,6 +470,8 @@ function SelectField({
   onChange,
   options,
   placeholder,
+
+  searchable,
 }: {
   disabled?: boolean;
   required?: boolean;
@@ -487,25 +479,45 @@ function SelectField({
   onChange: (value: string) => void;
   options: HrSelectOption[];
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div className="relative">
-      <select
-        disabled={disabled}
-        required={required}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${inputClasses} appearance-none pr-10`}
-      >
-        <option value="">{placeholder}</option>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
 
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-            {option.meta ? ` — ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
 
       <ChevronDown
         size={16}

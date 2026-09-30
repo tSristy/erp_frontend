@@ -1,22 +1,14 @@
 "use client";
 
-import React, {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
+import { Plus } from "lucide-react";
 import { DataTable, type Column } from "@/components/ui/DataTable";
+import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { ProvidentFundData } from "@/types/hr/provident-fund";
 import type { HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
-import {
-  deleteProvidentFund,
-  fetchProvidentFunds,
-} from "@/services/hr/provident-fund-service";
+import { deleteProvidentFund, fetchProvidentFunds } from "@/services/hr/provident-fund-service";
 
 export default function ProvidentFundPage() {
   const router = useRouter();
@@ -24,6 +16,7 @@ export default function ProvidentFundPage() {
   const [employees, setEmployees] = useState<HrSelectOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [listFilters, setListFilters] = useState<ListFilterValues>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
@@ -134,8 +127,7 @@ export default function ProvidentFundPage() {
     if (id === undefined || id === null) return;
 
     router.push(
-      `/hr/providentfund/${encodeURIComponent(String(id))}${
-        mode === "view" ? "?mode=view" : ""
+      `/hr/providentfund/${encodeURIComponent(String(id))}${mode === "view" ? "?mode=view" : ""
       }`
     );
   };
@@ -158,6 +150,8 @@ export default function ProvidentFundPage() {
     }
   };
 
+  const filteredData = applyListFilters(data, listFilters);
+
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
       <div className="mb-10 flex items-center justify-between">
@@ -174,9 +168,9 @@ export default function ProvidentFundPage() {
           type="button"
           onClick={() => goToManage("create")}
           className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-                                >
-                                  <Plus size={16} strokeWidth={3} />
-                                  Create new
+        >
+          <Plus size={16} strokeWidth={3} />
+          Create new
         </button>
       </div>
 
@@ -186,36 +180,21 @@ export default function ProvidentFundPage() {
         </div>
       )}
 
-      <div className="relative mb-6">
-        <Search
-          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-          size={18}
-        />
-
-        <input
-          value={searchTerm}
-          onChange={(event) => {
-            setSearchTerm(event.target.value);
-            setCurrentPage(1);
-          }}
-          placeholder="Search by employee..."
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none focus:border-accent-blue"
-        />
-      </div>
-
-      <div className="mb-8 flex items-center gap-2">
-        <button className="rounded-lg border border-slate-200 p-2 text-slate-500">
-          <Filter size={18} />
-        </button>
-
-        <div className="flex items-center gap-2 rounded-full bg-accent-blue px-3 py-1.5 text-xs font-bold uppercase text-white">
-          API Connected <X size={14} />
-        </div>
-
-        <button className="flex items-center gap-2 rounded-full border border-slate-200 px-4 py-1.5 text-xs text-slate-600">
-          Employee <ChevronDown size={14} />
-        </button>
-      </div>
+      <ListToolbar
+        searchValue={searchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
+          setCurrentPage(1);
+        }}
+        searchPlaceholder="Search by employee..."
+        records={data}
+        filterLabels={["Employee"]}
+        filterValues={listFilters}
+        onFilterChange={(values) => {
+          setListFilters(values);
+          setCurrentPage(1);
+        }}
+      />
 
       {loading ? (
         <div className="py-20 text-center text-sm text-slate-400">
@@ -224,7 +203,7 @@ export default function ProvidentFundPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={data}
+          data={filteredData}
           currentPage={currentPage}
           totalPages={Math.max(
             1,

@@ -22,6 +22,7 @@ export interface SalesQuotationFieldConfig {
   required?: boolean;
   placeholder?: string;
   options?: SalesQuotationSelectOption[];
+  searchable?: boolean;
   colSpan?: "full";
   readOnly?: boolean;
 }

@@ -40,7 +40,8 @@ export interface RestaurantFieldConfig {
   key: string;
   label: string;
   type: "text" | "number" | "date" | "datetime-local" | "select" | "textarea";
-  options?: { value: string; label: string }[];
+  options?: { value: string; label: string; }[];
+  searchable?: boolean;
   placeholder?: string;
   colSpan?: "full" | "half";
 }

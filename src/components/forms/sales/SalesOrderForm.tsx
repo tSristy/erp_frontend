@@ -1,24 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
-import type {
-  SalesOrderDetailFormData,
-  SalesOrderFieldConfig,
-  SalesOrderFormData,
-  SalesOrderSelectOption,
-} from "@/types/sales/sales-order";
-import {
-  buildSalesOrderPayload,
-  confirmSalesOrder,
-  createSalesOrder,
-  createSalesOrderDetail,
-  emptySalesOrderFormData,
-  fetchSalesOrderDependencyOptions,
-  getSalesOrder,
-  updateSalesOrder,
-} from "@/services/sales/sales-order-service";
+import type { SalesOrderDetailFormData, SalesOrderFieldConfig, SalesOrderFormData, SalesOrderSelectOption } from "@/types/sales/sales-order";
+import { buildSalesOrderPayload, confirmSalesOrder, createSalesOrder, createSalesOrderDetail, emptySalesOrderFormData, fetchSalesOrderDependencyOptions, getSalesOrder, updateSalesOrder } from "@/services/sales/sales-order-service";
 import { getSalesQuotation } from "@/services/sales/sales-quotation-service";
 import DiscountsManager from "./DiscountsManager";
 
@@ -59,7 +46,7 @@ const salesChannelOptions = [
 
 const nonConfirmableStatuses = new Set(["CONFIRMED", "SHIPPED", "INVOICED", "CANCELLED"]);
 
-function isMeaningfulSalesOrderDetail(detail: { product?: string; quantity?: number }) {
+function isMeaningfulSalesOrderDetail(detail: { product?: string; quantity?: number; }) {
   return Boolean(detail.product && Number(detail.quantity ?? 0) > 0);
 }
 
@@ -119,8 +106,8 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       { key: "orderDate", label: "Order Date", type: "date" },
       { key: "status", label: "Status", type: "select", options: orderStatusOptions },
       { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
-      { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
-      { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
+      { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers },
+      { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
       { key: "orderType", label: "Order Type", type: "select", options: orderTypeOptions },
     ];
 
@@ -128,7 +115,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       fields.push({
         key: "referenceOrder",
         label: "Original Sales Order",
-        type: "select",
+        type: "select", searchable: true,
         options: selectOptions.referenceOrders,
         colSpan: "full",
       });
@@ -136,7 +123,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       fields.push({
         key: "salesQuotation",
         label: "Sales Quotation",
-        type: "select",
+        type: "select", searchable: true,
         options: selectOptions.salesQuotations,
         colSpan: "full",
       });
@@ -159,7 +146,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
   const lineFields = useMemo<SalesOrderFieldConfig[]>(() => {
     if (isReturnOrder) {
       return [
-        { key: "product", label: "Product", type: "select", options: selectOptions.products },
+        { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products },
         { key: "quantity", label: "Return Quantity", type: "number" },
         { key: "shippedQuantity", label: "Shipped Quantity", type: "number", readOnly: true },
         { key: "returnedQuantity", label: "Previously Returned", type: "number", readOnly: true },
@@ -169,7 +156,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     }
 
     return [
-      { key: "product", label: "Product", type: "select", options: selectOptions.products },
+      { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products },
       { key: "quantity", label: "Quantity", type: "number" },
       { key: "shippedQuantity", label: "Shipped Quantity", type: "number", readOnly: true },
       { key: "returnedQuantity", label: "Returned Quantity", type: "number", readOnly: true },
@@ -310,18 +297,18 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
 
         const details = referenceDetails.length
           ? referenceDetails.map((detail, index) => ({
-              id: Date.now() + index,
-              apiId: undefined,
-              product: detail.product,
-              productName: detail.productName,
-              productSerialTracked: detail.productSerialTracked,
-              quantity: 0,
-              shippedQuantity: Number(detail.shippedQuantity ?? 0),
-              returnedQuantity: Number(detail.returnedQuantity ?? 0),
-              unitPrice: Number(detail.unitPrice ?? 0),
-              discounts: [],
-              lineTotal: 0,
-            }))
+            id: Date.now() + index,
+            apiId: undefined,
+            product: detail.product,
+            productName: detail.productName,
+            productSerialTracked: detail.productSerialTracked,
+            quantity: 0,
+            shippedQuantity: Number(detail.shippedQuantity ?? 0),
+            returnedQuantity: Number(detail.returnedQuantity ?? 0),
+            unitPrice: Number(detail.unitPrice ?? 0),
+            discounts: [],
+            lineTotal: 0,
+          }))
           : [createSalesOrderDetail(Date.now())];
 
         return {
@@ -860,19 +847,35 @@ function SalesField({
 
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {field.key === "referenceOrder" && option.meta ? `${option.label} — ${option.meta}` : option.label}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {field.key === "referenceOrder" && option.meta ? `${option.label} — ${option.meta}` : option.label}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {field.key === "referenceOrder" && option.meta ? `${option.label} — ${option.meta}` : option.label}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (

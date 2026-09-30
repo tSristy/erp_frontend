@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,14 +9,7 @@ import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchLeaveTypeOptions } from "@/services/hr/leave-type-service";
 import { hrSelectOptions } from "@/services/hr/hr-service";
-import {
-  buildLeaveApplicationPayload,
-  calculateInclusiveLeaveDays,
-  createLeaveApplication,
-  emptyLeaveApplicationFormData,
-  getLeaveApplicationById,
-  updateLeaveApplication,
-} from "@/services/hr/leave-application-service";
+import { buildLeaveApplicationPayload, calculateInclusiveLeaveDays, createLeaveApplication, emptyLeaveApplicationFormData, getLeaveApplicationById, updateLeaveApplication } from "@/services/hr/leave-application-service";
 
 type Props = {
   mode?: HrFormMode;
@@ -260,6 +254,7 @@ export default function LeaveApplicationForm({
                   required
                   value={formData.employeeId}
                   onChange={(value) => updateForm("employeeId", value)}
+                  searchable
                   options={resolvedEmployeeOptions}
                   placeholder="Select Employee"
                 />
@@ -271,6 +266,7 @@ export default function LeaveApplicationForm({
                   required
                   value={formData.leaveTypeId}
                   onChange={(value) => updateForm("leaveTypeId", value)}
+                  searchable
                   options={resolvedLeaveTypeOptions}
                   placeholder="Select Leave Type"
                 />
@@ -496,6 +492,8 @@ function SelectField({
   onChange,
   options,
   placeholder,
+
+  searchable,
 }: {
   disabled?: boolean;
   required?: boolean;
@@ -503,24 +501,43 @@ function SelectField({
   onChange: (value: string) => void;
   options: HrSelectOption[];
   placeholder: string;
+  searchable?: boolean;
 }) {
   return (
     <div className="relative">
-      <select
-        disabled={disabled}
-        required={required}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className={`${inputClasses} appearance-none pr-10`}
-      >
-        <option value="">{placeholder}</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-            {option.meta ? ` — ${option.meta}` : ""}
-          </option>
-        ))}
-      </select>
+      {searchable ? (
+        <SearchableSelect
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </SearchableSelect>
+      ) : (
+        <select
+          disabled={disabled}
+          required={required}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          className={`${inputClasses} appearance-none pr-10`}
+        >
+          <option value="">{placeholder}</option>
+          {options.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+              {option.meta ? ` — ${option.meta}` : ""}
+            </option>
+          ))}
+        </select>
+      )}
 
       <ChevronDown
         size={16}

@@ -1,24 +1,16 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, Settings2, Undo2, Warehouse } from "lucide-react";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { fetchBranchOptions } from "@/services/organizations/branch-service";
-import {
-  accountOptions,
-  buildWarehousePayload,
-  createWarehouse,
-  emptyWarehouseFormData,
-  getWarehouseById,
-  updateWarehouse,
-  warehouseCategories,
-  warehouseTypes,
-} from "@/services/organizations/warehouse-service";
+import { accountOptions, buildWarehousePayload, createWarehouse, emptyWarehouseFormData, getWarehouseById, updateWarehouse, warehouseCategories, warehouseTypes } from "@/services/organizations/warehouse-service";
 import type { WarehouseFormData } from "@/types/organizations/warehouse";
 
 type ManageMode = "create" | "edit" | "view";
-type WarehouseFormProps = { mode?: ManageMode; id?: string | null };
+type WarehouseFormProps = { mode?: ManageMode; id?: string | null; };
 
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
@@ -135,10 +127,10 @@ export default function WarehouseForm({ mode = "create", id = null }: WarehouseF
   const accountSelect = (label: string, value: string, placeholder: string, onChange: (v: string) => void) => (
     <div>
       <label className={labelClasses}>{label}</label>
-      <select disabled={isViewMode || saving} className={simpleInputClasses} value={value} onChange={(e) => onChange(e.target.value)}>
+      <SearchableSelect disabled={isViewMode || saving} className={simpleInputClasses} value={value} onChange={(e) => onChange(e.target.value)}>
         <option value="">{placeholder}</option>
         {accountOptions.map((item) => <option key={item} value={item}>{item}</option>)}
-      </select>
+      </SearchableSelect>
     </div>
   );
 
@@ -197,10 +189,10 @@ export default function WarehouseForm({ mode = "create", id = null }: WarehouseF
               <div><label className={labelClasses}>Warehouse Code</label><input disabled={isViewMode || saving} className={simpleInputClasses} placeholder="WH-001" value={formData.code} onChange={(e) => set({ code: e.target.value })} /></div>
               <div>
                 <label className={labelClasses}>Branch</label>
-                <select disabled={isViewMode || saving} className={simpleInputClasses} value={formData.branch} onChange={(e) => set({ branch: e.target.value })}>
+                <SearchableSelect disabled={isViewMode || saving} className={simpleInputClasses} value={formData.branch} onChange={(e) => set({ branch: e.target.value })}>
                   <option value="">Select branch</option>
                   {branchOptions.map((item) => <option key={item.value} value={item.value}>{item.label}{item.meta ? ` · ${item.meta}` : ""}</option>)}
-                </select>
+                </SearchableSelect>
               </div>
               <div><label className={labelClasses}>Warehouse Name</label><input disabled={isViewMode || saving} className={simpleInputClasses} placeholder="Central Warehouse" value={formData.name} onChange={(e) => set({ name: e.target.value })} /></div>
               <div><label className={labelClasses}>Short Name</label><input disabled={isViewMode || saving} className={simpleInputClasses} placeholder="CWH" value={formData.shortName} onChange={(e) => set({ shortName: e.target.value })} /></div>

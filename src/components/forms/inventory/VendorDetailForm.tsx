@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -6,22 +7,15 @@ import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig, InventorySelectOption } from "@/types/inventory/inventory";
 import type { VendorDetailFormData } from "@/types/inventory/vendor-detail";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
-import {
-  buildVendorDetailPayload,
-  createVendorDetail,
-  emptyVendorDetailFormData,
-  getVendorDetailById,
-  supplierTypeOptions,
-  updateVendorDetail,
-} from "@/services/inventory/vendor-detail-service";
+import { buildVendorDetailPayload, createVendorDetail, emptyVendorDetailFormData, getVendorDetailById, supplierTypeOptions, updateVendorDetail } from "@/services/inventory/vendor-detail-service";
 
-function createFormSections(partnerOptions: InventorySelectOption[]): Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> {
+function createFormSections(partnerOptions: InventorySelectOption[]): Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }> {
   return [
     {
       title: "Vendor Information",
       description: "Configure vendor lead time and supplier profile.",
       fields: [
-        { key: "partner", label: "Partner", type: "select", required: true, options: partnerOptions, colSpan: "half" },
+        { key: "partner", label: "Partner", type: "select", searchable: true, required: true, options: partnerOptions, colSpan: "half" },
         { key: "leadTimeDays", label: "Lead Time Days", type: "number", colSpan: "half" },
         { key: "supplierType", label: "Supplier Type", type: "select", options: supplierTypeOptions, colSpan: "half" },
       ],
@@ -30,7 +24,7 @@ function createFormSections(partnerOptions: InventorySelectOption[]): Array<{ ti
 }
 
 type ManageMode = "create" | "edit" | "view";
-type VendorDetailFormProps = { mode?: ManageMode; id?: string | null };
+type VendorDetailFormProps = { mode?: ManageMode; id?: string | null; };
 
 export default function VendorDetailForm({ mode = "create", id = null }: VendorDetailFormProps) {
   const isViewMode = mode === "view";
@@ -251,10 +245,17 @@ function InventoryField({ field, value, disabled, onChange }: { field: Inventory
       <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
       {field.type === "select" ? (
         <div className="relative">
-          <select disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
+            </SearchableSelect>
+          ) : (
+            <select disabled={disabled} required={field.required} value={String(value ?? "")} onChange={(e) => onChange(e.target.value)} className={`${inputClasses} appearance-none pr-10`}>
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => <option key={option.value} value={option.value}>{option.label}{option.meta ? ` · ${option.meta}` : ""}</option>)}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : (

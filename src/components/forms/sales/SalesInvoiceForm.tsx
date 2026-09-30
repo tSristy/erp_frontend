@@ -1,24 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
-import type {
-  SalesInvoiceDetailFormData,
-  SalesInvoiceFieldConfig,
-  SalesInvoiceFormData,
-  SalesInvoiceSelectOption,
-} from "@/types/sales/sales-invoice";
-import {
-  buildSalesInvoicePayload,
-  createSalesInvoice,
-  createSalesInvoiceDetail,
-  emptySalesInvoiceFormData,
-  fetchSalesInvoiceDependencyOptions,
-  getSalesInvoice,
-  postSalesInvoice,
-  updateSalesInvoice,
-} from "@/services/sales/sales-invoice-service";
+import type { SalesInvoiceDetailFormData, SalesInvoiceFieldConfig, SalesInvoiceFormData, SalesInvoiceSelectOption } from "@/types/sales/sales-invoice";
+import { buildSalesInvoicePayload, createSalesInvoice, createSalesInvoiceDetail, emptySalesInvoiceFormData, fetchSalesInvoiceDependencyOptions, getSalesInvoice, postSalesInvoice, updateSalesInvoice } from "@/services/sales/sales-invoice-service";
 import { getDelivery } from "@/services/sales/delivery-service";
 import DiscountsManager from "./DiscountsManager";
 
@@ -241,21 +228,21 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       {
         key: "deliveryNote",
         label: isCreditMemo ? "Confirmed Inbound Return Delivery" : "Delivery Note",
-        type: "select",
+        type: "select", searchable: true,
         options: deliveryOptions,
         required: true,
       },
       {
         key: "customer",
         label: "Customer",
-        type: "select",
+        type: "select", searchable: true,
         options: selectOptions.customers,
         readOnly: isCreditMemo,
       },
       {
         key: "warehouse",
         label: "Warehouse",
-        type: "select",
+        type: "select", searchable: true,
         options: selectOptions.warehouses,
         readOnly: isCreditMemo,
       },
@@ -281,7 +268,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     {
       key: "product",
       label: "Product",
-      type: "select",
+      type: "select", searchable: true,
       options: selectOptions.products,
       readOnly: isCreditMemo,
     },
@@ -936,7 +923,7 @@ function SalesDetailSection({
                 />
               ))}
             </div>
-            
+
             <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
               <span className="mb-2 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Line Discounts</span>
               <DiscountsManager
@@ -975,19 +962,35 @@ function SalesField({
 
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown
             className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400"
             size={16}
@@ -1018,7 +1021,7 @@ function SalesField({
   );
 }
 
-function SummaryRow({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
+function SummaryRow({ label, value, strong }: { label: string; value: string; strong?: boolean; }) {
   if (strong) {
     return (
       <div className="flex items-center justify-between py-1">

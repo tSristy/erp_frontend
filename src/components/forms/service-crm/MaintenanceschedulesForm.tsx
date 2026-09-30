@@ -1,14 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarClock, Loader2, Save, Settings2, Undo2 } from "lucide-react";
 import type { MaintenanceScheduleFormData } from "@/types/service-crm/maintenance-schedule";
-import {
-  createMaintenanceSchedule,
-  getMaintenanceScheduleById,
-  updateMaintenanceSchedule,
-} from "@/services/service-crm/maintenance-schedule-service";
+import { createMaintenanceSchedule, getMaintenanceScheduleById, updateMaintenanceSchedule } from "@/services/service-crm/maintenance-schedule-service";
 import { fetchRegisteredProductOptions } from "@/services/service-crm/registered-product-service";
 
 const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
@@ -34,7 +31,7 @@ export default function MaintenanceschedulesForm({
     notes: "",
   });
   const [productOptions, setProductOptions] = useState<
-    { value: string; label: string }[]
+    { value: string; label: string; }[]
   >([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
@@ -77,8 +74,8 @@ export default function MaintenanceschedulesForm({
               (record.registeredProductId ?? record.registeredProduct?.id) == null
                 ? ""
                 : String(
-                    record.registeredProductId ?? record.registeredProduct?.id,
-                  ),
+                  record.registeredProductId ?? record.registeredProduct?.id,
+                ),
             scheduledDate: record.scheduledDate || "",
             maintenanceType: record.maintenanceType || "",
             status: record.status || "SCHEDULED",
@@ -231,7 +228,7 @@ export default function MaintenanceschedulesForm({
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
                   <label className={labelClasses}>Registered Product</label>
-                  <select
+                  <SearchableSelect
                     name="registeredProductId"
                     value={formData.registeredProductId}
                     onChange={handleChange}
@@ -244,7 +241,7 @@ export default function MaintenanceschedulesForm({
                         {option.label}
                       </option>
                     ))}
-                  </select>
+                  </SearchableSelect>
                 </div>
 
                 <div>

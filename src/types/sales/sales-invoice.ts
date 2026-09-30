@@ -21,6 +21,7 @@ export interface SalesInvoiceFieldConfig {
   required?: boolean;
   placeholder?: string;
   options?: SalesInvoiceSelectOption[];
+  searchable?: boolean;
   colSpan?: "full";
   readOnly?: boolean;
 }

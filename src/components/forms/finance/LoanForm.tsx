@@ -1,13 +1,10 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Save, Undo2, LayoutTemplate, Settings2 } from "lucide-react";
-import {
-  createLoan,
-  updateLoan,
-  getLoanById
-} from "@/services/finance/loan-service";
+import { createLoan, updateLoan, getLoanById } from "@/services/finance/loan-service";
 import type { LoanPayload } from "@/types/finance/loan";
 import type { FinanceFormMode } from "@/types/finance/finance";
 
@@ -16,11 +13,11 @@ const simpleInputClasses =
 const labelClasses =
   "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
-export default function LoanForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string }) {
+export default function LoanForm({ mode = "create", id }: { mode?: FinanceFormMode; id?: string; }) {
   const router = useRouter();
   const isView = mode === "view";
   const isEdit = mode === "edit";
-  
+
   const [loading, setLoading] = useState(isView || isEdit);
   const [formData, setFormData] = useState<LoanPayload>({
     code: "",
@@ -29,7 +26,7 @@ export default function LoanForm({ mode = "create", id }: { mode?: FinanceFormMo
     interestRate: 0,
     active: true,
   });
-  const [accountOptions, setAccountOptions] = useState<{ label: string; value: number }[]>([]);
+  const [accountOptions, setAccountOptions] = useState<{ label: string; value: number; }[]>([]);
 
   const titlePrefix = mode === "edit" ? "Edit" : mode === "view" ? "View" : "Create New";
 
@@ -150,21 +147,21 @@ export default function LoanForm({ mode = "create", id }: { mode?: FinanceFormMo
               </div>
               <div>
                 <label className={labelClasses}>Principal GL Account</label>
-                <select disabled={isView} className={simpleInputClasses} value={formData.principalAccount?.id || ""} onChange={(e) => setFormData({ ...formData, principalAccount: e.target.value ? { id: Number(e.target.value) } : null })}>
+                <SearchableSelect disabled={isView} className={simpleInputClasses} value={formData.principalAccount?.id || ""} onChange={(e) => setFormData({ ...formData, principalAccount: e.target.value ? { id: Number(e.target.value) } : null })}>
                   <option value="">Select GL Account</option>
                   {accountOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
               <div>
                 <label className={labelClasses}>Interest Expense GL Account</label>
-                <select disabled={isView} className={simpleInputClasses} value={formData.interestAccount?.id || ""} onChange={(e) => setFormData({ ...formData, interestAccount: e.target.value ? { id: Number(e.target.value) } : null })}>
+                <SearchableSelect disabled={isView} className={simpleInputClasses} value={formData.interestAccount?.id || ""} onChange={(e) => setFormData({ ...formData, interestAccount: e.target.value ? { id: Number(e.target.value) } : null })}>
                   <option value="">Select GL Account</option>
                   {accountOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
             </div>
           </div>

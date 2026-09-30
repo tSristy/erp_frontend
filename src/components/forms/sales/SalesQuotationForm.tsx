@@ -1,23 +1,11 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
-import type {
-  SalesQuotationDetailFormData,
-  SalesQuotationFieldConfig,
-  SalesQuotationFormData,
-  SalesQuotationSelectOption,
-} from "@/types/sales/sales-quotation";
-import {
-  buildSalesQuotationPayload,
-  createSalesQuotation,
-  createSalesQuotationDetail,
-  emptySalesQuotationFormData,
-  fetchSalesQuotationDependencyOptions,
-  getSalesQuotation,
-  updateSalesQuotation,
-} from "@/services/sales/sales-quotation-service";
+import type { SalesQuotationDetailFormData, SalesQuotationFieldConfig, SalesQuotationFormData, SalesQuotationSelectOption } from "@/types/sales/sales-quotation";
+import { buildSalesQuotationPayload, createSalesQuotation, createSalesQuotationDetail, emptySalesQuotationFormData, fetchSalesQuotationDependencyOptions, getSalesQuotation, updateSalesQuotation } from "@/services/sales/sales-quotation-service";
 
 import DiscountsManager from "./DiscountsManager";
 
@@ -80,14 +68,14 @@ export default function SalesQuotationForm({
     { key: "validUntil", label: "Valid Until", type: "date" },
     { key: "status", label: "Status", type: "select", options: quotationStatusOptions },
     { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
-    { key: "customer", label: "Customer", type: "select", options: selectOptions.customers },
-    { key: "warehouse", label: "Warehouse", type: "select", options: selectOptions.warehouses },
+    { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers },
+    { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
     { key: "totalAmount", label: "Total Amount", type: "number", readOnly: true },
     { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
   ], [selectOptions.customers, selectOptions.warehouses]);
 
   const lineFields = useMemo<SalesQuotationFieldConfig[]>(() => [
-    { key: "product", label: "Product", type: "select", options: selectOptions.products },
+    { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products },
     { key: "quantity", label: "Quantity", type: "number" },
     { key: "orderedQuantity", label: "Ordered Quantity", type: "number", readOnly: true },
     { key: "unitPrice", label: "Unit Price", type: "number" },
@@ -512,19 +500,35 @@ function SalesField({
 
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (

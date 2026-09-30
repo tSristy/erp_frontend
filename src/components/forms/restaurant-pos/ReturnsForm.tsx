@@ -1,8 +1,9 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Plus, Save, Trash2, Undo2, AlertCircle } from "lucide-react";
+import { Plus, Save, Trash2, Undo2, AlertCircle } from "lucide-react";
 import type { RestaurantOrderFormData, RestaurantOrderDetailFormData, RestaurantPaymentFormData, RestaurantFieldConfig } from "@/types/restaurant-pos/restaurant";
 import { emptyRestaurantFormData, findRestaurantFormData, createRestaurantDetail, createRestaurantPayment, restaurantSelectOptions, validateReturnQuantity } from "@/services/restaurant-pos/restaurant-service";
 
@@ -124,8 +125,8 @@ export default function RestaurantReturnManagePage() {
         return;
       }
     } else {
-        setError("You must select a reference Restaurant Order to perform a refund.");
-        return;
+      setError("You must select a reference Restaurant Order to perform a refund.");
+      return;
     }
 
     setError(null);
@@ -188,7 +189,7 @@ function FormSection({ title, fields, formData, disabled, onChange }: any) {
       <div className="grid grid-cols-2 gap-6">
         {fields.map((field: any) => (
           <div key={field.key} className={field.colSpan === "full" ? "col-span-2" : ""}>
-             <Field field={field} value={formData[field.key]} disabled={disabled} onChange={(v: any) => onChange(field.key, v)} />
+            <Field field={field} value={formData[field.key]} disabled={disabled} onChange={(v: any) => onChange(field.key, v)} />
           </div>
         ))}
       </div>
@@ -226,10 +227,17 @@ function Field({ field, value, disabled, onChange }: any) {
     <div>
       <label className="block mb-1 text-xs font-bold uppercase text-slate-500">{field.label}</label>
       {field.type === "select" ? (
-        <select disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
-          <option value="">Select...</option>
-          {field.options?.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
-        </select>
+        field.searchable ? (
+          <SearchableSelect disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
+            <option value="">Select...</option>
+            {field.options?.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </SearchableSelect>
+        ) : (
+          <select disabled={disabled} value={value || ""} onChange={(e) => onChange(e.target.value)} className={inputClasses}>
+            <option value="">Select...</option>
+            {field.options?.map((o: any) => <option key={o.value} value={o.value}>{o.label}</option>)}
+          </select>
+        )
       ) : (
         <input type={field.type} disabled={disabled} value={value || ""} onChange={(e) => onChange(field.type === "number" ? Number(e.target.value) : e.target.value)} className={inputClasses} />
       )}

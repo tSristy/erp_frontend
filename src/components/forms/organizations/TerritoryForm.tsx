@@ -1,21 +1,16 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Map, Save, Settings2, Undo2 } from "lucide-react";
 import { fetchAreaOptions } from "@/services/organizations/area-service";
-import {
-  buildTerritoryPayload,
-  createTerritory,
-  emptyTerritoryFormData,
-  getTerritoryById,
-  updateTerritory,
-} from "@/services/organizations/territory-service";
+import { buildTerritoryPayload, createTerritory, emptyTerritoryFormData, getTerritoryById, updateTerritory } from "@/services/organizations/territory-service";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import type { TerritoryFormData } from "@/types/organizations/territory";
 
 type ManageMode = "create" | "edit" | "view";
-type TerritoryFormProps = { mode?: ManageMode; id?: string | null };
+type TerritoryFormProps = { mode?: ManageMode; id?: string | null; };
 
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
@@ -252,7 +247,7 @@ export default function TerritoryForm({ mode = "create", id = null }: TerritoryF
 
               <div>
                 <label className={labelClasses}>Area</label>
-                <select
+                <SearchableSelect
                   disabled={isViewMode || saving || areaOptionsLoading}
                   className={simpleInputClasses}
                   value={formData.areaId}
@@ -267,7 +262,7 @@ export default function TerritoryForm({ mode = "create", id = null }: TerritoryF
                       {item.label}{item.meta ? ` · ${item.meta}` : ""}
                     </option>
                   ))}
-                </select>
+                </SearchableSelect>
               </div>
 
               <div>

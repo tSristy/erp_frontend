@@ -27,6 +27,7 @@ export interface InventoryFieldConfig {
   type: InventoryFieldType;
   placeholder?: string;
   options?: InventorySelectOption[];
+  searchable?: boolean;
   required?: boolean;
   disabled?: boolean;
   readOnly?: boolean;

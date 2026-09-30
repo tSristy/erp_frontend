@@ -23,6 +23,7 @@ export interface DeliveryFieldConfig {
   required?: boolean;
   placeholder?: string;
   options?: DeliverySelectOption[];
+  searchable?: boolean;
   colSpan?: "full";
   readOnly?: boolean;
 }

@@ -1,4 +1,5 @@
 "use client";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -7,13 +8,7 @@ import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { BatchFormData } from "@/types/inventory/batch";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
-import {
-  buildBatchPayload,
-  createBatch,
-  emptyBatchFormData,
-  getBatchById,
-  updateBatch,
-} from "@/services/inventory/batch-service";
+import { buildBatchPayload, createBatch, emptyBatchFormData, getBatchById, updateBatch } from "@/services/inventory/batch-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -22,14 +17,14 @@ type BatchFormProps = {
   id?: string | null;
 };
 
-function buildFormSections(productOptions: InventorySelectOption[]): Array<{ title: string; description?: string; fields: InventoryFieldConfig[] }> {
+function buildFormSections(productOptions: InventorySelectOption[]): Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }> {
   return [
     {
       title: "Batch Information",
       description: "Create and maintain product batch master data.",
       fields: [
         { key: "batchNo", label: "Batch Number", type: "text", required: true, colSpan: "half" },
-        { key: "product", label: "Product", type: "select", options: productOptions, required: true, colSpan: "half" },
+        { key: "product", label: "Product", type: "select", searchable: true, options: productOptions, required: true, colSpan: "half" },
         { key: "manufactureDate", label: "Manufacture Date", type: "date", colSpan: "half" },
         { key: "expiryDate", label: "Expiry Date", type: "date", colSpan: "half" },
       ],
@@ -348,20 +343,37 @@ function InventoryField({
       <label className="mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500">{field.label}</label>
       {field.type === "select" ? (
         <div className="relative">
-          <select
-            disabled={disabled}
-            required={field.required}
-            value={String(value ?? "")}
-            onChange={(event) => onChange(event.target.value)}
-            className={`${inputClasses} appearance-none pr-10`}
-          >
-            <option value="">Select {field.label}</option>
-            {field.options?.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}{option.meta ? ` · ${option.meta}` : ""}
-              </option>
-            ))}
-          </select>
+          {field.searchable ? (
+            <SearchableSelect
+              disabled={disabled}
+              required={field.required}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}{option.meta ? ` · ${option.meta}` : ""}
+                </option>
+              ))}
+            </SearchableSelect>
+          ) : (
+            <select
+              disabled={disabled}
+              required={field.required}
+              value={String(value ?? "")}
+              onChange={(event) => onChange(event.target.value)}
+              className={`${inputClasses} appearance-none pr-10`}
+            >
+              <option value="">Select {field.label}</option>
+              {field.options?.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}{option.meta ? ` · ${option.meta}` : ""}
+                </option>
+              ))}
+            </select>
+          )}
           <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
         </div>
       ) : field.type === "textarea" ? (
