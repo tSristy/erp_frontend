@@ -23,7 +23,7 @@ const columns: Column<ServiceEstimateRecord>[] = [
     key: "request",
     render: (record) => (
       <span className="text-slate-600">
-        {record.serviceRequest?.id || record.serviceRequestId || "—"}
+        {record.serviceOrder?.id || record.serviceOrderId || "—"}
       </span>
     ),
   },
@@ -116,7 +116,7 @@ export default function ServiceEstimatesPage() {
     if (!term) return data;
 
     return data.filter((record) =>
-      `${record.serviceRequestId ?? ""} ${record.totalLaborAmount} ${record.totalPartsAmount} ${record.status}`.toLowerCase().includes(term),
+      `${record.serviceOrderId ?? ""} ${record.totalLaborAmount} ${record.totalPartsAmount} ${record.status}`.toLowerCase().includes(term),
     );
   }, [data, searchTerm]);
 

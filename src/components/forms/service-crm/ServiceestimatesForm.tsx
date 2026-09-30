@@ -18,7 +18,7 @@ type ServiceEstimatesFormProps = {
 };
 
 type EstimateFormState = {
-  serviceRequestId: string;
+  serviceOrderId: string;
   status: string;
   details: ServiceEstimateDetailFormData[];
 };
@@ -31,15 +31,15 @@ export default function ServiceestimatesForm({
   const isEditMode = mode === "edit";
 
   const [formData, setFormData] = useState<EstimateFormState>({
-    serviceRequestId: "",
+    serviceOrderId: "",
     status: "DRAFT",
     details: [],
   });
   const [productOptions, setProductOptions] = useState<
     { value: string; label: string; }[]
   >([]);
-  const [serviceRequestOptions, setServiceRequestOptions] = useState<
-    { value: string; label: string; }[]
+  const [serviceOrderOptions, setServiceRequestOptions] = useState<
+    { value: string; label: string }[]
   >([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
@@ -83,10 +83,10 @@ export default function ServiceestimatesForm({
 
         if (!cancelled) {
           setFormData({
-            serviceRequestId:
-              (record.serviceRequestId ?? record.serviceRequest?.id) == null
+            serviceOrderId:
+              (record.serviceOrderId ?? record.serviceOrder?.id) == null
                 ? ""
-                : String(record.serviceRequestId ?? record.serviceRequest?.id),
+                : String(record.serviceOrderId ?? record.serviceOrder?.id),
             status: record.status || "DRAFT",
             details: Array.isArray(record.details)
               ? record.details.map((detail) => ({
@@ -191,8 +191,8 @@ export default function ServiceestimatesForm({
     .reduce((sum, detail) => sum + Number(detail.lineTotal || 0), 0);
 
   const handleSave = async () => {
-    if (!formData.serviceRequestId) {
-      setError("Service Request ID is required");
+    if (!formData.serviceOrderId) {
+      setError("Service Order ID is required");
       return;
     }
 
@@ -201,7 +201,7 @@ export default function ServiceestimatesForm({
 
     try {
       const payload: ServiceEstimateFormData = {
-        serviceRequestId: Number(formData.serviceRequestId),
+        serviceOrderId: Number(formData.serviceOrderId),
         totalLaborAmount,
         totalPartsAmount,
         status: formData.status as ServiceEstimateFormData["status"],
@@ -295,15 +295,15 @@ export default function ServiceestimatesForm({
               </div>
 
               <label className={labelClasses}>Service Request</label>
-              <SearchableSelect
+              <select
                 name="serviceRequestId"
                 value={formData.serviceRequestId}
                 onChange={handleChange}
                 disabled={loadingOptions}
                 className={inputClasses}
               >
-                <option value="">Select Service Request...</option>
-                {serviceRequestOptions.map((option) => (
+                <option value="">Select Service Order...</option>
+                {serviceOrderOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>

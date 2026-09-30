@@ -7,16 +7,15 @@ export interface ServiceRequestRecord {
   priority: "LOW" | "MEDIUM" | "HIGH" | "CRITICAL";
   status:
     | "OPEN"
-    | "DIAGNOSIS"
     | "PENDING_ESTIMATE"
     | "WAITING_APPROVAL"
     | "APPROVED"
     | "IN_PROGRESS"
-    | "WAITING_PARTS"
     | "RESOLVED"
+    | "READY_FOR_DELIVERY"
+    | "DELIVERED"
     | "CLOSED";
   resolutionNotes: string;
-  assignedTechnicianId: string | number | null;
   serviceLocationType?: "IN_SHOP" | "ON_SITE" | "REMOTE";
   serviceAddress?: string;
   registeredProduct?: { id?: string | number } | null;

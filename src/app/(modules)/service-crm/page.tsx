@@ -124,7 +124,7 @@ export default function ServiceCrmDashboard() {
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
             <div className="lg:col-span-2 rounded-3xl bg-white p-8 shadow-sm border border-slate-100">
               <div className="flex items-center justify-between mb-6">
-                <h2 className="text-lg font-bold text-slate-900">Recent Service Requests</h2>
+                <h2 className="text-lg font-bold text-slate-900">Recent Service Orders</h2>
               </div>
               <div className="space-y-4">
                 {stats.recentRequests.length > 0 ? (
@@ -156,7 +156,7 @@ export default function ServiceCrmDashboard() {
               <h2 className="text-lg font-bold mb-6 text-white">Quick Links</h2>
               <div className="space-y-4">
                 <button onClick={() => router.push("/service-crm/servicerequests")} className="w-full flex items-center justify-between bg-white/10 hover:bg-white/20 transition-colors p-4 rounded-2xl font-bold">
-                  <span>Service Requests</span>
+                  <span>Service Orders</span>
                   <ArrowRight size={18} />
                 </button>
                 <button onClick={() => router.push("/service-crm/registeredproducts")} className="w-full flex items-center justify-between bg-white/10 hover:bg-white/20 transition-colors p-4 rounded-2xl font-bold">

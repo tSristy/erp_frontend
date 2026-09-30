@@ -3,10 +3,32 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+<<<<<<< HEAD
 import { Boxes, Loader2, Plus, Save, Settings2, Trash2, Undo2 } from "lucide-react";
 import type { ServicePartsRequisitionDetailFormData, ServicePartsRequisitionFormData } from "@/types/service-crm/service-parts-requisition";
 import { createServicePartsRequisition, getServicePartsRequisitionById, updateServicePartsRequisition } from "@/services/service-crm/service-parts-requisition-service";
 import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
+=======
+import {
+  Boxes,
+  Loader2,
+  Plus,
+  Save,
+  Settings2,
+  Trash2,
+  Undo2,
+} from "lucide-react";
+import type {
+  ServicePartsRequisitionDetailFormData,
+  ServicePartsRequisitionFormData,
+} from "@/types/service-crm/service-parts-requisition";
+import {
+  createServicePartsRequisition,
+  getServicePartsRequisitionById,
+  updateServicePartsRequisition,
+} from "@/services/service-crm/service-parts-requisition-service";
+import { fetchServiceOrderOptions } from "@/services/service-crm/service-order-service";
+>>>>>>> ecf5e86 (Service CRM Structure Changed)
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
@@ -19,7 +41,7 @@ type PartsFormProps = {
 };
 
 type PartsFormState = {
-  serviceRequestId: string;
+  serviceOrderId: string;
   requestedById: string;
   warehouseId: string;
   status: string;
@@ -34,7 +56,7 @@ export default function ServicepartsrequisitionsForm({
   const isEditMode = mode === "edit";
 
   const [formData, setFormData] = useState<PartsFormState>({
-    serviceRequestId: "",
+    serviceOrderId: "",
     requestedById: "",
     warehouseId: "",
     status: "REQUESTED",
@@ -46,8 +68,13 @@ export default function ServicepartsrequisitionsForm({
   const [warehouseOptions, setWarehouseOptions] = useState<
     { value: string; label: string; }[]
   >([]);
+<<<<<<< HEAD
   const [serviceRequestOptions, setServiceRequestOptions] = useState<
     { value: string; label: string; }[]
+=======
+  const [serviceOrderOptions, setServiceRequestOptions] = useState<
+    { value: string; label: string }[]
+>>>>>>> ecf5e86 (Service CRM Structure Changed)
   >([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
@@ -60,7 +87,7 @@ export default function ServicepartsrequisitionsForm({
     Promise.all([
       fetchProductOptions(),
       fetchWarehouseOptions(),
-      fetchServiceRequestOptions(),
+      fetchServiceOrderOptions(),
     ])
       .then(([products, warehouses, requests]) => {
         if (!cancelled) {
@@ -96,10 +123,10 @@ export default function ServicepartsrequisitionsForm({
 
         if (!cancelled) {
           setFormData({
-            serviceRequestId:
-              (record.serviceRequestId ?? record.serviceRequest?.id) == null
+            serviceOrderId:
+              (record.serviceOrderId ?? record.serviceOrder?.id) == null
                 ? ""
-                : String(record.serviceRequestId ?? record.serviceRequest?.id),
+                : String(record.serviceOrderId ?? record.serviceOrder?.id),
             requestedById:
               record.requestedById == null ? "" : String(record.requestedById),
             warehouseId:
@@ -186,8 +213,8 @@ export default function ServicepartsrequisitionsForm({
   };
 
   const handleSave = async () => {
-    if (!formData.serviceRequestId) {
-      setError("Service Request ID is required");
+    if (!formData.serviceOrderId) {
+      setError("Service Order ID is required");
       return;
     }
 
@@ -196,7 +223,7 @@ export default function ServicepartsrequisitionsForm({
 
     try {
       const payload: ServicePartsRequisitionFormData = {
-        serviceRequestId: Number(formData.serviceRequestId),
+        serviceOrderId: Number(formData.serviceOrderId),
         requestedById: formData.requestedById
           ? Number(formData.requestedById)
           : null,
@@ -295,16 +322,23 @@ export default function ServicepartsrequisitionsForm({
 
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div>
+<<<<<<< HEAD
                   <label className={labelClasses}>Service Request</label>
                   <SearchableSelect
                     name="serviceRequestId"
                     value={formData.serviceRequestId}
+=======
+                  <label className={labelClasses}>Service Order</label>
+                  <select
+                    name="serviceOrderId"
+                    value={formData.serviceOrderId}
+>>>>>>> ecf5e86 (Service CRM Structure Changed)
                     onChange={handleChange}
                     disabled={loadingOptions}
                     className={inputClasses}
                   >
-                    <option value="">Select Service Request...</option>
-                    {serviceRequestOptions.map((option) => (
+                    <option value="">Select Service Order...</option>
+                    {serviceOrderOptions.map((option) => (
                       <option key={option.value} value={option.value}>
                         {option.label}
                       </option>

@@ -7,13 +7,13 @@ export interface ServicePartsRequisitionDetailFormData {
 
 export interface ServicePartsRequisitionRecord {
   id: string | number;
-  serviceRequestId: string | number | null;
+  serviceOrderId: string | number | null;
   requestedById: string | number | null;
   warehouseId: string | number | null;
   status: "REQUESTED" | "PARTIALLY_ISSUED" | "ISSUED" | "CANCELLED";
   details: ServicePartsRequisitionDetailFormData[];
-  serviceRequest?: { id?: string | number; requestNumber?: string } | null;
+  serviceOrder?: { id?: string | number; orderNumber?: string } | null;
   warehouse?: { id?: string | number; name?: string } | null;
 }
 
-export type ServicePartsRequisitionFormData = Omit<ServicePartsRequisitionRecord, "id" | "serviceRequest" | "warehouse">;
+export type ServicePartsRequisitionFormData = Omit<ServicePartsRequisitionRecord, "id" | "serviceOrder" | "warehouse">;

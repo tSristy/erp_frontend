@@ -32,7 +32,6 @@ export default function ServicerequestsForm({
     priority: "MEDIUM",
     status: "OPEN",
     resolutionNotes: "",
-    assignedTechnicianId: "",
     serviceLocationType: "IN_SHOP",
     serviceAddress: "",
   });
@@ -105,7 +104,6 @@ export default function ServicerequestsForm({
             priority: record.priority || "MEDIUM",
             status: record.status || "OPEN",
             resolutionNotes: record.resolutionNotes || "",
-            assignedTechnicianId: record.assignedTechnicianId == null ? "" : String(record.assignedTechnicianId),
             serviceLocationType: record.serviceLocationType || "IN_SHOP",
             serviceAddress: record.serviceAddress || "",
           });
@@ -195,7 +193,6 @@ export default function ServicerequestsForm({
         priority: formData.priority as any,
         status: formData.status as any,
         resolutionNotes: formData.resolutionNotes,
-        assignedTechnicianId: formData.assignedTechnicianId ? Number(formData.assignedTechnicianId) : null,
         serviceLocationType: formData.serviceLocationType as any,
         serviceAddress: formData.serviceAddress,
       };
@@ -429,19 +426,18 @@ export default function ServicerequestsForm({
                   <label className={labelClasses}>Status</label>
                   <select name="status" value={formData.status} onChange={handleChange} className={inputClasses}>
                     <option value="OPEN">Open</option>
-                    <option value="DIAGNOSIS">Diagnosis</option>
                     <option value="PENDING_ESTIMATE">Pending Estimate</option>
                     <option value="WAITING_APPROVAL">Waiting Approval</option>
                     <option value="APPROVED">Approved</option>
                     <option value="IN_PROGRESS">In Progress</option>
-                    <option value="WAITING_PARTS">Waiting Parts</option>
                     <option value="RESOLVED">Resolved</option>
+                    <option value="READY_FOR_DELIVERY">Ready for Delivery</option>
+                    <option value="DELIVERED">Delivered</option>
                     <option value="CLOSED">Closed</option>
                   </select>
                 </div>
                 <div>
                   <label className={labelClasses}>Assigned Technician ID</label>
-                  <input type="number" name="assignedTechnicianId" value={formData.assignedTechnicianId} onChange={handleChange} className={inputClasses} placeholder="Technician ID" />
                 </div>
               </div>
             </section>

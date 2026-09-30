@@ -23,7 +23,7 @@ const columns: Column<ServicePartsRequisitionRecord>[] = [
     key: "request",
     render: (record) => (
       <span className="text-slate-600">
-        {record.serviceRequest?.id || record.serviceRequestId || "—"}
+        {record.serviceOrder?.id || record.serviceOrderId || "—"}
       </span>
     ),
   },
@@ -106,7 +106,7 @@ export default function PartsRequisitionsPage() {
     if (!term) return data;
 
     return data.filter((record) =>
-      `${record.serviceRequestId ?? ""} ${record.requestedById ?? ""} ${record.warehouseId ?? ""} ${record.status}`.toLowerCase().includes(term),
+      `${record.serviceOrderId ?? ""} ${record.requestedById ?? ""} ${record.warehouseId ?? ""} ${record.status}`.toLowerCase().includes(term),
     );
   }, [data, searchTerm]);
 
