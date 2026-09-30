@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Boxes, Loader2, Plus, Save, Settings2, Trash2, Undo2 } from "lucide-react";
 import type { ServicePartsRequisitionDetailFormData, ServicePartsRequisitionFormData } from "@/types/service-crm/service-parts-requisition";
 import { createServicePartsRequisition, getServicePartsRequisitionById, updateServicePartsRequisition } from "@/services/service-crm/service-parts-requisition-service";
-import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
+import { fetchServiceOrderOptions } from "@/services/service-crm/service-order-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
@@ -46,7 +46,7 @@ export default function ServicepartsrequisitionsForm({
   const [warehouseOptions, setWarehouseOptions] = useState<
     { value: string; label: string; }[]
   >([]);
-  const [serviceRequestOptions, setServiceRequestOptions] = useState<
+  const [serviceOrderOptions, setServiceRequestOptions] = useState<
     { value: string; label: string; }[]
   >([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -297,8 +297,8 @@ export default function ServicepartsrequisitionsForm({
                 <div>
                   <label className={labelClasses}>Service Request</label>
                   <SearchableSelect
-                    name="serviceRequestId"
-                    value={formData.serviceRequestId}
+                    name="serviceOrderId"
+                    value={formData.serviceOrderId}
                     onChange={handleChange}
                     disabled={loadingOptions}
                     className={inputClasses}

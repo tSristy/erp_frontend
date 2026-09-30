@@ -111,42 +111,22 @@ Duration (Minutes): 60
 #
 
 # Service CRM
-The Service CRM module is designed to manage post-sales support, product warranties, maintenance, and repair services.
-
-Based on the entities and architecture of your ERP system, here is the complete operational flow:
-
-1. Product Registration (RegisteredProduct)
-The process begins when a product is sold to a customer or manually added to the system for tracking.
-
-A Registered Product record is created linking a specific Product (from Inventory) to a BusinessPartner (Customer).
-It captures the serialNumber, purchaseDate, and warrantyExpiryDate.
-Custom properties can be tracked in the attributes map (e.g., color, model variations).
-2. Proactive Maintenance (MaintenanceSchedule)
-For products that require regular servicing (like machinery, vehicles, or IT equipment):
-
-You can create a Maintenance Schedule linked to the RegisteredProduct.
-It defines a scheduledDate, the maintenanceType, and the current status (e.g., SCHEDULED, COMPLETED).
-This helps your team proactively reach out to customers for recurring services.
-3. Customer Issues (ServiceRequest)
-When a customer faces an issue or brings a product in for scheduled maintenance, a Service Request is logged.
-
-It captures the customer, the specific RegisteredProduct having issues, and the issueDescription.
-It is assigned a priority (e.g., LOW, MEDIUM, HIGH) and tracks the lifecycle status (OPEN, IN_PROGRESS, RESOLVED, etc.).
-A technician can be assigned (assignedTechnicianId), and they can log their findings in resolutionNotes.
-4. Costing & Approval (ServiceEstimate)
-Before performing repairs, a technician evaluates the ServiceRequest and provides an estimate.
-
-A Service Estimate is created against the Service Request.
-It breaks down the estimated costs into totalLaborAmount and totalPartsAmount.
-It includes line-item details (ServiceEstimateDetail) for exactly what parts and labor are required.
-The estimate can be sent to the customer for approval (tracking via status like DRAFT, APPROVED, REJECTED).
-5. Inventory Requisition (ServicePartsRequisition)
-Once the estimate is approved and the repair begins, the technician might need parts from the warehouse.
-
-A Service Parts Requisition is created against the ServiceRequest.
-It requests specific parts from a specific Warehouse.
-It includes line-item details (ServicePartsRequisitionDetail) for the exact quantities needed.
-The inventory team can fulfill this requisition (tracking via status like REQUESTED, ISSUED, CONSUMED).
-6. Completion & Billing
-After the parts are consumed and the labor is completed, the technician updates the ServiceRequest status to RESOLVED and fills in the resolutionNotes.
-(If applicable): The parts used and labor applied are then typically converted into a Sales Invoice (in the Sales module) to bill the customer, minus any items covered by the warrantyExpiryDate.
+The Complete Service CRM Flow
+1. Registration & Ticketing (The Front Desk)
+Unified Intake: A customer reports an issue (in person, over the phone, or via portal). The front desk uses the "Quick Walk-in" screen to register the Customer, log the Registered Product (either an internal catalog product or a 3rd-party appliance), and create the parent Service Request (Ticket) all at once.
+Smart Auto-fill: If it's an internal product, the system automatically pulls the Brand and Product Name directly from your inventory catalog.
+Triage Location: The ticket captures whether the service will be IN_SHOP, ON_SITE (e.g., bulky appliances like a refrigerator), or REMOTE.
+2. Estimations & Approvals
+Service Estimates: Before work begins, an engineer can draft a Service Estimate linked to the parent ticket. This details the expected labor charges and necessary spare parts to give the customer a clear quote.
+Approval: The ticket status transitions through PENDING_ESTIMATE -> WAITING_APPROVAL -> APPROVED.
+3. Dispatch & Execution (The Engine Room)
+Service Orders (1-to-Many): Once approved, the manager generates a child Service Order linked to the parent ticket. If a job requires multiple visits or different technicians (e.g., one to diagnose, one to install), multiple Service Orders can be generated for the single ticket.
+Scheduling: The Service Order assigns a specific technician and sets the scheduledDate and scheduledTime for dispatch.
+Execution & Parts: The technician works against the Service Order (updating it to IN_PROGRESS or DIAGNOSED). If they need spare parts, they issue a Parts Requisition directly linked to the Service Order, pulling stock from the warehouse.
+4. Quality Control (QC)
+Inspection: Once the technician finishes the repair and adds their technicianNotes, the Service Order enters the QC phase.
+Sign-off: A QC Inspector reviews the item (or field report) and updates the Service Order's qcStatus (PASSED, FAILED, PENDING) along with their qcNotes. If it fails, it is sent back to the technician.
+5. Delivery & Closure
+Managerial Review: Once the Service Order passes QC, the manager sets the parent Service Request ticket to READY_FOR_DELIVERY and notifies the customer.
+Handover: The customer picks up the item (or the onsite job is signed off), the invoice is finalized, and the ticket is officially marked as DELIVERED and CLOSED.
+Bonus Feature (Preventative Maintenance): Alongside the break/fix flow above, the system also has a Maintenance Schedule entity, which allows you to set up recurring, planned maintenance visits for high-value registered products!

@@ -38,7 +38,7 @@ export default function ServiceestimatesForm({
   const [productOptions, setProductOptions] = useState<
     { value: string; label: string; }[]
   >([]);
-  const [serviceOrderOptions, setServiceRequestOptions] = useState<
+  const [serviceRequestOptions, setServiceRequestOptions] = useState<
     { value: string; label: string }[]
   >([]);
   const [loadingOptions, setLoadingOptions] = useState(true);
@@ -302,13 +302,13 @@ export default function ServiceestimatesForm({
                 disabled={loadingOptions}
                 className={inputClasses}
               >
-                <option value="">Select Service Order...</option>
-                {serviceOrderOptions.map((option) => (
+                <option value="">Select Service Request...</option>
+                {serviceRequestOptions.map((option) => (
                   <option key={option.value} value={option.value}>
                     {option.label}
                   </option>
                 ))}
-              </SearchableSelect>
+              </select>
             </section>
 
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
