@@ -7,7 +7,7 @@ import type {
 } from "@/types/inventory/unit-of-measure";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/unit-of-measures";
+const BASE_PATH = "/api/v1/inventory/unit-of-measures";
 
 export const emptyUnitOfMeasureFormData: UnitOfMeasureFormData = {
   code: "",

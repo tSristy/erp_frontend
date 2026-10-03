@@ -10,7 +10,7 @@ import type {
 } from "@/types/inventory/stock-reclassification";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/stock-reclassifications";
+const BASE_PATH = "/api/v1/inventory/stock-reclassifications";
 
 type FetchStockReclassificationParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;

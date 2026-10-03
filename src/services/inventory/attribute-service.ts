@@ -7,7 +7,7 @@ import type {
 } from "@/types/inventory/attribute";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/attributes";
+const BASE_PATH = "/api/v1/inventory/attributes";
 
 export const emptyAttributeFormData: AttributeFormData = {
   code: "",

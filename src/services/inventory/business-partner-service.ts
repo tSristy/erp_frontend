@@ -7,7 +7,7 @@ import type {
 } from "@/types/inventory/business-partner";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/business-partners";
+const BASE_PATH = "/api/v1/inventory/business-partners";
 
 export const emptyBusinessPartnerFormData: BusinessPartnerFormData = {
   code: "",

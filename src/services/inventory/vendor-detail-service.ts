@@ -3,7 +3,7 @@ import type { InventoryListResponse } from "@/types/inventory/inventory";
 import type { VendorDetailFormData, VendorDetailPayload, VendorDetailRecord } from "@/types/inventory/vendor-detail";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/vendor-details";
+const BASE_PATH = "/api/v1/inventory/vendor-details";
 
 export const emptyVendorDetailFormData: VendorDetailFormData = {
   partner: "",

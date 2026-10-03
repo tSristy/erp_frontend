@@ -7,7 +7,7 @@ import type {
 } from "@/types/inventory/brand";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/brands";
+const BASE_PATH = "/api/v1/inventory/brands";
 
 export const emptyBrandFormData: BrandFormData = {
   code: "",

@@ -7,7 +7,7 @@ import type {
 } from "@/types/inventory/cost-head";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/cost-heads";
+const BASE_PATH = "/api/v1/inventory/cost-heads";
 
 export const emptyCostHeadFormData: CostHeadFormData = {
   code: "",

@@ -81,9 +81,9 @@ export default function BankAccountListPage() {
 
       <div className="rounded-2xl border border-slate-100 bg-white shadow-sm shadow-slate-100/50">
               <ListToolbar
-        searchValue={searchTerm}
+        searchValue={searchQuery}
         onSearchChange={(value) => {
-          setSearchTerm(value);
+          setSearchQuery(value);
           setCurrentPage(1);
         }}
         searchPlaceholder="Search banks or accounts..."

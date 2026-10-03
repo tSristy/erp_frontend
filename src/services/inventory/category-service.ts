@@ -7,7 +7,7 @@ import type {
 } from "@/types/inventory/category";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/categories";
+const BASE_PATH = "/api/v1/inventory/categories";
 
 export const emptyCategoryFormData: CategoryFormData = {
   code: "",

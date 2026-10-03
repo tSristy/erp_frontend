@@ -23,7 +23,7 @@ export default function TerminalPage() {
   useEffect(() => {
     const initData = async () => {
       try {
-        const prodRes = await api.get("/api/v1/products");
+        const prodRes = await api.get("/api/v1/inventory/products");
         if (prodRes.success) {
           setProducts(prodRes.data || []);
         }

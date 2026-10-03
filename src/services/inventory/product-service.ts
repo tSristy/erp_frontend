@@ -7,7 +7,7 @@ import type {
   ProductRecord,
 } from "@/types/inventory/product";
 
-const BASE_PATH = "/api/v1/products";
+const BASE_PATH = "/api/v1/inventory/products";
 const PRODUCT_TYPES_PATH = "/api/v1/inventory/products/types";
 const COSTING_METHODS_PATH = "/api/v1/inventory/products/costing-methods";
 
@@ -385,7 +385,7 @@ export function buildProductPayload(formData: ProductFormData): ProductPayload {
 
 export async function fetchProducts(params: FetchProductParams = {}): Promise<InventoryListResponse<ProductRecord>> {
   const request = buildDedicatedSearchRequest(BASE_PATH, params);
-  const result = await api.get(request.endpoint, { params: request.params });
+  const result = await api.get(`${BASE_PATH}/search`, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch products"));

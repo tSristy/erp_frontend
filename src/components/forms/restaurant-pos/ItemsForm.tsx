@@ -22,7 +22,7 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
 
   useEffect(() => {
     if (mode === "edit" && id) {
-      api.get(`/api/v1/products/${id}`).then(res => {
+      api.get(`/api/v1/inventory/products/${id}`).then(res => {
         if (res.success && res.data) {
           setOriginalProduct(res.data);
           setFormData({
@@ -62,10 +62,10 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
         } else {
           payload.prices = [{ price: Number(formData.price), currency: "BDT", priceType: "RETAIL" }];
         }
-        await api.put(`/api/v1/products/${id}`, payload);
+        await api.put(`/api/v1/inventory/products/${id}`, payload);
       } else {
         payload.prices = [{ price: Number(formData.price), currency: "BDT", priceType: "RETAIL" }];
-        await api.post(`/api/v1/products`, payload);
+        await api.post(`/api/v1/inventory/products`, payload);
       }
       router.push("/restaurant-pos/items");
     } catch (e) { console.error(e); }

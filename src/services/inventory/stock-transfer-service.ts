@@ -7,7 +7,7 @@ import type {
 import type { StockTransferPayload, StockTransferRecord } from "@/types/inventory/stock-transfer";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/stock-transfers";
+const BASE_PATH = "/api/v1/inventory/stock-transfers";
 
 type FetchStockTransferParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;
