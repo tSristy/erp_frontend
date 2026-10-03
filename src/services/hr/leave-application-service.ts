@@ -6,9 +6,10 @@ import type {
   LeaveApplicationListResponse,
   LeaveApplicationPayload,
 } from "@/types/hr/leave-application";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
-const BASE_PATH = "/api/hr/leave-applications";
+const BASE_PATH = "/api/v1/hr/leave-applications";
 
 export const emptyLeaveApplicationFormData: LeaveApplicationFormData = {
   employeeId: "",
@@ -186,10 +187,12 @@ export function buildLeaveApplicationPayload(
 export async function fetchLeaveApplications(
   params: FetchLeaveApplicationParams = {},
 ): Promise<LeaveApplicationListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
-    params: { page: toApiPage(params.page), size, limit: size, search: params.search?.trim() ?? "" },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch leave applications"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapLeaveApplicationRecord), total: response.total };

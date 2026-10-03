@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import { getCurrentCompanyId } from "@/utils/company-context";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type {
   ProductFormData,
@@ -7,10 +7,9 @@ import type {
   ProductRecord,
 } from "@/types/inventory/product";
 
-const BASE_PATH = "/api/products";
-const SEARCH_PATH = "/api/products/search";
-const PRODUCT_TYPES_PATH = "/inventory/products/types";
-const COSTING_METHODS_PATH = "/inventory/products/costing-methods";
+const BASE_PATH = "/api/v1/products";
+const PRODUCT_TYPES_PATH = "/api/v1/inventory/products/types";
+const COSTING_METHODS_PATH = "/api/v1/inventory/products/costing-methods";
 
 type FetchProductParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;
@@ -385,24 +384,8 @@ export function buildProductPayload(formData: ProductFormData): ProductPayload {
 }
 
 export async function fetchProducts(params: FetchProductParams = {}): Promise<InventoryListResponse<ProductRecord>> {
-  const uiPage = params.page ?? 1;
-  const limit = params.limit ?? 10;
-  const search = params.search?.trim() ?? "";
-  const isSearchRequest = Boolean(search);
-  const endpoint = isSearchRequest ? SEARCH_PATH : BASE_PATH;
-  const companyId = getCurrentCompanyId();
-
-  const apiPage = isSearchRequest ? Math.max(0, uiPage - 1) : uiPage;
-
-  const result = await api.get(endpoint, {
-    params: {
-      page: apiPage,
-      size: limit,
-      limit,
-      companyId,
-      ...(isSearchRequest ? { query: search } : {}),
-    },
-  });
+  const request = buildDedicatedSearchRequest(BASE_PATH, params);
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch products"));

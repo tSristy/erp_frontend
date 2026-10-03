@@ -6,6 +6,7 @@ import type {
   TerritoryPayload,
   TerritoryRecord,
 } from "@/types/organizations/territory";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -16,7 +17,6 @@ type FetchTerritoryParams = {
 };
 
 const BASE_PATH = "/api/v1/organization/territories";
-const SEARCH_PATH = "/api/v1/organization/territories/search";
 
 export const emptyTerritoryFormData: TerritoryFormData = {
   code: "",
@@ -180,18 +180,12 @@ export function buildTerritoryPayload(formData: TerritoryFormData): TerritoryPay
 export async function fetchTerritories(
   params: FetchTerritoryParams = {},
 ): Promise<TerritoryListResponse> {
-  const pageSize = Math.max(1, params.limit ?? 10);
-  const search = params.search?.trim() ?? "";
-  const endpoint = search ? SEARCH_PATH : BASE_PATH;
-  
-  const result = await api.get(endpoint, {
-    params: {
-      page: toApiPage(params.page),
-      size: pageSize,
-      limit: pageSize,
-      ...(search ? { query: search } : {}),
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch territories"));
   const response = normalizeTerritoryListResponse(result.data);
   return { data: response.data.map(mapTerritoryRecord), total: response.total };

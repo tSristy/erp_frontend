@@ -1,4 +1,7 @@
 import { api } from "@/utils/api.service";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
+
+const BASE_PATH = "/api/v1/security/system-audit";
 
 export interface SystemAuditLogRecord {
   id: number;
@@ -22,44 +25,37 @@ export interface FetchSystemAuditsResponse {
   total: number;
 }
 
-export async function fetchSystemAudits(params: FetchSystemAuditsParams = {}): Promise<FetchSystemAuditsResponse> {
-  // Simple fetch, returning all and letting frontend handle basic pagination for now
-  // since the backend controller currently returns all records without pagination
-  const res = await api.get("/api/v1/security/system-audit");
-  
+export async function fetchSystemAudits(
+  params: FetchSystemAuditsParams = {},
+): Promise<FetchSystemAuditsResponse> {
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const res = await api.get(request.endpoint, { params: request.params });
+
   if (!res.success) {
     throw new Error(res.error || "Failed to fetch system audits");
   }
 
-  let data: SystemAuditLogRecord[] = res.data || [];
-
-  if (params.search) {
-    const term = params.search.toLowerCase();
-    data = data.filter(d => 
-      (d.entityName && d.entityName.toLowerCase().includes(term)) ||
-      (d.entityId && d.entityId.toLowerCase().includes(term)) ||
-      (d.changedBy && d.changedBy.toLowerCase().includes(term)) ||
-      (d.action && d.action.toLowerCase().includes(term))
-    );
-  }
-
-  const total = data.length;
-
-  // Manual pagination
-  if (params.page && params.limit) {
-    const start = (params.page - 1) * params.limit;
-    const end = start + params.limit;
-    data = data.slice(start, end);
-  }
+  const payload = res.data as
+    | { content?: SystemAuditLogRecord[]; data?: SystemAuditLogRecord[]; totalElements?: number }
+    | SystemAuditLogRecord[];
+  const data = Array.isArray(payload)
+    ? payload
+    : payload?.content || payload?.data || [];
 
   return {
     data,
-    total,
+    total: Array.isArray(payload)
+      ? payload.length
+      : payload?.totalElements ?? data.length,
   };
 }
 
 export async function getSystemAuditLogById(id: string): Promise<SystemAuditLogRecord> {
-  const res = await api.get(`/api/v1/security/system-audit/${id}`);
+  const res = await api.get(`${BASE_PATH}/${id}`);
   if (!res.success) {
     throw new Error(res.error || "Failed to fetch system audit log");
   }

@@ -5,8 +5,9 @@ import type {
   StockTransferFormData,
 } from "@/types/inventory/inventory";
 import type { StockTransferPayload, StockTransferRecord } from "@/types/inventory/stock-transfer";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/stock-transfers";
+const BASE_PATH = "/api/v1/stock-transfers";
 
 type FetchStockTransferParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;
@@ -188,13 +189,12 @@ export function buildStockTransferPayload(formData: StockTransferFormData): Stoc
 }
 
 export async function fetchStockTransfers(params: FetchStockTransferParams = {}): Promise<InventoryListResponse<StockTransferRecord>> {
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: params.page ?? 1,
-      limit: params.limit ?? 10,
-      search: params.search ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch stock transfers"));
 
@@ -211,7 +211,7 @@ export async function getStockTransferById(id: string | number): Promise<StockTr
   const record = response.data.find((item) => String((item as UnknownRecord).id) === String(id));
 
   if (!record) {
-    throw new Error("Failed to load stock transfer: record not found in GET /api/stock-transfers response.");
+    throw new Error("Failed to load stock transfer: record not found in GET /api/v1/stock-transfers response.");
   }
 
   return mapStockTransferToFormData(record);

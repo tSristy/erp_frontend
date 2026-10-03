@@ -5,8 +5,9 @@ import type {
   CategoryPayload,
   CategoryRecord,
 } from "@/types/inventory/category";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/categories";
+const BASE_PATH = "/api/v1/categories";
 
 export const emptyCategoryFormData: CategoryFormData = {
   code: "",
@@ -134,7 +135,12 @@ export function buildCategoryPayload(formData: CategoryFormData): CategoryPayloa
 }
 
 export async function fetchCategories(params: FetchCategoryParams = {}): Promise<InventoryListResponse<CategoryRecord>> {
-  const result = await api.get(BASE_PATH, { params });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch categories"));

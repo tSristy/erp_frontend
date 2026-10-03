@@ -83,7 +83,7 @@ function extractObject<T>(response: any): T {
  * ========================================================= */
 
 export async function fetchFinishedGoods(): Promise<SelectOption[]> {
-  const response = await api.get("/inventory/products", {
+  const response = await api.get("/api/v1/inventory/products", {
     params: {
       type: "FINISHED_GOOD",
     },
@@ -98,7 +98,7 @@ export async function fetchFinishedGoods(): Promise<SelectOption[]> {
 }
 
 export async function fetchRawMaterials(): Promise<SelectOption[]> {
-  const response = await api.get("/inventory/products", {
+  const response = await api.get("/api/v1/inventory/products", {
     params: {
       type: "RAW_MATERIAL",
     },
@@ -117,7 +117,7 @@ export async function fetchRawMaterials(): Promise<SelectOption[]> {
  * ========================================================= */
 
 export async function fetchWarehouses(): Promise<SelectOption[]> {
-  const response = await api.get("/inventory/warehouses");
+  const response = await api.get("/api/v1/inventory/warehouses");
 
   const warehouses =
     extractArray<WarehouseDTO>(response);
@@ -136,7 +136,7 @@ export async function fetchBoms(
   params?: Record<string, any>
 ): Promise<BillOfMaterialDTO[]> {
   const response = await api.get(
-    "/api/production/bill-of-materials",
+    "/api/v1/production/bill-of-materials",
     {
       params,
     }
@@ -151,7 +151,7 @@ export async function fetchBomById(
   id: number
 ): Promise<BillOfMaterialDTO> {
   const response = await api.get(
-    `/api/production/bill-of-materials/${id}`
+    `/api/v1/production/bill-of-materials/${id}`
   );
 
   return extractObject<BillOfMaterialDTO>(
@@ -163,7 +163,7 @@ export async function createBom(
   payload: BillOfMaterialDTO
 ): Promise<BillOfMaterialDTO> {
   const response = await api.post(
-    "/api/production/bill-of-materials",
+    "/api/v1/production/bill-of-materials",
     payload
   );
 
@@ -177,7 +177,7 @@ export async function updateBom(
   payload: BillOfMaterialDTO
 ): Promise<BillOfMaterialDTO> {
   const response = await api.put(
-    `/api/production/bill-of-materials/${id}`,
+    `/api/v1/production/bill-of-materials/${id}`,
     payload
   );
 
@@ -190,7 +190,7 @@ export async function deleteBom(
   id: number
 ): Promise<void> {
   const response = await api.delete(
-    `/api/production/bill-of-materials/${id}`
+    `/api/v1/production/bill-of-materials/${id}`
   );
 
   if (!response?.success) {
@@ -217,7 +217,7 @@ export async function fetchManufacturingOrders(
   params?: Record<string, any>
 ): Promise<ManufacturingOrderFormData[]> {
   const response = await api.get(
-    "/api/production/manufacturing-orders",
+    "/api/v1/production/manufacturing-orders",
     {
       params,
     }
@@ -232,7 +232,7 @@ export async function fetchManufacturingOrderById(
   id: number
 ): Promise<ManufacturingOrderFormData> {
   const response = await api.get(
-    `/api/production/manufacturing-orders/${id}`
+    `/api/v1/production/manufacturing-orders/${id}`
   );
 
   return extractObject<ManufacturingOrderFormData>(
@@ -244,7 +244,7 @@ export async function createManufacturingOrder(
   payload: ManufacturingOrderFormData
 ): Promise<ManufacturingOrderFormData> {
   const response = await api.post(
-    "/api/production/manufacturing-orders",
+    "/api/v1/production/manufacturing-orders",
     payload
   );
 
@@ -258,7 +258,7 @@ export async function updateManufacturingOrder(
   payload: ManufacturingOrderFormData
 ): Promise<ManufacturingOrderFormData> {
   const response = await api.put(
-    `/api/production/manufacturing-orders/${id}`,
+    `/api/v1/production/manufacturing-orders/${id}`,
     payload
   );
 
@@ -271,7 +271,7 @@ export async function deleteManufacturingOrder(
   id: number
 ): Promise<void> {
   const response = await api.delete(
-    `/api/production/manufacturing-orders/${id}`
+    `/api/v1/production/manufacturing-orders/${id}`
   );
 
   if (!response?.success) {

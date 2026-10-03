@@ -6,6 +6,7 @@ import type {
   BranchPayload,
   BranchRecord,
 } from "@/types/organizations/branch";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -16,7 +17,6 @@ type FetchBranchParams = {
 };
 
 const BASE_PATH = "/api/v1/organization/branches";
-const SEARCH_PATH = "/api/v1/organization/branches/search";
 
 export const emptyBranchFormData: BranchFormData = {
   code: "",
@@ -260,18 +260,12 @@ export function buildBranchPayload(formData: BranchFormData): BranchPayload {
 export async function fetchBranches(
   params: FetchBranchParams = {},
 ): Promise<BranchListResponse> {
-  const pageSize = Math.max(1, params.limit ?? 10);
-  const search = params.search?.trim() ?? "";
-  const endpoint = search ? SEARCH_PATH : BASE_PATH;
-  
-  const result = await api.get(endpoint, {
-    params: {
-      page: toApiPage(params.page),
-      size: pageSize,
-      limit: pageSize,
-      ...(search ? { query: search } : {}),
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch branches"));

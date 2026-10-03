@@ -11,7 +11,7 @@ export interface ReportParameterDto {
   placeholder: string | null;
 }
 
-const BASE_PATH = '/api/reports';
+const BASE_PATH = '/api/v1/reports';
 
 export async function getReportGroups(): Promise<string[]> {
   const res = await api.get(`${BASE_PATH}/groups`);

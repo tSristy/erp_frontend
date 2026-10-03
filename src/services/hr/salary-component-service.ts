@@ -7,6 +7,7 @@ import type {
   SalaryComponentPayload,
 } from "@/types/hr/salary-component";
 import type { HrSelectOption } from "@/types/hr/hr";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -90,7 +91,7 @@ function formatApiError(
   return result.message || fallback;
 }
 
-const BASE_PATH = "/api/hr/salary-components";
+const BASE_PATH = "/api/v1/hr/salary-components";
 
 export const emptySalaryComponentFormData: SalaryComponentFormData = {
   name: "",
@@ -157,15 +158,12 @@ export function buildSalaryComponentPayload(
 export async function fetchSalaryComponents(
   params: FetchSalaryComponentParams = {},
 ): Promise<SalaryComponentListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: toApiPage(params.page),
-      size,
-      limit: size,
-      search: params.search?.trim() ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch salary components"));
   }

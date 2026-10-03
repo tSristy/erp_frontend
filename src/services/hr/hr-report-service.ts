@@ -22,24 +22,24 @@ const buildQueryString = (filters: HRReportFilter) => {
 
 export const getEmployeeSummary = async (filters: HRReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/hr/reports/employee-summary${query}`);
+  const response = await api.get(`/api/v1/hr/reports/employee-summary${query}`);
   return response.success ? (response.data?.content || response.data) : [];
 };
 
 export const getAttendanceReport = async (filters: HRReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/hr/reports/attendance${query}`);
+  const response = await api.get(`/api/v1/hr/reports/attendance${query}`);
   return response.success ? (response.data?.content || response.data) : [];
 };
 
 export const getLeaveBalanceReport = async (filters: HRReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/hr/reports/leave-balance${query}`);
+  const response = await api.get(`/api/v1/hr/reports/leave-balance${query}`);
   return response.success ? (response.data?.content || response.data) : [];
 };
 
 export const getPayrollSummary = async (filters: HRReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/hr/reports/payroll-summary${query}`);
+  const response = await api.get(`/api/v1/hr/reports/payroll-summary${query}`);
   return response.success ? (response.data?.content || response.data) : [];
 };

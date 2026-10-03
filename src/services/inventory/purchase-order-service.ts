@@ -2,8 +2,9 @@ import { api } from "@/utils/api.service";
 import type { InventoryListResponse, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import type { PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 import type { PurchaseOrderPayload, PurchaseOrderRecord } from "@/types/inventory/purchase-order";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/inventory/purchase-orders";
+const BASE_PATH = "/api/v1/inventory/purchase-orders";
 
 type FetchPurchaseOrderParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;
@@ -244,13 +245,12 @@ export function buildPurchaseOrderPayload(formData: PurchaseOrderFormDataExtende
 }
 
 export async function fetchPurchaseOrders(params: FetchPurchaseOrderParams = {}): Promise<InventoryListResponse<PurchaseOrderRecord>> {
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: params.page ?? 1,
-      limit: params.limit ?? 10,
-      search: params.search ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch purchase orders"));
 
@@ -267,7 +267,7 @@ export async function getPurchaseOrderById(id: string | number): Promise<Purchas
   const record = response.data.find((item) => String((item as UnknownRecord).id) === String(id));
 
   if (!record) {
-    throw new Error("Failed to load purchase order: record not found in GET /api/inventory/purchase-orders response.");
+    throw new Error("Failed to load purchase order: record not found in GET /api/v1/inventory/purchase-orders response.");
   }
 
   return mapPurchaseOrderToFormData(record);

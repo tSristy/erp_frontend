@@ -6,6 +6,7 @@ import type {
   PermissionFormData,
   PermissionPayload,
 } from "@/types/identity-access/iam";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/security/permissions";
 const MODULES_PATH = "/api/v1/security/modules";
@@ -174,15 +175,12 @@ export function mapPermissionToFormData(record: unknown): PermissionFormData {
 export async function fetchPermissions(
   params: FetchPermissionParams = {},
 ): Promise<IamListResponse<PermissionData>> {
-  const pageSize = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: toApiPage(params.page),
-      size: pageSize,
-      limit: pageSize,
-      search: params.search?.trim() ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch permissions"));

@@ -10,9 +10,10 @@ import type {
   SalesInvoiceRecord,
   SalesInvoiceSelectOption,
 } from "@/types/sales/sales-invoice";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/sales-invoices";
-const DELIVERIES_PATH = "/api/deliveries";
+const BASE_PATH = "/api/v1/sales-invoices";
+const DELIVERIES_PATH = "/api/v1/deliveries";
 
 type FetchSalesInvoiceParams = {
   page?: number;
@@ -416,11 +417,12 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
 }
 
 export async function fetchSalesInvoices(params: FetchSalesInvoiceParams = {}): Promise<SalesInvoiceListResponse<SalesInvoiceRecord>> {
-  const page = toApiPage(params.page);
-  const limit = params.limit ?? 10;
-  const search = params.search ?? "";
-
-  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch sales invoices"));
 
   const response = normalizeListResponse<unknown>(result.data);

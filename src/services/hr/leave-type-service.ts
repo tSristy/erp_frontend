@@ -7,9 +7,10 @@ import type {
   LeaveTypePayload,
 } from "@/types/hr/leave-type";
 import type { HrSelectOption } from "@/types/hr/hr";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
-const BASE_PATH = "/api/hr/leave-types";
+const BASE_PATH = "/api/v1/hr/leave-types";
 
 export const emptyLeaveTypeFormData: LeaveTypeFormData = {
   name: "",
@@ -110,15 +111,12 @@ export function buildLeaveTypePayload(formData: LeaveTypeFormData): LeaveTypePay
 export async function fetchLeaveTypes(
   params: FetchLeaveTypeParams = {},
 ): Promise<LeaveTypeListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: toApiPage(params.page),
-      size,
-      limit: size,
-      search: params.search?.trim() ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch leave types"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapLeaveTypeRecord), total: response.total };

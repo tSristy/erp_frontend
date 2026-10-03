@@ -5,8 +5,9 @@ import type {
   TaxPayload,
   TaxRecord,
 } from "@/types/inventory/tax";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/taxes";
+const BASE_PATH = "/api/v1/taxes";
 
 export const emptyTaxFormData: TaxFormData = {
   name: "",
@@ -100,7 +101,12 @@ export function buildTaxPayload(formData: TaxFormData): TaxPayload {
 }
 
 export async function fetchTaxes(params: FetchTaxParams = {}): Promise<InventoryListResponse<TaxRecord>> {
-  const result = await api.get(BASE_PATH, { params });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch taxes"));

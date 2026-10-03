@@ -66,7 +66,7 @@ export default function InventoryReportsPage() {
         setCompanies(res.data.content || res.data || []);
       }
     });
-    api.get("/api/inventory/warehouses").then(res => {
+    api.get("/api/v1/inventory/warehouses").then(res => {
       if (res.success) {
         setWarehouses(res.data || []);
       }

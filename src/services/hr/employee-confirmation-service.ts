@@ -1,5 +1,6 @@
 import { api } from "@/utils/api.service";
 import type { EmployeeConfirmationData, EmployeeConfirmationFormData, EmployeeConfirmationListResponse, EmployeeConfirmationPayload, FetchEmployeeConfirmationParams } from "@/types/hr/employee-confirmation";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -60,7 +61,7 @@ function formatApiError(result: { status?: number; message?: string; error?: unk
   return result.message || fallback;
 }
 
-const BASE_PATH = "/api/hr/employee-confirmations";
+const BASE_PATH = "/api/v1/hr/employee-confirmations";
 export const emptyEmployeeConfirmationFormData: EmployeeConfirmationFormData = { employeeId: "", confirmationDate: "", status: "Pending", remarks: "" };
 function getEndpoint(id: string | number) { const value = String(id).trim(); if (!value) throw new Error("Employee confirmation ID is required."); return `${BASE_PATH}/${encodeURIComponent(value)}`; }
 export function mapEmployeeConfirmationRecord(record: unknown): EmployeeConfirmationData {
@@ -76,7 +77,12 @@ export function buildEmployeeConfirmationPayload(formData: EmployeeConfirmationF
   if (!status) throw new Error("Status is required.");
   return { employeeId, confirmationDate, status, ...(remarks ? { remarks } : {}) };
 }
-export async function fetchEmployeeConfirmations(params: FetchEmployeeConfirmationParams = {}): Promise<EmployeeConfirmationListResponse> { const size=Math.max(1,params.limit??10); const result=await api.get(BASE_PATH,{params:{page:toApiPage(params.page),size,limit:size,search:params.search?.trim()??""}}); if(!result.success)throw new Error(formatApiError(result,"Failed to fetch employee confirmations")); const response=normalizeListResponse(result.data); return {data:response.records.map(mapEmployeeConfirmationRecord),total:response.total}; }
+export async function fetchEmployeeConfirmations(params: FetchEmployeeConfirmationParams = {}): Promise<EmployeeConfirmationListResponse> {
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  ); const size=Math.max(1,params.limit??10); const result=await api.get(request.endpoint, { params: request.params }); if(!result.success)throw new Error(formatApiError(result,"Failed to fetch employee confirmations")); const response=normalizeListResponse(result.data); return {data:response.records.map(mapEmployeeConfirmationRecord),total:response.total}; }
 export async function getEmployeeConfirmationById(id:string|number):Promise<EmployeeConfirmationFormData>{const result=await api.get(getEndpoint(id));if(!result.success)throw new Error(formatApiError(result,"Failed to fetch employee confirmation"));return mapEmployeeConfirmationToFormData(result.data);}
 export async function createEmployeeConfirmation(data:EmployeeConfirmationPayload){const result=await api.post(BASE_PATH,data);if(!result.success)throw new Error(formatApiError(result,"Failed to create employee confirmation"));return result.data;}
 export async function updateEmployeeConfirmation(id:string|number,data:EmployeeConfirmationPayload){const result=await api.put(getEndpoint(id),data);if(!result.success)throw new Error(formatApiError(result,"Failed to update employee confirmation"));return result.data;}

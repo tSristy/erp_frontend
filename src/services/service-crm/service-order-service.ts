@@ -1,6 +1,38 @@
 import { ServiceOrderRecord, ServiceOrderFormData } from "@/types/service-crm/service-order";
+import { api } from "@/utils/api.service";
+import { buildDedicatedSearchRequest, type DedicatedSearchParams } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/proxy/api/v1/crm/service/service-orders";
+const API_BASE_PATH = "/api/v1/crm/service/service-orders";
+
+export async function searchServiceOrders(
+  params: DedicatedSearchParams = {},
+): Promise<{ data: ServiceOrderRecord[]; total: number }> {
+  const request = buildDedicatedSearchRequest(
+    API_BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
+
+  if (!result.success) {
+    throw new Error(result.message || "Failed to fetch service orders");
+  }
+
+  const payload = result.data as
+    | { content?: ServiceOrderRecord[]; data?: ServiceOrderRecord[]; totalElements?: number }
+    | ServiceOrderRecord[];
+  const data = Array.isArray(payload)
+    ? payload
+    : payload?.content || payload?.data || [];
+
+  return {
+    data,
+    total: Array.isArray(payload)
+      ? payload.length
+      : payload?.totalElements ?? data.length,
+  };
+}
 
 export async function fetchServiceOrders(serviceOrderId?: string): Promise<ServiceOrderRecord[]> {
   const url = serviceOrderId ? `${BASE_PATH}?serviceOrderId=${serviceOrderId}` : BASE_PATH;

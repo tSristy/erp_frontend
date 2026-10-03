@@ -17,7 +17,7 @@ export interface LoyaltyLedgerFormData {
   referenceTransactionNo: string;
 }
 
-const LOYALTY_PROFILES_BASE_PATH = "/api/crm/loyalty/profiles";
+const LOYALTY_PROFILES_BASE_PATH = "/api/v1/crm/loyalty/profiles";
 
 export const createLoyaltyProfile = async (data: LoyaltyProfileFormData): Promise<LoyaltyProfileFormData> => {
   const result = await api.post(LOYALTY_PROFILES_BASE_PATH, data);

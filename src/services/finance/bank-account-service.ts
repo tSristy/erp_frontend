@@ -1,10 +1,12 @@
 import { api } from '@/utils/api.service';
 import type { BankAccountRecord } from '@/types/finance/bank-account';
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = '/api/finance/bank-accounts';
+const BASE_PATH = '/api/v1/finance/bank-accounts';
 
 export async function fetchBankAccounts(params: any = {}) {
-  const result = await api.get(BASE_PATH, { params });
+  const request = buildDedicatedSearchRequest(BASE_PATH, params, params.page ?? 1);
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) {
     throw new Error(result.message || 'Failed to fetch bank accounts');
   }

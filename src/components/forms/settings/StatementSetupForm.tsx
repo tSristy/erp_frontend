@@ -30,7 +30,7 @@ export default function StatementSetupForm({ mode = "create", id = null }: State
   React.useEffect(() => {
     async function load() {
       try {
-        const { data: accounts } = await api.get('/api/finance/accounts');
+        const { data: accounts } = await api.get('/api/v1/finance/accounts');
         setAccountOptions(accounts.map((a: any) => ({ value: String(a.id), label: `${a.code} - ${a.name}`, meta: a.accountType })));
 
         if (mode !== "create" && id) {

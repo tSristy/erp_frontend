@@ -6,6 +6,7 @@ import type {
   IamModulePayload,
   IamSelectOption,
 } from "@/types/identity-access/iam";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/security/modules";
 
@@ -187,15 +188,12 @@ export function mapIamModuleToFormData(record: unknown): IamModuleFormData {
 export async function fetchIamModules(
   params: FetchIamModuleParams = {},
 ): Promise<IamListResponse<IamModuleData>> {
-  const pageSize = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: toApiPage(params.page),
-      size: pageSize,
-      limit: pageSize,
-      search: params.search?.trim() ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch modules"));

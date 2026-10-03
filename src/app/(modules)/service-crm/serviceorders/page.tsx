@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ServiceOrderRecord } from "@/types/service-crm/service-order";
-import { fetchServiceOrders } from "@/services/service-crm/service-order-service";
+import { searchServiceOrders } from "@/services/service-crm/service-order-service";
 
 const columns: Column<ServiceOrderRecord>[] = [
   {
@@ -77,31 +77,45 @@ export default function ServiceOrdersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const itemsPerPage = 10;
 
   useEffect(() => {
     let cancelled = false;
+
     async function loadData() {
       try {
         setLoading(true);
-        const res = await fetchServiceOrders();
-        if (!cancelled) setData(res);
+        setError("");
+
+        const result = await searchServiceOrders({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
+
+        if (!cancelled) {
+          setData(result.data);
+          setTotalItems(result.total);
+        }
       } catch (err) {
-        if (!cancelled) setError("Failed to load service orders");
+        if (!cancelled) {
+          setData([]);
+          setTotalItems(0);
+          setError(err instanceof Error ? err.message : "Failed to load service orders");
+        }
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
-    void loadData();
-    return () => { cancelled = true; };
-  }, []);
 
-  const filteredData = useMemo(() => {
-    if (!searchTerm) return data;
-    const lower = searchTerm.toLowerCase();
-    return data.filter((item) =>
-      String(item.orderNumber || item.id).toLowerCase().includes(lower)
-    );
-  }, [data, searchTerm]);
+    void loadData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, searchTerm]);
 
   return (
     <div className="flex h-full flex-col">
@@ -134,7 +148,10 @@ export default function ServiceOrdersPage() {
               type="text"
               placeholder="Search by order number..."
               value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
+              onChange={(e) => {
+                setSearchTerm(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-sm outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/10"
             />
           </div>
@@ -143,8 +160,13 @@ export default function ServiceOrdersPage() {
         <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
           <DataTable
             columns={columns}
-            data={filteredData}
+            data={data}
             isLoading={loading}
+            currentPage={currentPage}
+            totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+            onPageChange={setCurrentPage}
+            totalItems={totalItems}
+            itemsPerPage={itemsPerPage}
             onRowClick={(record) => router.push(`/service-crm/serviceorders/${record.id}`)}
           />
         </div>

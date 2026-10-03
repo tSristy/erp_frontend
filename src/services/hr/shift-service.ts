@@ -1,6 +1,7 @@
 import { api } from "@/utils/api.service";
 import type { HrSelectOption } from "@/types/hr/hr";
 import type { FetchShiftParams, ShiftData, ShiftFormData, ShiftListResponse, ShiftPayload } from "@/types/hr/shift";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -46,7 +47,7 @@ function formatApiError(result: { status?: number; message?: string; error?: unk
   return result.message || fallback;
 }
 
-const BASE_PATH = "/api/hr/shifts";
+const BASE_PATH = "/api/v1/hr/shifts";
 
 export const emptyShiftFormData: ShiftFormData = { code: "", name: "", inTime: "", outTime: "", graceMinutes: "0" };
 
@@ -88,8 +89,12 @@ export function buildShiftPayload(formData: ShiftFormData): ShiftPayload {
 }
 
 export async function fetchShifts(params: FetchShiftParams = {}): Promise<ShiftListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, { params: { page: toApiPage(params.page), size, limit: size, search: params.search?.trim() ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch shifts"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapShiftRecord), total: response.total };

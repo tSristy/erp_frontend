@@ -1,6 +1,7 @@
 import { api } from '@/utils/api.service';
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = '/api/finance/payment-receipts';
+const BASE_PATH = '/api/v1/finance/payment-receipts';
 
 type UnknownRecord = Record<string, any>;
 
@@ -82,7 +83,8 @@ function normalizePaymentReceiptRecord(data: unknown) {
 }
 
 export async function fetchPaymentReceipts(params: any = {}) {
-  const result = await api.get(BASE_PATH, { params });
+  const request = buildDedicatedSearchRequest(BASE_PATH, params, params.page ?? 1);
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) {
     throw new Error(result.message || 'Failed to fetch payment receipts');
   }

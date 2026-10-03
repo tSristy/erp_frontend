@@ -5,8 +5,9 @@ import type {
   AttributePayload,
   AttributeRecord,
 } from "@/types/inventory/attribute";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/attributes";
+const BASE_PATH = "/api/v1/attributes";
 
 export const emptyAttributeFormData: AttributeFormData = {
   code: "",
@@ -92,7 +93,12 @@ export function buildAttributePayload(formData: AttributeFormData): AttributePay
 }
 
 export async function fetchAttributes(params: FetchAttributeParams = {}): Promise<InventoryListResponse<AttributeRecord>> {
-  const result = await api.get(BASE_PATH, { params });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch attributes"));

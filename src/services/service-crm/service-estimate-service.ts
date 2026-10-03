@@ -1,5 +1,6 @@
 import { api } from "@/utils/api.service";
 import type { ServiceEstimateFormData, ServiceEstimateRecord } from "@/types/service-crm/service-estimate";
+import { buildDedicatedSearchRequest, type DedicatedSearchParams } from "@/utils/dedicated-search";
 
 const LIST_PATH = "/api/v1/crm/service/estimates";
 const WRITE_PATH = "/api/v1/crm/service/service-estimates";
@@ -8,6 +9,29 @@ function normalizeList(data: unknown): ServiceEstimateRecord[] {
   const payload = data as { content?: ServiceEstimateRecord[]; data?: ServiceEstimateRecord[] } | ServiceEstimateRecord[];
   if (Array.isArray(payload)) return payload;
   return payload?.content || payload?.data || [];
+}
+
+export async function searchServiceEstimates(
+  params: DedicatedSearchParams = {},
+): Promise<{ data: ServiceEstimateRecord[]; total: number }> {
+  const request = buildDedicatedSearchRequest(
+    LIST_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
+
+  if (!result.success) {
+    throw new Error(result.message || "Failed to fetch service estimates");
+  }
+
+  const data = normalizeList(result.data);
+  const payload = result.data as { totalElements?: number; total?: number };
+
+  return {
+    data,
+    total: payload?.totalElements ?? payload?.total ?? data.length,
+  };
 }
 
 export async function fetchServiceEstimates(): Promise<ServiceEstimateRecord[]> {

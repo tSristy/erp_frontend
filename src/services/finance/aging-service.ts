@@ -1,6 +1,6 @@
 import { api } from '@/utils/api.service';
 
-const BASE_PATH = '/api/finance/aging';
+const BASE_PATH = '/api/v1/finance/aging';
 
 export async function getCustomerAging() {
   const result = await api.get(`${BASE_PATH}/customers`);

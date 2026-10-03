@@ -6,10 +6,11 @@ import type {
   HolidayListResponse,
   HolidayPayload,
 } from "@/types/hr/holiday";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
-const BASE_PATH = "/api/hr/holidays";
+const BASE_PATH = "/api/v1/hr/holidays";
 
 export const emptyHolidayFormData: HolidayFormData = {
   code: "",
@@ -131,15 +132,12 @@ export function buildHolidayPayload(formData: HolidayFormData): HolidayPayload {
 export async function fetchHolidays(
   params: FetchHolidayParams = {},
 ): Promise<HolidayListResponse> {
-  const pageSize = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: toApiPage(params.page),
-      size: pageSize,
-      limit: pageSize,
-      search: params.search?.trim() ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch holidays"));

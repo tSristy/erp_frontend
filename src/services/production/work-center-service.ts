@@ -1,23 +1,45 @@
 import { api } from "@/utils/api.service";
 import { type WorkCenterRecord, type WorkCenterFormData, emptyWorkCenterFormData } from "@/types/production/work-center";
 import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+import { buildDedicatedSearchRequest, type DedicatedSearchParams } from "@/utils/dedicated-search";
 
 export { emptyWorkCenterFormData };
 
 const BASE_PATH = "/api/v1/production/work-centers";
 
-export async function fetchWorkCenters(): Promise<InventoryListResponse<WorkCenterRecord>> {
-  const result = await api.get(BASE_PATH);
+export async function fetchWorkCenters(
+  params: DedicatedSearchParams = {},
+): Promise<InventoryListResponse<WorkCenterRecord>> {
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
+
   if (!result.success) {
     throw new Error(result.message || "Failed to fetch Work Centers");
   }
-  const data = result.data as WorkCenterRecord[];
+
+  const payload = result.data as
+    | { content?: WorkCenterRecord[]; data?: WorkCenterRecord[]; totalElements?: number; totalPages?: number }
+    | WorkCenterRecord[];
+  const data = Array.isArray(payload)
+    ? payload
+    : payload?.content || payload?.data || [];
+  const total = Array.isArray(payload)
+    ? payload.length
+    : payload?.totalElements ?? data.length;
+  const pageSize = Math.max(1, Number(params.limit ?? params.size ?? 10));
+
   return {
     items: data,
-    total: data.length,
-    page: 1,
-    limit: data.length,
-    totalPages: 1,
+    total,
+    page: params.page ?? 1,
+    limit: pageSize,
+    totalPages: Array.isArray(payload)
+      ? Math.max(1, Math.ceil(total / pageSize))
+      : payload?.totalPages ?? Math.max(1, Math.ceil(total / pageSize)),
   };
 }
 

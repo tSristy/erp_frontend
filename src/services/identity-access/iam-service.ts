@@ -11,6 +11,10 @@ import type {
   UserAssignmentKey,
   UserFormData,
 } from "@/types/identity-access/iam";
+import { fetchUsers as fetchUsersFromIdentityService } from "@/services/identity-access/user-service";
+import { fetchRoles as fetchRolesFromIdentityService } from "@/services/identity-access/role-service";
+import { fetchPermissions as fetchPermissionsFromIdentityService } from "@/services/identity-access/permission-service";
+import { fetchIamModules as fetchModulesFromIdentityService } from "@/services/identity-access/module-service";
 
 type FetchParams = {
   page: number;
@@ -115,37 +119,31 @@ export const permissionsSeed: PermissionData[] = [
 ];
 
 export async function fetchUsers(params: FetchParams): Promise<UserListResponse> {
-  const cleanSearch = params.search?.trim() ?? "";
-  return fetchUsersFromErpApi({ ...params, search: cleanSearch });
-};
+  return fetchUsersFromIdentityService({
+    page: params.page,
+    limit: params.limit,
+    search: params.search?.trim() ?? "",
+  });
+}
 
 export async function fetchRoles(
   params: FetchParams,
 ): Promise<IamListResponse<RoleData>> {
-  const query = new URLSearchParams();
-  if (params.search) query.set("search", params.search);
-  const qStr = query.toString() ? `?${query.toString()}` : "";
-  
-  const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/roles${qStr}`);
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch roles");
-  }
-
-  const data = (await response.json()) as RoleData[];
-  
-  return filterAndPaginate(data, params, ["code", "name"]);
+  return fetchRolesFromIdentityService({
+    page: params.page,
+    limit: params.limit,
+    search: params.search?.trim() ?? "",
+  });
 }
 
 export async function fetchIamModules(
   params: FetchParams,
 ): Promise<IamListResponse<IamModuleData>> {
-  return filterAndPaginate(modulesSeed, params, [
-    "code",
-    "name",
-    "route",
-    "category",
-  ]);
+  return fetchModulesFromIdentityService({
+    page: params.page,
+    limit: params.limit,
+    search: params.search?.trim() ?? "",
+  });
 }
 
 export async function fetchMenus(
@@ -162,15 +160,11 @@ export async function fetchMenus(
 export async function fetchPermissions(
   params: FetchParams,
 ): Promise<IamListResponse<PermissionData>> {
-  const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/permissions`);
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch permissions");
-  }
-
-  const data = (await response.json()) as PermissionData[];
-  
-  return filterAndPaginate(data, params, ["code", "name", "moduleCode", "actionType"]);
+  return fetchPermissionsFromIdentityService({
+    page: params.page,
+    limit: params.limit,
+    search: params.search?.trim() ?? "",
+  });
 }
 
 export async function fetchRole(id: string | null): Promise<RoleData | undefined> {
@@ -202,38 +196,6 @@ export async function fetchRolePermissions(id: string | null): Promise<string[]>
     return [];
   }
 }
-
-async function fetchUsersFromErpApi({
-  page,
-  limit,
-  search,
-}: FetchParams): Promise<UserListResponse> {
-  const query = new URLSearchParams();
-  if (search) query.set("search", search);
-  const qStr = query.toString() ? `?${query.toString()}` : "";
-
-  const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/users${qStr}`);
-
-  if (!response.ok) {
-    throw new Error("Failed to fetch users");
-  }
-
-  const rawData = await response.json();
-  const data: UserData[] = rawData.map((u: any) => ({
-    id: u.id,
-    name: u.username,
-    email: u.email || "",
-    username: u.username,
-    mobile: u.mobile || "",
-    status: u.active ? "Active" : "Inactive",
-    active: u.active,
-    locked: u.locked,
-    roles: u.roles || []
-  }));
-  
-  return filterAndPaginate(data, { page, limit, search }, ["username", "email", "name"]);
-}
-
 
 // Start - Temporary dummyjson for frontend testing. Remove after the ERP backend is ready.
 type DummyJsonUser = {

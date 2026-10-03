@@ -5,8 +5,9 @@ import type {
   GoodsReceiptPayload,
   GoodsReceiptRecord,
 } from "@/types/inventory/goods-receipt";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/inventory/goods-receipts";
+const BASE_PATH = "/api/v1/inventory/goods-receipts";
 
 type FetchGoodsReceiptParams = { page?: number; limit?: number; search?: string; uninvoiced?: boolean };
 
@@ -215,7 +216,12 @@ export function buildGoodsReceiptPayload(formData: GoodsReceiptFormData): GoodsR
 }
 
 export async function fetchGoodsReceipts(params: FetchGoodsReceiptParams = {}): Promise<InventoryListResponse<GoodsReceiptRecord>> {
-  const result = await api.get(BASE_PATH, { params: { page: params.page ?? 1, limit: params.limit ?? 10, search: params.search ?? "", uninvoiced: params.uninvoiced } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch goods receipts"));
   const response = normalizeListResponse<unknown>(result.data);
   return { data: response.data.map(mapGoodsReceiptRecord), total: response.total };

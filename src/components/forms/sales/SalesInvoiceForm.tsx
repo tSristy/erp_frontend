@@ -420,7 +420,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         setErrorMessage(
           creditMemoMode
             ? "Selected Inbound Return Delivery has no returned line details from the backend."
-            : "Selected delivery note has no line details from the backend. Please check GET /api/deliveries/{id} returns details.",
+            : "Selected delivery note has no line details from the backend. Please check GET /api/v1/deliveries/{id} returns details.",
         );
       }
 

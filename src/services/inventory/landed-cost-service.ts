@@ -5,8 +5,9 @@ import type {
   LandedCostVoucherPayload,
   LandedCostVoucherRecord,
 } from "@/types/inventory/landed-cost";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/inventory/landed-cost-vouchers";
+const BASE_PATH = "/api/v1/inventory/landed-cost-vouchers";
 
 export const emptyLandedCostVoucherFormData: LandedCostVoucherFormData = {
   voucherNo: "",
@@ -180,13 +181,12 @@ export function buildLandedCostVoucherPayload(formData: LandedCostVoucherFormDat
 }
 
 export async function fetchLandedCostVouchers(params: FetchLandedCostParams = {}): Promise<InventoryListResponse<LandedCostVoucherRecord>> {
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: params.page ?? 1,
-      limit: params.limit ?? 10,
-      search: params.search ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch landed cost vouchers"));

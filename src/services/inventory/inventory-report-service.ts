@@ -25,36 +25,36 @@ const buildQueryString = (filters?: ReportFilter) => {
 
 export const getMovementRegister = async (filters?: ReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/inventory/reports/movement-register${query}`);
+  const response = await api.get(`/api/v1/inventory/reports/movement-register${query}`);
   return response.success ? response.data : [];
 };
 
 export const getInventoryStock = async (filters?: ReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/inventory/reports/stock${query}`);
+  const response = await api.get(`/api/v1/inventory/reports/stock${query}`);
   return response.success ? response.data : [];
 };
 
 export const getInventoryAging = async (filters?: ReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/inventory/reports/aging${query}`);
+  const response = await api.get(`/api/v1/inventory/reports/aging${query}`);
   return response.success ? response.data : [];
 };
 
 export const getInventoryValuation = async (filters?: ReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/inventory/reports/valuation${query}`);
+  const response = await api.get(`/api/v1/inventory/reports/valuation${query}`);
   return response.success ? response.data : [];
 };
 
 export const getCurrentStockSerialNo = async (filters?: ReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/inventory/reports/current-serial-no${query}`);
+  const response = await api.get(`/api/v1/inventory/reports/current-serial-no${query}`);
   return response.success ? response.data : [];
 };
 
 export const getPurchaseSummary = async (filters?: ReportFilter) => {
   const query = buildQueryString(filters);
-  const response = await api.get(`/api/inventory/reports/purchase-summary${query}`);
+  const response = await api.get(`/api/v1/inventory/reports/purchase-summary${query}`);
   return response.success ? response.data : [];
 };

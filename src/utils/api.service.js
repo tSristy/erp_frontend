@@ -262,7 +262,7 @@ export const api = {
 import { api } from '../utils/api.service'
 
 // GET
-const users = await api.get('/users', {
+const users = await api.get('/api/v1/users', {
   pagination: {
     page: 1,
     limit: 10
@@ -280,7 +280,7 @@ const users = await api.get('/users', {
 
 // POST
 await api.post(
-  '/users',
+  '/api/v1/users',
   {
     name: 'John'
   },
@@ -291,7 +291,7 @@ await api.post(
 
 // UPDATE
 await api.put(
-  '/users/1',
+  '/api/v1/users/1',
   {
     name: 'Updated'
   },
@@ -302,7 +302,7 @@ await api.put(
 
 // DELETE
 await api.delete(
-  '/users/1',
+  '/api/v1/users/1',
   {
     token: accessToken
   }

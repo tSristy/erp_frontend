@@ -1,10 +1,12 @@
 import { api } from '@/utils/api.service';
 import type { InternalOrderData, InternalOrderPayload } from '@/types/finance/internal-order';
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = '/api/finance/internal-orders';
+const BASE_PATH = '/api/v1/finance/internal-orders';
 
 export async function fetchInternalOrders(params: any = {}) {
-  const result = await api.get(BASE_PATH, { params });
+  const request = buildDedicatedSearchRequest(BASE_PATH, params, params.page ?? 1);
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) {
     throw new Error(result.message || 'Failed to fetch internal orders');
   }

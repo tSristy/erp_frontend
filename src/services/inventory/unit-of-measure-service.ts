@@ -5,8 +5,9 @@ import type {
   UnitOfMeasurePayload,
   UnitOfMeasureRecord,
 } from "@/types/inventory/unit-of-measure";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/unit-of-measures";
+const BASE_PATH = "/api/v1/unit-of-measures";
 
 export const emptyUnitOfMeasureFormData: UnitOfMeasureFormData = {
   code: "",
@@ -98,7 +99,12 @@ export function buildUnitOfMeasurePayload(formData: UnitOfMeasureFormData): Unit
 }
 
 export async function fetchUnitOfMeasures(params: FetchUnitOfMeasureParams = {}): Promise<InventoryListResponse<UnitOfMeasureRecord>> {
-  const result = await api.get(BASE_PATH, { params });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch unit of measures"));

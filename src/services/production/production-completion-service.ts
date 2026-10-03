@@ -13,7 +13,7 @@ import type {
   ProductionCompletionResult,
 } from "@/types/production/production-completion";
 
-const COMPLETION_BASE_PATH = "/api/production-orders";
+const COMPLETION_BASE_PATH = "/api/v1/production-orders";
 const DEFAULT_ORDER_LIMIT = 500;
 
 const COMPLETABLE_STATUSES: ManufacturingOrderStatus[] = [
@@ -24,6 +24,7 @@ const COMPLETABLE_STATUSES: ManufacturingOrderStatus[] = [
 type UnknownRecord = Record<string, unknown>;
 
 type FetchCompletableOrdersParams = {
+  page?: number;
   search?: string;
   limit?: number;
 };
@@ -129,7 +130,7 @@ export async function fetchCompletableManufacturingOrders(
   params: FetchCompletableOrdersParams = {},
 ): Promise<ProductionCompletionListResponse> {
   const result = await fetchManufacturingOrders({
-    page: 1,
+    page: params.page ?? 1,
     limit: params.limit ?? DEFAULT_ORDER_LIMIT,
     search: params.search ?? "",
   });
@@ -138,7 +139,7 @@ export async function fetchCompletableManufacturingOrders(
 
   return {
     data,
-    total: data.length,
+    total: result.total,
   };
 }
 

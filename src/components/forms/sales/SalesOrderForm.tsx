@@ -241,7 +241,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
 
       if (!quotationDetails.length) {
         setErrorMessage(
-          "Selected sales quotation has no line details from backend. Please check GET /api/sales-quotations/{id} returns details.",
+          "Selected sales quotation has no line details from backend. Please check GET /api/v1/sales-quotations/{id} returns details.",
         );
       } else {
         setErrorMessage("");
@@ -283,7 +283,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
 
       if (!referenceDetails.length) {
         setErrorMessage(
-          "Selected original sales order has no product details from backend. Please check GET /api/sales-orders/{id} returns details.",
+          "Selected original sales order has no product details from backend. Please check GET /api/v1/sales-orders/{id} returns details.",
         );
       }
 

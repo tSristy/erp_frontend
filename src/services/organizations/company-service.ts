@@ -6,6 +6,7 @@ import type {
   CompanyPayload,
   CompanyRecord,
 } from "@/types/organizations/company";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -16,7 +17,6 @@ type FetchCompanyParams = {
 };
 
 const BASE_PATH = "/api/v1/organization/companies";
-const SEARCH_PATH = "/api/v1/organization/companies/search";
 
 export const emptyCompanyFormData: CompanyFormData = {
   code: "",
@@ -252,18 +252,12 @@ export function buildCompanyPayload(formData: CompanyFormData): CompanyPayload {
 export async function fetchCompanies(
   params: FetchCompanyParams = {},
 ): Promise<CompanyListResponse> {
-  const pageSize = Math.max(1, params.limit ?? 10);
-  const search = params.search?.trim() ?? "";
-  const endpoint = search ? SEARCH_PATH : BASE_PATH;
-  
-  const result = await api.get(endpoint, {
-    params: {
-      page: toApiPage(params.page),
-      size: pageSize,
-      limit: pageSize,
-      ...(search ? { query: search } : {}),
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch companies"));

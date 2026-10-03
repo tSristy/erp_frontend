@@ -14,7 +14,7 @@ export interface FinancialStatementRowDto {
 export type ReportType = 'BALANCE_SHEET' | 'INCOME_STATEMENT' | 'CASH_FLOW';
 
 export async function generateFinancialStatement(reportType: ReportType, periodId: number | string): Promise<FinancialStatementRowDto[]> {
-  const result = await api.get(`/api/financial-statements?reportType=${reportType}&periodId=${periodId}`);
+  const result = await api.get(`/api/v1/financial-statements?reportType=${reportType}&periodId=${periodId}`);
   if (!result.success) {
     throw new Error(result.message || `Failed to generate ${reportType}`);
   }

@@ -416,7 +416,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
 
       if (!orderDetails.length) {
         setErrorMessage(
-          "Selected sales order has no line details from backend. Please check GET /api/sales-orders/{id} returns details.",
+          "Selected sales order has no line details from backend. Please check GET /api/v1/sales-orders/{id} returns details.",
         );
       }
 

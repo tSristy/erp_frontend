@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { LeadRecord } from "@/types/sales-crm/lead";
-import { fetchLeads } from "@/services/sales-crm/lead-service";
+import { searchLeads } from "@/services/sales-crm/lead-service";
 
 const columns: Column<LeadRecord>[] = [
   {
@@ -76,6 +76,7 @@ export default function LeadsPage() {
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
   useEffect(() => {
@@ -85,15 +86,31 @@ export default function LeadsPage() {
       try {
         setLoading(true);
         setError("");
-        const records = await fetchLeads();
-        if (!cancelled) setData(records);
+
+        const result = await searchLeads({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
+
+        if (!cancelled) {
+          setData(result.data);
+          setTotalItems(result.total);
+        }
       } catch (err) {
         if (!cancelled) {
           setData([]);
-          setError(err instanceof Error ? err.message : "Failed to fetch leads.");
+          setTotalItems(0);
+          setError(
+            err instanceof Error
+              ? err.message
+              : "Failed to fetch records.",
+          );
         }
       } finally {
-        if (!cancelled) setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
@@ -102,25 +119,7 @@ export default function LeadsPage() {
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  const filteredData = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-    if (!term) return data;
-
-    return data.filter((record) =>
-      `${record.firstName} ${record.lastName} ${record.email} ${record.phone} ${record.company} ${record.status}`
-        .toLowerCase()
-        .includes(term),
-    );
-  }, [data, searchTerm]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredData.length / itemsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const pageData = filteredData.slice(
-    (safePage - 1) * itemsPerPage,
-    safePage * itemsPerPage,
-  );
+  }, [currentPage, searchTerm]);
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -173,11 +172,11 @@ export default function LeadsPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={pageData}
-          currentPage={safePage}
-          totalPages={totalPages}
+          data={data}
+          currentPage={currentPage}
+          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
           onPageChange={setCurrentPage}
-          totalItems={filteredData.length}
+          totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(record) => router.push(`/sales-crm/leads/${record.id}`)}
         />

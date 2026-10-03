@@ -21,31 +21,31 @@ export interface FiscalYearDTO {
 
 export const FiscalYearService = {
   getAll: async (): Promise<FiscalYearDTO[]> => {
-    const response = await api.get('/api/finance/fiscal-years');
+    const response = await api.get('/api/v1/finance/fiscal-years');
     if (!response.success) throw new Error(response.message || 'Failed to fetch fiscal years');
     return response.data;
   },
 
   getById: async (id: number): Promise<FiscalYearDTO> => {
-    const response = await api.get(`/api/finance/fiscal-years/${id}`);
+    const response = await api.get(`/api/v1/finance/fiscal-years/${id}`);
     if (!response.success) throw new Error(response.message || 'Failed to fetch fiscal year');
     return response.data;
   },
 
   create: async (data: FiscalYearDTO): Promise<FiscalYearDTO> => {
-    const response = await api.post('/api/finance/fiscal-years', data);
+    const response = await api.post('/api/v1/finance/fiscal-years', data);
     if (!response.success) throw new Error(response.message || 'Failed to create fiscal year');
     return response.data;
   },
 
   update: async (id: number, data: FiscalYearDTO): Promise<FiscalYearDTO> => {
-    const response = await api.put(`/api/finance/fiscal-years/${id}`, data);
+    const response = await api.put(`/api/v1/finance/fiscal-years/${id}`, data);
     if (!response.success) throw new Error(response.message || 'Failed to update fiscal year');
     return response.data;
   },
 
   delete: async (id: number): Promise<void> => {
-    const response = await api.delete(`/api/finance/fiscal-years/${id}`);
+    const response = await api.delete(`/api/v1/finance/fiscal-years/${id}`);
     if (!response.success) throw new Error(response.message || 'Failed to delete fiscal year');
   }
 };

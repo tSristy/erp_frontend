@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { api } from "@/utils/api.service";
+import { fetchProducts } from "@/services/inventory/product-service";
 
 const columns: Column<any>[] = [
   {
@@ -36,27 +36,29 @@ export default function MenuItemsPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
 
   const itemsPerPage = 10;
 
   useEffect(() => {
-    const fetchProducts = async () => {
+    const loadProducts = async () => {
       setLoading(true);
       try {
-        const response = await api.get("/api/products");
-        if (response.success) {
-          const allProducts = response.data || [];
-          const filtered = allProducts.filter((p: any) => p.name?.toLowerCase().includes(searchTerm.toLowerCase()));
-          setData(filtered);
-        }
+        const response = await fetchProducts({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
+        setData(response.data);
+        setTotalItems(response.total);
       } catch (error) {
         console.error(error);
       } finally {
         setLoading(false);
       }
     };
-    fetchProducts();
-  }, [searchTerm]);
+    loadProducts();
+  }, [currentPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit", id?: string) => {
     if (mode === "create") {
@@ -101,9 +103,9 @@ export default function MenuItemsPage() {
           columns={columns}
           data={data}
           currentPage={currentPage}
-          totalPages={Math.max(1, Math.ceil(data.length / itemsPerPage))}
+          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
           onPageChange={setCurrentPage}
-          totalItems={data.length}
+          totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(record) => goToManage("edit", record.id)}
         />

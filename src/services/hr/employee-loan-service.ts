@@ -7,10 +7,11 @@ import type {
   EmployeeLoanPayload,
   FetchEmployeeLoanParams,
 } from "@/types/hr/employee-loan";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
-const BASE_PATH = "/api/hr/employee-loans";
+const BASE_PATH = "/api/v1/hr/employee-loans";
 
 export const emptyEmployeeLoanFormData: EmployeeLoanFormData = {
   employeeId: "",
@@ -248,16 +249,12 @@ export function buildEmployeeLoanPayload(
 export async function fetchEmployeeLoans(
   params: FetchEmployeeLoanParams = {},
 ): Promise<EmployeeLoanListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: toApiPage(params.page),
-      size,
-      limit: size,
-      search: params.search?.trim() ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(

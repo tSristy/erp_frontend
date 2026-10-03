@@ -6,9 +6,10 @@ import type {
   PayslipComponentListResponse,
   PayslipComponentPayload,
 } from "@/types/hr/payslip-component";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
-const BASE_PATH = "/api/hr/payroll-processs/payslip-components";
+const BASE_PATH = "/api/v1/hr/payroll-processs/payslip-components";
 
 export const emptyPayslipComponentFormData: PayslipComponentFormData = {
   payslipId: "",
@@ -106,8 +107,12 @@ export function buildPayslipComponentPayload(formData: PayslipComponentFormData)
 }
 
 export async function fetchPayslipComponents(params: FetchPayslipComponentParams = {}): Promise<PayslipComponentListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, { params: { page: toApiPage(params.page), size, limit: size, search: params.search?.trim() ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch payslip components"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapPayslipComponentRecord), total: response.total };

@@ -8,7 +8,7 @@ export interface FinanceMetrics {
 }
 
 export async function fetchFinanceMetrics(): Promise<FinanceMetrics> {
-  const result = await api.get('/api/finance/dashboard/metrics');
+  const result = await api.get('/api/v1/finance/dashboard/metrics');
   
   if (!result.success) {
     throw new Error(result.message || 'Failed to fetch finance metrics');

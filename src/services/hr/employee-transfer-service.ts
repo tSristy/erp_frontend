@@ -6,9 +6,10 @@ import type {
   EmployeeTransferPayload,
   FetchEmployeeTransferParams,
 } from "@/types/hr/employee-transfer";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
-const BASE_PATH = "/api/hr/employee-transfers";
+const BASE_PATH = "/api/v1/hr/employee-transfers";
 
 export const emptyEmployeeTransferFormData: EmployeeTransferFormData = {
   employeeId: "",
@@ -98,8 +99,12 @@ export function buildEmployeeTransferPayload(formData: EmployeeTransferFormData)
   return { employeeId, previousBranchId, newBranchId, previousDepartmentId, newDepartmentId, transferDate, remarks: remarks || null };
 }
 export async function fetchEmployeeTransfers(params: FetchEmployeeTransferParams = {}): Promise<EmployeeTransferListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, { params: { page: toApiPage(params.page), size, limit: size, search: params.search?.trim() ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch employee transfers"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapEmployeeTransferRecord), total: response.total };

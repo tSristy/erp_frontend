@@ -6,9 +6,10 @@ import type {
   MobileAttendanceListResponse,
   MobileAttendancePayload,
 } from "@/types/hr/mobile-attendance";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
-const BASE_PATH = "/api/hr/mobile-attendances";
+const BASE_PATH = "/api/v1/hr/mobile-attendances";
 
 export const emptyMobileAttendanceFormData: MobileAttendanceFormData = {
   employeeId: "",
@@ -87,8 +88,12 @@ export function buildMobileAttendancePayload(formData: MobileAttendanceFormData)
   return { employeeId, attendanceTime, latitude, longitude, attendanceType };
 }
 export async function fetchMobileAttendances(params: FetchMobileAttendanceParams = {}): Promise<MobileAttendanceListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, { params: { page: toApiPage(params.page), size, limit: size, search: params.search?.trim() ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch mobile attendances"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapMobileAttendanceRecord), total: response.total };

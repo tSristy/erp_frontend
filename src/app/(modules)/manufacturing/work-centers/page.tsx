@@ -72,18 +72,14 @@ export default function WorkCentersPage() {
       setLoading(true);
       setErrorMessage("");
 
-      const result = await fetchWorkCenters();
-      
-      let filteredData = result.items;
-      if (searchTerm) {
-        filteredData = filteredData.filter(item => 
-          item.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
-          item.code.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-      }
+      const result = await fetchWorkCenters({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: searchTerm,
+      });
 
-      setData(filteredData);
-      setTotalItems(filteredData.length);
+      setData(result.items);
+      setTotalItems(result.total);
     } catch (error) {
       console.error("Failed to load Work Centers:", error);
       setData([]);
@@ -94,7 +90,7 @@ export default function WorkCentersPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchTerm]);
+  }, [currentPage, searchTerm]);
 
   useEffect(() => {
     loadRecords();
@@ -156,7 +152,10 @@ export default function WorkCentersPage() {
         <input
           type="text"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setCurrentPage(1);
+          }}
           placeholder="Search by name or code..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-indigo-400"
         />

@@ -1,5 +1,6 @@
 import { api } from "@/utils/api.service";
 import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -132,7 +133,7 @@ function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
 
 import type { LocationFormData, LocationPayload, LocationRecord } from "@/types/organizations/location";
 
-const BASE_PATH = "/api/inventory/locations";
+const BASE_PATH = "/api/v1/inventory/locations";
 
 export const locationTypes = ["ZONE", "AISLE", "RACK", "SHELF", "BIN"];
 
@@ -231,9 +232,12 @@ export function buildLocationPayload(formData: LocationFormData): LocationPayloa
 }
 
 export async function fetchLocations(params: FetchParams = {}): Promise<InventoryListResponse<LocationRecord>> {
-  const result = await api.get(BASE_PATH, {
-    params: { page: toApiPage(params.page), size: params.limit ?? 10, limit: params.limit ?? 10, search: params.search ?? "" },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch locations"));

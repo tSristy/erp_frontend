@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Search, Edit, Trash2, Library } from "lucide-react";
+import { Plus, Search, Edit, Trash2, Library, ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchBankAccounts, deleteBankAccount } from "@/services/finance/bank-account-service";
 import type { BankAccountRecord } from "@/types/finance/bank-account";
 
@@ -10,16 +10,24 @@ export default function BankAccountListPage() {
   const [records, setRecords] = useState<BankAccountRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const itemsPerPage = 10;
 
   useEffect(() => {
     loadRecords();
-  }, []);
+  }, [currentPage, searchQuery]);
 
   const loadRecords = async () => {
     setLoading(true);
     try {
-      const response = await fetchBankAccounts();
+      const response = await fetchBankAccounts({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: searchQuery,
+      });
       setRecords(response.data);
+      setTotalItems(response.total);
     } catch (error) {
       console.error("Failed to fetch bank accounts", error);
     } finally {
@@ -46,11 +54,6 @@ export default function BankAccountListPage() {
       }
     }
   };
-
-  const filteredRecords = records.filter(r => 
-    String(r.accountName || "").toLowerCase().includes(searchQuery.toLowerCase()) || String(r.bankName || "").toLowerCase().includes(searchQuery.toLowerCase()) || 
-    String(r.accountNumber || "").toLowerCase().includes(searchQuery.toLowerCase())
-  );
 
   return (
     <div className="min-h-screen bg-slate-50/50 px-8 py-10 font-sans">
@@ -84,7 +87,10 @@ export default function BankAccountListPage() {
               type="text"
               placeholder="Search banks or accounts..."
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setCurrentPage(1);
+              }}
               className="w-full rounded-xl border border-slate-200 bg-slate-50/50 py-2 pl-10 pr-4 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:bg-white focus:ring-4 focus:ring-accent-blue/5"
             />
           </div>
@@ -106,12 +112,12 @@ export default function BankAccountListPage() {
                 <tr>
                   <td colSpan={5} className="py-10 text-center text-slate-400">Loading...</td>
                 </tr>
-              ) : filteredRecords.length === 0 ? (
+              ) : records.length === 0 ? (
                 <tr>
                   <td colSpan={5} className="py-10 text-center text-slate-400">No bank accounts found.</td>
                 </tr>
               ) : (
-                filteredRecords.map((record) => (
+                records.map((record) => (
                   <tr
                     key={record.id}
                     className="group transition-colors hover:bg-slate-50/50"
@@ -163,6 +169,40 @@ export default function BankAccountListPage() {
               )}
             </tbody>
           </table>
+        </div>
+
+        <div className="flex items-center justify-between border-t border-slate-100 px-5 py-3 text-xs font-semibold text-slate-500">
+          <span>ROWS PER PAGE: {itemsPerPage}</span>
+          <div className="flex items-center gap-3">
+            <span>
+              {totalItems === 0
+                ? "0-0 OF 0"
+                : `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, totalItems)} OF ${totalItems}`}
+            </span>
+            <button
+              type="button"
+              onClick={() => setCurrentPage((page) => Math.max(1, page - 1))}
+              disabled={currentPage <= 1}
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+            >
+              <ChevronLeft size={16} />
+            </button>
+            <span className="flex h-7 min-w-7 items-center justify-center rounded-md bg-slate-900 px-2 text-white">
+              {currentPage}
+            </span>
+            <button
+              type="button"
+              onClick={() =>
+                setCurrentPage((page) =>
+                  Math.min(Math.max(1, Math.ceil(totalItems / itemsPerPage)), page + 1),
+                )
+              }
+              disabled={currentPage >= Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+              className="rounded-md p-1 text-slate-400 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-30"
+            >
+              <ChevronRight size={16} />
+            </button>
+          </div>
         </div>
       </div>
     </div>

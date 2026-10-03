@@ -56,17 +56,14 @@ export default function RoutingsPage() {
       setLoading(true);
       setErrorMessage("");
 
-      const result = await fetchRoutings();
-      
-      let filteredData = result.items;
-      if (searchTerm) {
-        filteredData = filteredData.filter(item => 
-          item.name.toLowerCase().includes(searchTerm.toLowerCase())
-        );
-      }
+      const result = await fetchRoutings({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: searchTerm,
+      });
 
-      setData(filteredData);
-      setTotalItems(filteredData.length);
+      setData(result.items);
+      setTotalItems(result.total);
     } catch (error) {
       console.error("Failed to load Routings:", error);
       setData([]);
@@ -75,7 +72,7 @@ export default function RoutingsPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchTerm]);
+  }, [currentPage, searchTerm]);
 
   useEffect(() => {
     loadRecords();
@@ -135,7 +132,10 @@ export default function RoutingsPage() {
         <input
           type="text"
           value={searchTerm}
-          onChange={(e) => setSearchTerm(e.target.value)}
+          onChange={(e) => {
+            setSearchTerm(e.target.value);
+            setCurrentPage(1);
+          }}
           placeholder="Search by name..."
           className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-indigo-400"
         />

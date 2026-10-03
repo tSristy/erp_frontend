@@ -8,8 +8,9 @@ import type {
   StockReclassificationPayload,
   StockReclassificationRecord,
 } from "@/types/inventory/stock-reclassification";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/stock-reclassifications";
+const BASE_PATH = "/api/v1/stock-reclassifications";
 
 type FetchStockReclassificationParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;
@@ -187,13 +188,12 @@ export function buildStockReclassificationPayload(formData: StockReclassificatio
 }
 
 export async function fetchStockReclassifications(params: FetchStockReclassificationParams = {}): Promise<InventoryListResponse<StockReclassificationRecord>> {
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: params.page ?? 1,
-      limit: params.limit ?? 10,
-      search: params.search ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch stock reclassifications"));
 
@@ -210,7 +210,7 @@ export async function getStockReclassificationById(id: string | number): Promise
   const record = response.data.find((item) => String((item as UnknownRecord).id) === String(id));
 
   if (!record) {
-    throw new Error("Failed to load stock reclassification: record not found in GET /api/stock-reclassifications response.");
+    throw new Error("Failed to load stock reclassification: record not found in GET /api/v1/stock-reclassifications response.");
   }
 
   return mapStockReclassificationToFormData(record);

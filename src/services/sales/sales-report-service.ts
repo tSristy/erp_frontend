@@ -14,7 +14,7 @@ export async function fetchDailySalesReport(startDate?: string, endDate?: string
   if (startDate) params.startDate = startDate;
   if (endDate) params.endDate = endDate;
 
-  const result = await api.get("/api/sales/reports/daily", { params });
+  const result = await api.get("/api/v1/sales/reports/daily", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch daily sales report"));
   return result.data as DailySalesReportDto[];
 }
@@ -24,7 +24,7 @@ export async function fetchCustomerSalesReport(startDate?: string, endDate?: str
   if (startDate) params.startDate = startDate;
   if (endDate) params.endDate = endDate;
 
-  const result = await api.get("/api/sales/reports/by-customer", { params });
+  const result = await api.get("/api/v1/sales/reports/by-customer", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch customer sales report"));
   return result.data as CustomerSalesReportDto[];
 }
@@ -34,7 +34,7 @@ export async function fetchProductSalesReport(startDate?: string, endDate?: stri
   if (startDate) params.startDate = startDate;
   if (endDate) params.endDate = endDate;
 
-  const result = await api.get("/api/sales/reports/by-product", { params });
+  const result = await api.get("/api/v1/sales/reports/by-product", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch product sales report"));
   return result.data as ProductSalesReportDto[];
 }
@@ -44,7 +44,7 @@ export async function fetchWarehouseSalesReport(startDate?: string, endDate?: st
   if (startDate) params.startDate = startDate;
   if (endDate) params.endDate = endDate;
 
-  const result = await api.get("/api/sales/reports/by-warehouse", { params });
+  const result = await api.get("/api/v1/sales/reports/by-warehouse", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch warehouse sales report"));
   return result.data as WarehouseSalesReportDto[];
 }
@@ -54,7 +54,7 @@ export async function fetchSalespersonReport(startDate?: string, endDate?: strin
   if (startDate) params.startDate = startDate;
   if (endDate) params.endDate = endDate;
 
-  const result = await api.get("/api/sales/reports/by-salesperson", { params });
+  const result = await api.get("/api/v1/sales/reports/by-salesperson", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch salesperson report"));
   return result.data as SalespersonReportDto[];
 }
@@ -64,7 +64,7 @@ export async function fetchProfitabilityReport(startDate?: string, endDate?: str
   if (startDate) params.startDate = startDate;
   if (endDate) params.endDate = endDate;
 
-  const result = await api.get("/api/sales/reports/profitability", { params });
+  const result = await api.get("/api/v1/sales/reports/profitability", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch profitability report"));
   return result.data as ProfitabilityReportDto[];
 }

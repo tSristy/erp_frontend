@@ -41,15 +41,15 @@ const REPORT_CONFIGS: Record<string, any> = {
 };
 
 const DIMENSION_OPTIONS = [
-  { label: 'Project', value: 'PROJECT', api: '/api/finance/projects' },
-  { label: 'Loan', value: 'LOAN', api: '/api/finance/loans' },
-  { label: 'Internal Order', value: 'INTERNAL_ORDER', api: '/api/finance/internal-orders' },
-  { label: 'Letter of Credit', value: 'LETTER_OF_CREDIT', api: '/api/inventory/letters-of-credit' },
-  { label: 'Employee', value: 'EMPLOYEE', api: '/api/business-partners?role=EMPLOYEE' },
-  { label: 'Customer', value: 'CUSTOMER', api: '/api/business-partners?role=CUSTOMER' },
-  { label: 'Vendor', value: 'VENDOR', api: '/api/business-partners?role=VENDOR' },
-  { label: 'Cost Center', value: 'COST_CENTER', api: '/api/finance/cost-centers' },
-  { label: 'Profit Center', value: 'PROFIT_CENTER', api: '/api/finance/profit-centers' },
+  { label: 'Project', value: 'PROJECT', api: '/api/v1/finance/projects' },
+  { label: 'Loan', value: 'LOAN', api: '/api/v1/finance/loans' },
+  { label: 'Internal Order', value: 'INTERNAL_ORDER', api: '/api/v1/finance/internal-orders' },
+  { label: 'Letter of Credit', value: 'LETTER_OF_CREDIT', api: '/api/v1/inventory/letters-of-credit' },
+  { label: 'Employee', value: 'EMPLOYEE', api: '/api/v1/business-partners?role=EMPLOYEE' },
+  { label: 'Customer', value: 'CUSTOMER', api: '/api/v1/business-partners?role=CUSTOMER' },
+  { label: 'Vendor', value: 'VENDOR', api: '/api/v1/business-partners?role=VENDOR' },
+  { label: 'Cost Center', value: 'COST_CENTER', api: '/api/v1/finance/cost-centers' },
+  { label: 'Profit Center', value: 'PROFIT_CENTER', api: '/api/v1/finance/profit-centers' },
 ];
 
 export default function FinanceReportsPage() {

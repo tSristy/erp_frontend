@@ -5,8 +5,9 @@ import type {
   CostHeadPayload,
   CostHeadRecord,
 } from "@/types/inventory/cost-head";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/cost-heads";
+const BASE_PATH = "/api/v1/cost-heads";
 
 export const emptyCostHeadFormData: CostHeadFormData = {
   code: "",
@@ -127,13 +128,12 @@ export function buildCostHeadPayload(formData: CostHeadFormData): CostHeadPayloa
 }
 
 export async function fetchCostHeads(params: FetchCostHeadParams = {}): Promise<InventoryListResponse<CostHeadRecord>> {
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: params.page ?? 1,
-      limit: params.limit ?? 10,
-      search: params.search ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch cost heads"));

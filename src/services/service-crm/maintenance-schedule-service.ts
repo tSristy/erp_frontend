@@ -3,6 +3,7 @@ import type {
   MaintenanceScheduleFormData,
   MaintenanceScheduleRecord,
 } from "@/types/service-crm/maintenance-schedule";
+import { buildDedicatedSearchRequest, type DedicatedSearchParams } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/crm/service/maintenance-schedules";
 
@@ -12,6 +13,29 @@ function normalizeList(data: unknown): MaintenanceScheduleRecord[] {
     | MaintenanceScheduleRecord[];
   if (Array.isArray(payload)) return payload;
   return payload?.content || payload?.data || [];
+}
+
+export async function searchMaintenanceSchedules(
+  params: DedicatedSearchParams = {},
+): Promise<{ data: MaintenanceScheduleRecord[]; total: number }> {
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
+
+  if (!result.success) {
+    throw new Error(result.message || "Failed to fetch maintenance schedules");
+  }
+
+  const data = normalizeList(result.data);
+  const payload = result.data as { totalElements?: number; total?: number };
+
+  return {
+    data,
+    total: payload?.totalElements ?? payload?.total ?? data.length,
+  };
 }
 
 export async function fetchMaintenanceSchedules(): Promise<MaintenanceScheduleRecord[]> {

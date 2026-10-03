@@ -5,8 +5,9 @@ import type {
   BusinessPartnerPayload,
   BusinessPartnerRecord,
 } from "@/types/inventory/business-partner";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/business-partners";
+const BASE_PATH = "/api/v1/business-partners";
 
 export const emptyBusinessPartnerFormData: BusinessPartnerFormData = {
   code: "",
@@ -276,7 +277,12 @@ export function buildBusinessPartnerPayload(formData: BusinessPartnerFormData): 
 }
 
 export async function fetchBusinessPartners(params: FetchBusinessPartnerParams = {}): Promise<InventoryListResponse<BusinessPartnerRecord>> {
-  const result = await api.get(BASE_PATH, { params });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch business partners"));

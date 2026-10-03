@@ -6,6 +6,7 @@ import type {
   TaxSlabListResponse,
   TaxSlabPayload,
 } from "@/types/hr/tax-slab";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -89,7 +90,7 @@ function formatApiError(
   return result.message || fallback;
 }
 
-const BASE_PATH = "/api/hr/tax-slabs";
+const BASE_PATH = "/api/v1/hr/tax-slabs";
 
 export const emptyTaxSlabFormData: TaxSlabFormData = {
   fromAmount: "0",
@@ -143,15 +144,12 @@ export function buildTaxSlabPayload(formData: TaxSlabFormData): TaxSlabPayload {
 export async function fetchTaxSlabs(
   params: FetchTaxSlabParams = {},
 ): Promise<TaxSlabListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: toApiPage(params.page),
-      size,
-      limit: size,
-      search: params.search?.trim() ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch tax slabs"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapTaxSlabRecord), total: response.total };

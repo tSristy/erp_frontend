@@ -14,7 +14,7 @@ export default function TablesPage() {
   useEffect(() => {
     const fetchOrdersAndTables = async () => {
       try {
-        const response = await api.get("/api/pos/restaurant/orders");
+        const response = await api.get("/api/v1/pos/restaurant/orders");
         if (response.success) {
           const allOrders = response.data || [];
           const currentOrders = allOrders.filter((o: any) => o.status === "NEW" || o.status === "KOT_SENT" || o.status === "SERVED");

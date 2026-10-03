@@ -1,12 +1,12 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ServiceEstimateRecord } from "@/types/service-crm/service-estimate";
-import { fetchServiceEstimates } from "@/services/service-crm/service-estimate-service";
+import { searchServiceEstimates } from "@/services/service-crm/service-estimate-service";
 
 const columns: Column<ServiceEstimateRecord>[] = [
   {
@@ -83,49 +83,50 @@ export default function ServiceEstimatesPage() {
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
   useEffect(() => {
     let cancelled = false;
 
-    fetchServiceEstimates()
-      .then((records) => {
-        if (!cancelled) setData(records);
-      })
-      .catch((err) => {
+    async function loadRecords() {
+      try {
+        setLoading(true);
+        setError("");
+
+        const result = await searchServiceEstimates({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
+
+        if (!cancelled) {
+          setData(result.data);
+          setTotalItems(result.total);
+        }
+      } catch (err) {
         if (!cancelled) {
           setData([]);
+          setTotalItems(0);
           setError(
             err instanceof Error
               ? err.message
-              : "Failed to fetch service estimates.",
+              : "Failed to fetch records.",
           );
         }
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadRecords();
 
     return () => {
       cancelled = true;
     };
-  }, []);
-
-  const filteredData = useMemo(() => {
-    const term = searchTerm.trim().toLowerCase();
-    if (!term) return data;
-
-    return data.filter((record) =>
-      `${record.serviceOrderId ?? ""} ${record.totalLaborAmount} ${record.totalPartsAmount} ${record.status}`.toLowerCase().includes(term),
-    );
-  }, [data, searchTerm]);
-
-  const totalPages = Math.max(1, Math.ceil(filteredData.length / itemsPerPage));
-  const safePage = Math.min(currentPage, totalPages);
-  const pageData = filteredData.slice(
-    (safePage - 1) * itemsPerPage,
-    safePage * itemsPerPage,
-  );
+  }, [currentPage, searchTerm]);
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -178,11 +179,11 @@ export default function ServiceEstimatesPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={pageData}
-          currentPage={safePage}
-          totalPages={totalPages}
+          data={data}
+          currentPage={currentPage}
+          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
           onPageChange={setCurrentPage}
-          totalItems={filteredData.length}
+          totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(record) => router.push(`/service-crm/serviceestimates/${record.id}`)}
         />

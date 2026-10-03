@@ -48,7 +48,7 @@ export default function LoanForm({ mode = "create", id }: { mode?: FinanceFormMo
     async function loadOptions() {
       try {
         const { api } = await import("@/utils/api.service");
-        const res = await api.get("/api/finance/accounts?size=1000");
+        const res = await api.get("/api/v1/finance/accounts?size=1000");
         const items = res.data?.content || res.data || [];
         setAccountOptions(items.map((acc: any) => ({
           label: `${acc.name} (${acc.code})`,

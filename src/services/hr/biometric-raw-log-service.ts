@@ -1,5 +1,6 @@
 import { api } from "@/utils/api.service";
 import type { BiometricRawLogData, BiometricRawLogListResponse, FetchBiometricRawLogParams } from "@/types/hr/biometric-raw-log";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -71,7 +72,7 @@ function formatApiError(result: { status?: number; message?: string; error?: unk
   return result.message || fallback;
 }
 
-const BASE_PATH = "/api/hr/biometric-raw-logs";
+const BASE_PATH = "/api/v1/hr/biometric-raw-logs";
 
 function stringifyRaw(value: unknown): string {
   if (value === null || value === undefined) return "";
@@ -99,8 +100,12 @@ export function mapBiometricRawLogRecord(record: unknown): BiometricRawLogData {
 }
 
 export async function fetchBiometricRawLogs(params: FetchBiometricRawLogParams = {}): Promise<BiometricRawLogListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, { params: { page: toApiPage(params.page), size, limit: size, search: params.search?.trim() ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch biometric raw logs"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapBiometricRawLogRecord), total: response.total };

@@ -55,12 +55,12 @@ export default function HRReportsPage() {
 
   useEffect(() => {
     // Fetch filter lookups
-    api.get("/api/hr/departments?size=100").then(res => {
+    api.get("/api/v1/hr/departments?size=100").then(res => {
       if (res.success) {
         setDepartments(res.data?.content || res.data || []);
       }
     });
-    api.get("/api/hr/designations?size=100").then(res => {
+    api.get("/api/v1/hr/designations?size=100").then(res => {
       if (res.success) {
         setDesignations(res.data?.content || res.data || []);
       }

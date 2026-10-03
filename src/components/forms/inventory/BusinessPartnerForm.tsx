@@ -53,7 +53,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
   useEffect(() => {
     const fetchAccounts = async () => {
       try {
-        const res = await api.get("/api/finance/accounts");
+        const res = await api.get("/api/v1/finance/accounts");
         if (res.success) {
           setAccounts(res.data);
         }
@@ -64,7 +64,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
     fetchAccounts();
     const fetchTerritories = async () => {
       try {
-        const res = await api.get("/api/organizations/territories");
+        const res = await api.get("/api/v1/organizations/territories");
         if (res.success) {
           setTerritories(res.data);
         }

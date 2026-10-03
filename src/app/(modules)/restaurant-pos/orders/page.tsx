@@ -7,6 +7,9 @@ import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
 import { api } from "@/utils/api.service";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
+
+const BASE_PATH = "/api/v1/pos/restaurant/orders";
 
 const columns: Column<RestaurantOrderFormData>[] = [
   {
@@ -86,15 +89,33 @@ export default function RestaurantOrdersPage() {
     const fetchOrders = async () => {
       setLoading(true);
       try {
-        const response = await api.get("/api/pos/restaurant/orders");
+        const request = buildDedicatedSearchRequest(
+          BASE_PATH,
+          {
+            page: currentPage,
+            limit: itemsPerPage,
+            search: searchTerm,
+          },
+          currentPage,
+        );
+        const response = await api.get(request.endpoint, {
+          params: request.params,
+        });
+
         if (response.success) {
-          // Filter locally for search term
-          const allOrders = response.data || [];
-          const filtered = searchTerm 
-            ? allOrders.filter((o: any) => o.orderNo?.toLowerCase().includes(searchTerm.toLowerCase()))
-            : allOrders;
-          setData(filtered);
-          setTotalItems(filtered.length);
+          const payload = response.data as
+            | { content?: RestaurantOrderFormData[]; data?: RestaurantOrderFormData[]; totalElements?: number }
+            | RestaurantOrderFormData[];
+          const records = Array.isArray(payload)
+            ? payload
+            : payload?.content || payload?.data || [];
+
+          setData(records);
+          setTotalItems(
+            Array.isArray(payload)
+              ? payload.length
+              : payload?.totalElements ?? records.length,
+          );
         }
       } catch (error) {
         console.error(error);

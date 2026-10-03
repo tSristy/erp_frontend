@@ -1,8 +1,9 @@
 import { api } from "@/utils/api.service";
 import type { InventoryListResponse } from "@/types/inventory/inventory";
 import type { VendorDetailFormData, VendorDetailPayload, VendorDetailRecord } from "@/types/inventory/vendor-detail";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/vendor-details";
+const BASE_PATH = "/api/v1/vendor-details";
 
 export const emptyVendorDetailFormData: VendorDetailFormData = {
   partner: "",
@@ -171,7 +172,12 @@ export function buildVendorDetailPayload(formData: VendorDetailFormData): Vendor
 }
 
 export async function fetchVendorDetails(params: FetchVendorDetailParams = {}): Promise<InventoryListResponse<VendorDetailRecord>> {
-  const result = await api.get(BASE_PATH, { params: { page: params.page ?? 1, limit: params.limit ?? 10, search: params.search ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch vendor details"));
   const response = normalizeListResponse<unknown>(result.data);
   return { data: response.data.map(mapVendorDetailRecord), total: response.total };

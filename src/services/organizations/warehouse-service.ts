@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import { getCurrentCompanyId } from "@/utils/company-context";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 import type { InventoryListResponse } from "@/types/inventory/inventory";
 import type {
   WarehouseFormData,
@@ -8,7 +8,6 @@ import type {
 } from "@/types/organizations/warehouse";
 
 const BASE_PATH = "/api/v1/inventory/warehouses";
-const SEARCH_PATH = "/api/v1/inventory/warehouses/search";
 
 type FetchWarehouseParams = {
   page?: number;
@@ -308,22 +307,13 @@ export function buildWarehousePayload(formData: WarehouseFormData): WarehousePay
 }
 
 export async function fetchWarehouses(params: FetchWarehouseParams = {}): Promise<InventoryListResponse<WarehouseRecord>> {
-  const page = toApiPage(params.page);
-  const limit = params.limit ?? 10;
-  const search = params.search?.trim() ?? "";
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
 
-  const endpoint = search ? SEARCH_PATH : BASE_PATH;
-  const companyId = getCurrentCompanyId();
-
-  const result = await api.get(endpoint, {
-    params: {
-      page,
-      size: limit,
-      limit,
-      companyId,
-      ...(search ? { query: search } : {}),
-    },
-  });
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch warehouses"));

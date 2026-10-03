@@ -17,28 +17,13 @@ function getStatusVariant(status: string) {
   return status === "IN_PROGRESS" ? "blue" : "neutral";
 }
 
-function matchesSearch(record: ManufacturingOrderRecord, searchTerm: string) {
-  const normalizedSearch = searchTerm.trim().toLowerCase();
-  if (!normalizedSearch) return true;
-
-  return [
-    record.orderNo,
-    record.orderDate,
-    record.finishedGoodName,
-    record.finishedGoodSku,
-    record.bomLabel,
-    record.productionWarehouseName,
-    record.productionWarehouseCode,
-    record.status,
-  ].some((value) => String(value || "").toLowerCase().includes(normalizedSearch));
-}
-
 export default function ProductionCompletionPage() {
   const router = useRouter();
   const [data, setData] = useState<ManufacturingOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
 
   const loadRecords = useCallback(async () => {
@@ -46,8 +31,13 @@ export default function ProductionCompletionPage() {
       setLoading(true);
       setErrorMessage("");
 
-      const result = await fetchCompletableManufacturingOrders();
+      const result = await fetchCompletableManufacturingOrders({
+        page: currentPage,
+        limit: ITEMS_PER_PAGE,
+        search: searchTerm,
+      });
       setData(result.data);
+      setTotalItems(result.total);
     } catch (error) {
       console.error("Failed to load Production Completion orders:", error);
       setData([]);
@@ -59,27 +49,11 @@ export default function ProductionCompletionPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [currentPage, searchTerm]);
 
   useEffect(() => {
     loadRecords();
   }, [loadRecords]);
-
-  const filteredData = useMemo(
-    () => data.filter((record) => matchesSearch(record, searchTerm)),
-    [data, searchTerm],
-  );
-
-  const totalPages = Math.max(1, Math.ceil(filteredData.length / ITEMS_PER_PAGE));
-
-  useEffect(() => {
-    if (currentPage > totalPages) setCurrentPage(totalPages);
-  }, [currentPage, totalPages]);
-
-  const paginatedData = useMemo(() => {
-    const start = (currentPage - 1) * ITEMS_PER_PAGE;
-    return filteredData.slice(start, start + ITEMS_PER_PAGE);
-  }, [currentPage, filteredData]);
 
   const columns = useMemo<Column<ManufacturingOrderRecord>[]>(
     () => [
@@ -249,11 +223,11 @@ export default function ProductionCompletionPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={paginatedData}
+          data={data}
           currentPage={currentPage}
-          totalPages={totalPages}
+          totalPages={Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE))}
           onPageChange={setCurrentPage}
-          totalItems={filteredData.length}
+          totalItems={totalItems}
           itemsPerPage={ITEMS_PER_PAGE}
         />
       )}

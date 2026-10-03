@@ -1,5 +1,6 @@
 import { api } from "@/utils/api.service";
 import type { EmployeeIncrementData, EmployeeIncrementFormData, EmployeeIncrementListResponse, EmployeeIncrementPayload, FetchEmployeeIncrementParams } from "@/types/hr/employee-increment";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -60,7 +61,7 @@ function formatApiError(result: { status?: number; message?: string; error?: unk
   return result.message || fallback;
 }
 
-const BASE_PATH = "/api/hr/employee-increments";
+const BASE_PATH = "/api/v1/hr/employee-increments";
 export const emptyEmployeeIncrementFormData: EmployeeIncrementFormData = { employeeId: "", previousSalary: "0", newSalary: "0", incrementDate: "", remarks: "" };
 function getEndpoint(id:string|number){const value=String(id).trim();if(!value)throw new Error("Employee increment ID is required.");return `${BASE_PATH}/${encodeURIComponent(value)}`;}
 function salary(value: unknown){return toStringValue(value,"0");}
@@ -68,7 +69,12 @@ export function mapEmployeeIncrementRecord(record:unknown):EmployeeIncrementData
 export function mapEmployeeIncrementToFormData(record:unknown):EmployeeIncrementFormData{const item=mapEmployeeIncrementRecord(record);return{employeeId:item.employeeId?String(item.employeeId):"",previousSalary:String(item.previousSalary??"0"),newSalary:String(item.newSalary??"0"),incrementDate:item.incrementDate,remarks:item.remarks}}
 function parseMoney(value:string,label:string){const parsed=Number(value);if(!Number.isFinite(parsed)||parsed<0)throw new Error(`${label} must be a valid non-negative number.`);return parsed;}
 export function buildEmployeeIncrementPayload(formData:EmployeeIncrementFormData):EmployeeIncrementPayload{const employeeId=Number(formData.employeeId);const previousSalary=parseMoney(formData.previousSalary,"Previous salary");const newSalary=parseMoney(formData.newSalary,"New salary");const incrementDate=formData.incrementDate.trim();const remarks=formData.remarks.trim();if(!Number.isInteger(employeeId)||employeeId<=0)throw new Error("Employee is required.");if(!incrementDate)throw new Error("Increment date is required.");return{employeeId,previousSalary,newSalary,incrementDate,...(remarks?{remarks}:{})}}
-export async function fetchEmployeeIncrements(params:FetchEmployeeIncrementParams={}):Promise<EmployeeIncrementListResponse>{const size=Math.max(1,params.limit??10);const result=await api.get(BASE_PATH,{params:{page:toApiPage(params.page),size,limit:size,search:params.search?.trim()??""}});if(!result.success)throw new Error(formatApiError(result,"Failed to fetch employee increments"));const response=normalizeListResponse(result.data);return{data:response.records.map(mapEmployeeIncrementRecord),total:response.total}}
+export async function fetchEmployeeIncrements(params:FetchEmployeeIncrementParams={}):Promise<EmployeeIncrementListResponse>{
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );const size=Math.max(1,params.limit??10);const result=await api.get(request.endpoint, { params: request.params });if(!result.success)throw new Error(formatApiError(result,"Failed to fetch employee increments"));const response=normalizeListResponse(result.data);return{data:response.records.map(mapEmployeeIncrementRecord),total:response.total}}
 export async function getEmployeeIncrementById(id:string|number):Promise<EmployeeIncrementFormData>{const result=await api.get(getEndpoint(id));if(!result.success)throw new Error(formatApiError(result,"Failed to fetch employee increment"));return mapEmployeeIncrementToFormData(result.data)}
 export async function createEmployeeIncrement(data:EmployeeIncrementPayload){const result=await api.post(BASE_PATH,data);if(!result.success)throw new Error(formatApiError(result,"Failed to create employee increment"));return result.data}
 export async function updateEmployeeIncrement(id:string|number,data:EmployeeIncrementPayload){const result=await api.put(getEndpoint(id),data);if(!result.success)throw new Error(formatApiError(result,"Failed to update employee increment"));return result.data}

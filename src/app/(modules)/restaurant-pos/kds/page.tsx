@@ -11,7 +11,7 @@ export default function KitchenDisplaySystemPage() {
 
   const loadOrders = async () => {
     try {
-      const response = await api.get("/api/pos/restaurant/kots/pending");
+      const response = await api.get("/api/v1/pos/restaurant/kots/pending");
       if (response.success) {
         setOrders(response.data || []);
       }
@@ -29,7 +29,7 @@ export default function KitchenDisplaySystemPage() {
 
   const handleMarkAsServed = async (kot: any) => {
     try {
-      await api.post(`/api/pos/restaurant/kots/${kot.id}/serve`);
+      await api.post(`/api/v1/pos/restaurant/kots/${kot.id}/serve`);
       loadOrders(); // Optimistic reload
     } catch (e) {
       console.error(e);

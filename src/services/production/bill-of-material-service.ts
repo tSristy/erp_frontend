@@ -8,8 +8,9 @@ import type {
   BillOfMaterialRecord,
   BomItemFormData,
 } from "@/types/production/bill-of-material";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/production/bill-of-materials";
+const BASE_PATH = "/api/v1/production/bill-of-materials";
 const PRODUCT_PAGE_LIMIT = 500;
 
 type FetchBillOfMaterialParams = {
@@ -411,14 +412,13 @@ function enrichBillOfMaterialRecords(
 export async function fetchBillOfMaterials(
   params: FetchBillOfMaterialParams = {},
 ): Promise<BillOfMaterialListResponse> {
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
   const [result, productResult] = await Promise.all([
-    api.get(BASE_PATH, {
-      params: {
-        page: params.page ?? 1,
-        limit: params.limit ?? 10,
-        search: params.search ?? "",
-      },
-    }),
+    api.get(request.endpoint, { params: request.params }),
     fetchProducts({ page: 1, limit: PRODUCT_PAGE_LIMIT }),
   ]);
 

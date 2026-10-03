@@ -1,8 +1,9 @@
 import { api } from "@/utils/api.service";
 import type { InventoryListResponse } from "@/types/inventory/inventory";
 import type { LetterOfCreditFormData, LetterOfCreditPayload, LetterOfCreditRecord } from "@/types/inventory/letter-of-credit";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/inventory/letters-of-credit";
+const BASE_PATH = "/api/v1/inventory/letters-of-credit";
 
 type FetchLetterOfCreditParams = { page?: number; limit?: number; search?: string };
 
@@ -193,7 +194,12 @@ export function buildLetterOfCreditPayload(formData: LetterOfCreditFormData): Le
 }
 
 export async function fetchLetterOfCredits(params: FetchLetterOfCreditParams = {}): Promise<InventoryListResponse<LetterOfCreditRecord>> {
-  const result = await api.get(BASE_PATH, { params: { page: params.page ?? 1, limit: params.limit ?? 10, search: params.search ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch letters of credit"));
   const response = normalizeListResponse<unknown>(result.data);
   return { data: response.data.map(mapLetterOfCreditRecord), total: response.total };
@@ -232,7 +238,7 @@ export async function fetchLetterOfCreditOptions() {
 }
 
 export async function getPOsByLetterOfCredit(id: string | number) {
-  const result = await api.get(`/api/inventory/purchase-orders/by-lc/${id}`);
+  const result = await api.get(`/api/v1/inventory/purchase-orders/by-lc/${id}`);
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch linked purchase orders"));
   const response = normalizeListResponse<any>(result.data);
   return response.data;

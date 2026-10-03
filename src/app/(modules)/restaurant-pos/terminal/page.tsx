@@ -23,13 +23,13 @@ export default function TerminalPage() {
   useEffect(() => {
     const initData = async () => {
       try {
-        const prodRes = await api.get("/api/products");
+        const prodRes = await api.get("/api/v1/products");
         if (prodRes.success) {
           setProducts(prodRes.data || []);
         }
 
         if (orderId) {
-          const ordRes = await api.get(`/api/pos/restaurant/orders/${orderId}`);
+          const ordRes = await api.get(`/api/v1/pos/restaurant/orders/${orderId}`);
           if (ordRes.success && ordRes.data) {
             setOrder(ordRes.data);
           } else {
@@ -115,7 +115,7 @@ export default function TerminalPage() {
     try {
       let currentOrder = order;
       if (!currentOrder.id) {
-        const createRes = await api.post("/api/pos/restaurant/orders", order);
+        const createRes = await api.post("/api/v1/pos/restaurant/orders", order);
         if (createRes.success) currentOrder = createRes.data;
         else return;
       }
@@ -123,7 +123,7 @@ export default function TerminalPage() {
         .filter(d => !d.status || d.status === "PENDING")
         .map(d => d.id);
       if (unsentDetailIds.length > 0) {
-        await api.post(`/api/pos/restaurant/orders/${currentOrder.id}/kot`, unsentDetailIds);
+        await api.post(`/api/v1/pos/restaurant/orders/${currentOrder.id}/kot`, unsentDetailIds);
       }
       router.push("/restaurant-pos/tables");
     } catch (error) {
@@ -142,11 +142,11 @@ export default function TerminalPage() {
     try {
       let currentOrder = order;
       if (!currentOrder.id) {
-        const createRes = await api.post("/api/pos/restaurant/orders", order);
+        const createRes = await api.post("/api/v1/pos/restaurant/orders", order);
         if (createRes.success) currentOrder = createRes.data;
         else return;
       }
-      await api.post(`/api/pos/restaurant/orders/${currentOrder.id}/settle`);
+      await api.post(`/api/v1/pos/restaurant/orders/${currentOrder.id}/settle`);
       setShowSettlement(false);
       router.push("/restaurant-pos/tables");
     } catch (error) {

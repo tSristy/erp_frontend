@@ -3,6 +3,7 @@ import type {
   ServicePartsRequisitionFormData,
   ServicePartsRequisitionRecord,
 } from "@/types/service-crm/service-parts-requisition";
+import { buildDedicatedSearchRequest, type DedicatedSearchParams } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/crm/service/parts-requisitions";
 
@@ -15,6 +16,29 @@ function normalizeList(data: unknown): ServicePartsRequisitionRecord[] {
     | ServicePartsRequisitionRecord[];
   if (Array.isArray(payload)) return payload;
   return payload?.content || payload?.data || [];
+}
+
+export async function searchServicePartsRequisitions(
+  params: DedicatedSearchParams = {},
+): Promise<{ data: ServicePartsRequisitionRecord[]; total: number }> {
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
+
+  if (!result.success) {
+    throw new Error(result.message || "Failed to fetch parts requisitions");
+  }
+
+  const data = normalizeList(result.data);
+  const payload = result.data as { totalElements?: number; total?: number };
+
+  return {
+    data,
+    total: payload?.totalElements ?? payload?.total ?? data.length,
+  };
 }
 
 export async function fetchServicePartsRequisitions(): Promise<ServicePartsRequisitionRecord[]> {

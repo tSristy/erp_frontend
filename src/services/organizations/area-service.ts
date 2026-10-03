@@ -6,6 +6,7 @@ import type {
   AreaPayload,
   AreaRecord,
 } from "@/types/organizations/area";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
 
@@ -16,7 +17,6 @@ type FetchAreaParams = {
 };
 
 const BASE_PATH = "/api/v1/organization/areas";
-const SEARCH_PATH = "/api/v1/organization/areas/search";
 
 export const emptyAreaFormData: AreaFormData = {
   code: "",
@@ -170,18 +170,12 @@ export function buildAreaPayload(formData: AreaFormData): AreaPayload {
 }
 
 export async function fetchAreas(params: FetchAreaParams = {}): Promise<AreaListResponse> {
-  const pageSize = Math.max(1, params.limit ?? 10);
-  const search = params.search?.trim() ?? "";
-  const endpoint = search ? SEARCH_PATH : BASE_PATH;
-  
-  const result = await api.get(endpoint, {
-    params: {
-      page: toApiPage(params.page),
-      size: pageSize,
-      limit: pageSize,
-      ...(search ? { query: search } : {}),
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch areas"));
   const response = normalizeAreaListResponse(result.data);
   return { data: response.data.map(mapAreaRecord), total: response.total };

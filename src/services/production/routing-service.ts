@@ -1,23 +1,45 @@
 import { api } from "@/utils/api.service";
 import { type RoutingRecord, type RoutingFormData, emptyRoutingFormData } from "@/types/production/routing";
 import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+import { buildDedicatedSearchRequest, type DedicatedSearchParams } from "@/utils/dedicated-search";
 
 export { emptyRoutingFormData };
 
 const BASE_PATH = "/api/v1/production/routings";
 
-export async function fetchRoutings(): Promise<InventoryListResponse<RoutingRecord>> {
-  const result = await api.get(BASE_PATH);
+export async function fetchRoutings(
+  params: DedicatedSearchParams = {},
+): Promise<InventoryListResponse<RoutingRecord>> {
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
+
   if (!result.success) {
     throw new Error(result.message || "Failed to fetch Routings");
   }
-  const data = result.data as RoutingRecord[];
+
+  const payload = result.data as
+    | { content?: RoutingRecord[]; data?: RoutingRecord[]; totalElements?: number; totalPages?: number }
+    | RoutingRecord[];
+  const data = Array.isArray(payload)
+    ? payload
+    : payload?.content || payload?.data || [];
+  const total = Array.isArray(payload)
+    ? payload.length
+    : payload?.totalElements ?? data.length;
+  const pageSize = Math.max(1, Number(params.limit ?? params.size ?? 10));
+
   return {
     items: data,
-    total: data.length,
-    page: 1,
-    limit: data.length,
-    totalPages: 1,
+    total,
+    page: params.page ?? 1,
+    limit: pageSize,
+    totalPages: Array.isArray(payload)
+      ? Math.max(1, Math.ceil(total / pageSize))
+      : payload?.totalPages ?? Math.max(1, Math.ceil(total / pageSize)),
   };
 }
 

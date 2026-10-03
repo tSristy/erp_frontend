@@ -6,6 +6,7 @@ import type {
   RoleFormData,
   RolePayload,
 } from "@/types/identity-access/iam";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/security/roles";
 const PERMISSIONS_PATH = "/api/v1/security/permissions";
@@ -227,15 +228,12 @@ function normalizeAssignedPermissionCodes(
 export async function fetchRoles(
   params: FetchRoleParams = {},
 ): Promise<IamListResponse<RoleData>> {
-  const pageSize = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: toApiPage(params.page),
-      size: pageSize,
-      limit: pageSize,
-      search: params.search?.trim() ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(

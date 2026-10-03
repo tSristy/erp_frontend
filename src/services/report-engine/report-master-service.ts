@@ -1,7 +1,7 @@
 import { api } from '@/utils/api.service';
 import { ReportMasterFormData } from '@/types/report-engine/report-master';
 
-const BASE_PATH = '/api/report-engine/report-master';
+const BASE_PATH = '/api/v1/report-engine/report-master';
 
 export async function fetchReportMasters() {
   const result = await api.get(BASE_PATH);

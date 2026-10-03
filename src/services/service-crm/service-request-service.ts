@@ -1,5 +1,6 @@
 import { api } from "@/utils/api.service";
 import type { ServiceRequestFormData, ServiceRequestRecord } from "@/types/service-crm/service-request";
+import { buildDedicatedSearchRequest, type DedicatedSearchParams } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/crm/service/service-requests";
 
@@ -7,6 +8,29 @@ function normalizeList(data: unknown): ServiceRequestRecord[] {
   const payload = data as { content?: ServiceRequestRecord[]; data?: ServiceRequestRecord[] } | ServiceRequestRecord[];
   if (Array.isArray(payload)) return payload;
   return payload?.content || payload?.data || [];
+}
+
+export async function searchServiceRequests(
+  params: DedicatedSearchParams = {},
+): Promise<{ data: ServiceRequestRecord[]; total: number }> {
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
+
+  if (!result.success) {
+    throw new Error(result.message || "Failed to fetch service requests");
+  }
+
+  const data = normalizeList(result.data);
+  const payload = result.data as { totalElements?: number; total?: number };
+
+  return {
+    data,
+    total: payload?.totalElements ?? payload?.total ?? data.length,
+  };
 }
 
 export async function fetchServiceRequests(): Promise<ServiceRequestRecord[]> {

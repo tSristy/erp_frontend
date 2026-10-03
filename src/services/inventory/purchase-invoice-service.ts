@@ -1,8 +1,9 @@
 import { api } from "@/utils/api.service";
 import type { InventoryListResponse } from "@/types/inventory/inventory";
 import type { PurchaseInvoiceFormData, PurchaseInvoicePayload, PurchaseInvoiceRecord } from "@/types/inventory/purchase-invoice";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/inventory/purchase-invoices";
+const BASE_PATH = "/api/v1/inventory/purchase-invoices";
 
 type FetchPurchaseInvoiceParams = { page?: number; limit?: number; search?: string };
 
@@ -225,7 +226,12 @@ export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): 
 }
 
 export async function fetchPurchaseInvoices(params: FetchPurchaseInvoiceParams = {}): Promise<InventoryListResponse<PurchaseInvoiceRecord>> {
-  const result = await api.get(BASE_PATH, { params: { page: params.page ?? 1, limit: params.limit ?? 10, search: params.search ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch purchase invoices"));
   const response = normalizeListResponse<unknown>(result.data);
   return { data: response.data.map(mapPurchaseInvoiceRecord), total: response.total };

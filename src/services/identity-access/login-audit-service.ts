@@ -1,5 +1,6 @@
 import { api } from "@/utils/api.service";
 import type { IamListResponse } from "@/types/identity-access/iam";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 export interface LoginAuditRecord {
   id: number;
@@ -18,13 +19,12 @@ export async function fetchLoginAudits(params: {
   limit?: number;
   search?: string;
 } = {}): Promise<IamListResponse<LoginAuditRecord>> {
-  const result = await api.get(BASE_PATH, {
-    params: {
-      page: params.page ?? 1,
-      limit: params.limit ?? 10,
-      search: params.search ?? "",
-    },
-  });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    params.page ?? 1,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(result.message || "Failed to fetch Login Audits");

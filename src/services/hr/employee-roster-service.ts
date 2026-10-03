@@ -6,9 +6,10 @@ import type {
   EmployeeRosterPayload,
   FetchEmployeeRosterParams,
 } from "@/types/hr/employee-roster";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 type UnknownRecord = Record<string, unknown>;
-const BASE_PATH = "/api/hr/employee-rosters";
+const BASE_PATH = "/api/v1/hr/employee-rosters";
 
 export const emptyEmployeeRosterFormData: EmployeeRosterFormData = {
   employeeId: "",
@@ -92,8 +93,12 @@ export function buildEmployeeRosterPayload(formData: EmployeeRosterFormData): Em
   return { employeeId, dutyDate, shiftId, holiday: formData.holiday, weeklyOff: formData.weeklyOff };
 }
 export async function fetchEmployeeRosters(params: FetchEmployeeRosterParams = {}): Promise<EmployeeRosterListResponse> {
-  const size = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, { params: { page: toApiPage(params.page), size, limit: size, search: params.search?.trim() ?? "" } });
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    toApiPage(params.page),
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch employee rosters"));
   const response = normalizeListResponse(result.data);
   return { data: response.records.map(mapEmployeeRosterRecord), total: response.total };

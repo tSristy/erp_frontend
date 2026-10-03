@@ -20,7 +20,7 @@ export async function loginAction(
   const password = formData.get("password") as string;
   
   try {
-    const response = await api.post("/auth/login", {
+    const response = await api.post("/api/v1/auth/login", {
       username,
       password,
     });
@@ -85,7 +85,7 @@ async function buildContextInternal(
 ): Promise<ActionState> {
   let success = false;
   try {
-    const response = await api.post("/auth/context", 
+    const response = await api.post("/api/v1/auth/context", 
       { companyCode }, 
       { headers: { Authorization: `Bearer ${preAuthToken}` } }
     );
@@ -311,7 +311,7 @@ export async function logoutAction() {
     const cookieStore = await cookies();
     const token = cookieStore.get("accessToken")?.value;
     if (token) {
-      await api.post("/auth/logout", {}, { headers: { Authorization: `Bearer ${token}` } });
+      await api.post("/api/v1/auth/logout", {}, { headers: { Authorization: `Bearer ${token}` } });
     }
   } catch (error) {
     console.error("Logout backend failed", error);
