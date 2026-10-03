@@ -2,9 +2,23 @@ import { api } from '@/utils/api.service';
 import { ReportMasterFormData } from '@/types/report-engine/report-master';
 
 const BASE_PATH = '/api/v1/report-engine/report-master';
+const SEARCH_PATH = '/api/v1/report-engine/report-master/search';
 
-export async function fetchReportMasters() {
-  const result = await api.get(BASE_PATH);
+export async function fetchReportMasters(params: { page?: number; limit?: number; search?: string } = {}) {
+  const page = Math.max(0, (params.page ?? 1) - 1);
+  const limit = params.limit ?? 500;
+  const search = params.search?.trim() ?? "";
+  const endpoint = search ? SEARCH_PATH : BASE_PATH;
+
+  const result = await api.get(endpoint, {
+    params: {
+      page,
+      size: limit,
+      limit,
+      ...(search ? { q: search } : {}),
+    },
+  });
+
   if (!result.success) {
     throw new Error(result.message || 'Failed to fetch report masters');
   }

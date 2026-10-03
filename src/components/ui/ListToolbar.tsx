@@ -168,8 +168,8 @@ export default function ListToolbar<T>({
   searchPlaceholder = "Search...",
   records,
   filterLabels = [],
-  filterValues,
-  onFilterChange,
+  filterValues = {},
+  onFilterChange = () => {},
 }: ListToolbarProps<T>) {
   const optionMap = useMemo(() => {
     return Object.fromEntries(

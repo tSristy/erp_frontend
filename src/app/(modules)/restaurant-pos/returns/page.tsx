@@ -4,12 +4,10 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
 import { api } from "@/utils/api.service";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
-
-const BASE_PATH = "/api/v1/pos/restaurant/orders/returns";
 
 const columns: Column<RestaurantOrderFormData>[] = [
   {
@@ -77,33 +75,14 @@ export default function RestaurantReturnsPage() {
     const fetchReturns = async () => {
       setLoading(true);
       try {
-        const request = buildDedicatedSearchRequest(
-          BASE_PATH,
-          {
-            page: currentPage,
-            limit: itemsPerPage,
-            search: searchTerm,
-          },
-          currentPage,
-        );
-        const response = await api.get(request.endpoint, {
-          params: request.params,
-        });
-
+        const response = await api.get("/api/v1/pos/restaurant/orders/returns");
         if (response.success) {
-          const payload = response.data as
-            | { content?: RestaurantOrderFormData[]; data?: RestaurantOrderFormData[]; totalElements?: number }
-            | RestaurantOrderFormData[];
-          const records = Array.isArray(payload)
-            ? payload
-            : payload?.content || payload?.data || [];
-
-          setData(records);
-          setTotalItems(
-            Array.isArray(payload)
-              ? payload.length
-              : payload?.totalElements ?? records.length,
-          );
+          const allReturns = response.data || [];
+          const filtered = searchTerm 
+            ? allReturns.filter((o: any) => o.orderNo?.toLowerCase().includes(searchTerm.toLowerCase()))
+            : allReturns;
+          setData(filtered);
+          setTotalItems(filtered.length);
         }
       } catch (error) {
         console.error(error);
@@ -140,16 +119,17 @@ export default function RestaurantReturnsPage() {
         )}
       </div>
 
-      <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
-          placeholder="Search return transactions..."
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-red-600"
-        />
-      </div>
+      
+
+            <ListToolbar
+        searchValue={searchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
+          setCurrentPage(1);
+        }}
+        searchPlaceholder="Search refunds..."
+        records={data}
+      />
 
       {loading ? (
         <div className="py-5"><div className="z-50 h-1 w-full bg-gray-200"><div className="h-full bg-red-100" /></div></div>

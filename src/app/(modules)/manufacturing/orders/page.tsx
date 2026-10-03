@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ManufacturingOrderRecord } from "@/types/production/manufacturing-order";
 import {
@@ -122,7 +123,7 @@ export default function ManufacturingOrdersPage() {
   const canEdit = permissions.includes("manufacturing-edit");
   const canDelete = permissions.includes("manufacturing-delete");
 
-  const loadRecords = useCallback(async () => {
+    const loadRecords = useCallback(async () => {
     try {
       setLoading(true);
       setErrorMessage("");
@@ -132,18 +133,14 @@ export default function ManufacturingOrdersPage() {
         limit: itemsPerPage,
         search: searchTerm,
       });
-
+      
       setData(result.data);
-      setTotalItems(result.total);
+      setTotalItems(result.total || result.data.length);
     } catch (error) {
-      console.error("Failed to load Manufacturing Orders:", error);
+      console.error("Failed to load:", error);
       setData([]);
       setTotalItems(0);
-      setErrorMessage(
-        error instanceof Error
-          ? error.message
-          : "Failed to load Manufacturing Orders.",
-      );
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load.");
     } finally {
       setLoading(false);
     }
@@ -206,22 +203,7 @@ export default function ManufacturingOrdersPage() {
         )}
       </div>
 
-      <div className="relative mb-6">
-        <Search
-          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-          size={18}
-        />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-            setSearchTerm(event.target.value);
-            setCurrentPage(1);
-          }}
-          placeholder="Search by order, product, BOM or warehouse..."
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-indigo-400"
-        />
-      </div>
+      
 
       {errorMessage && (
         <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">

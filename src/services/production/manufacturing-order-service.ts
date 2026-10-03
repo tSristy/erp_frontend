@@ -17,7 +17,6 @@ import type {
   ManufacturingOrderStatus,
 } from "@/types/production/manufacturing-order";
 import { fetchRoutingOptions } from "@/services/production/routing-service";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/production/manufacturing-orders";
 const MASTER_DATA_LIMIT = 500;
@@ -433,13 +432,15 @@ async function fetchManufacturingOrderDisplayMasterData() {
 export async function fetchManufacturingOrders(
   params: FetchManufacturingOrderParams = {},
 ): Promise<ManufacturingOrderListResponse> {
-  const request = buildDedicatedSearchRequest(
-    BASE_PATH,
-    params,
-    params.page ?? 1,
-  );
   const [result, masterData] = await Promise.all([
-    api.get(request.endpoint, { params: request.params }),
+    api.get((params.search ?? "").trim() ? `${BASE_PATH}/search` : BASE_PATH, {
+      params: {
+        page: Math.max(0, (params.page ?? 1) - 1),
+        size: params.limit ?? 10,
+        limit: params.limit ?? 10,
+        ...((params.search ?? "").trim() ? { q: (params.search ?? "").trim() } : {}),
+      },
+    }),
     fetchManufacturingOrderDisplayMasterData(),
   ]);
 

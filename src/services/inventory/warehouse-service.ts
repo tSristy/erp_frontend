@@ -1,9 +1,10 @@
 import { api } from "@/utils/api.service";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
+import { getCurrentCompanyId } from "@/utils/company-context";
 import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type { WarehouseRecord } from "@/types/inventory/warehouse";
 
 const BASE_PATH = "/api/v1/inventory/warehouses";
+const SEARCH_PATH = "/api/v1/inventory/warehouses/search";
 
 type FetchWarehouseParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;
@@ -95,13 +96,21 @@ export function mapWarehouseRecord(record: unknown, index = 0): WarehouseRecord 
 }
 
 export async function fetchWarehouses(params: FetchWarehouseParams = {}): Promise<InventoryListResponse<WarehouseRecord>> {
-  const request = buildDedicatedSearchRequest(
-    BASE_PATH,
-    { ...params, limit: params.limit ?? 500 },
-    toApiPage(params.page),
-  );
+  const page = toApiPage(params.page);
+  const limit = params.limit ?? 500;
+  const search = params.search?.trim() ?? "";
+  const endpoint = search ? SEARCH_PATH : BASE_PATH;
+  const companyId = getCurrentCompanyId();
 
-  const result = await api.get(request.endpoint, { params: request.params });
+  const result = await api.get(endpoint, {
+    params: {
+      page,
+      size: limit,
+      limit,
+      companyId,
+      ...(search ? { query: search } : {}),
+    },
+  });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch warehouses"));
 
   const response = normalizeListResponse<unknown>(result.data);

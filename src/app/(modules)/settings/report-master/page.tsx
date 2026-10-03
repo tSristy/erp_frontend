@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { fetchReportMasters, deleteReportMaster } from "@/services/report-engine/report-master-service";
 import { DataTable, type Column } from "@/components/ui/DataTable";
+import ListToolbar from "@/components/ui/ListToolbar";
 import Link from "next/link";
 import { Plus, Edit2, Trash2 } from "lucide-react";
 import { ReportMasterFormData } from "@/types/report-engine/report-master";
@@ -12,23 +13,39 @@ export default function ReportMasterListPage() {
   const [loading, setLoading] = useState(true);
   
   const [currentPage, setCurrentPage] = useState(1);
+  const [totalItems, setTotalItems] = useState(0);
+  const [searchTerm, setSearchTerm] = useState("");
+  const [debouncedSearchTerm, setDebouncedSearchTerm] = useState("");
   const itemsPerPage = 10;
   
   useEffect(() => {
-    loadData();
-  }, []);
+    const timeoutId = window.setTimeout(() => {
+      setDebouncedSearchTerm(searchTerm.trim());
+      setCurrentPage(1);
+    }, 350);
+    return () => window.clearTimeout(timeoutId);
+  }, [searchTerm]);
 
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await fetchReportMasters();
+      const res = await fetchReportMasters({
+        page: currentPage,
+        limit: itemsPerPage,
+        search: debouncedSearchTerm
+      });
       setData(res.data);
+      setTotalItems(res.total);
     } catch (err) {
       console.error(err);
     } finally {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    loadData();
+  }, [currentPage, debouncedSearchTerm]);
 
   const handleDelete = async (id: number) => {
     if (!confirm("Are you sure you want to delete this report definition?")) return;
@@ -74,8 +91,8 @@ export default function ReportMasterListPage() {
     },
   ];
 
-  const paginatedData = data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
-  const totalPages = Math.max(1, Math.ceil(data.length / itemsPerPage));
+  const paginatedData = data;
+  const totalPages = Math.max(1, Math.ceil(totalItems / itemsPerPage));
 
   return (
     <div className="min-h-screen bg-slate-50 p-8 font-sans">
@@ -93,6 +110,15 @@ export default function ReportMasterListPage() {
           </Link>
         </div>
 
+                <ListToolbar
+          searchValue={searchTerm}
+          onSearchChange={(value) => {
+            setSearchTerm(value);
+            setCurrentPage(1);
+          }}
+          searchPlaceholder="Search reports by code, title..."
+        />
+
         <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden">
           {loading ? (
             <div className="p-12 flex justify-center">
@@ -105,7 +131,7 @@ export default function ReportMasterListPage() {
               currentPage={currentPage}
               totalPages={totalPages}
               onPageChange={setCurrentPage}
-              totalItems={data.length}
+              totalItems={totalItems}
               itemsPerPage={itemsPerPage}
             />
           )}

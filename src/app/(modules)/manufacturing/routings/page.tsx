@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { RoutingRecord } from "@/types/production/routing";
 import { deleteRouting, fetchRoutings } from "@/services/production/routing-service";
@@ -51,7 +52,7 @@ export default function RoutingsPage() {
   const canEdit = true;
   const canDelete = true;
 
-  const loadRecords = useCallback(async () => {
+    const loadRecords = useCallback(async () => {
     try {
       setLoading(true);
       setErrorMessage("");
@@ -61,14 +62,14 @@ export default function RoutingsPage() {
         limit: itemsPerPage,
         search: searchTerm,
       });
-
+      
       setData(result.items);
       setTotalItems(result.total);
     } catch (error) {
-      console.error("Failed to load Routings:", error);
+      console.error("Failed to load:", error);
       setData([]);
       setTotalItems(0);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to load Routings.");
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load.");
     } finally {
       setLoading(false);
     }
@@ -124,22 +125,7 @@ export default function RoutingsPage() {
         )}
       </div>
 
-      <div className="relative mb-6">
-        <Search
-          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-          size={18}
-        />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(e) => {
-            setSearchTerm(e.target.value);
-            setCurrentPage(1);
-          }}
-          placeholder="Search by name..."
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-indigo-400"
-        />
-      </div>
+      
 
       {errorMessage && (
         <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">

@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
-import { searchLoyaltyProfiles } from "@/services/sales-crm/loyalty-service";
+import { fetchLoyaltyProfiles } from "@/services/sales-crm/loyalty-service";
 
 const columns: Column<LoyaltyProfileRecord>[] = [
   {
@@ -77,44 +78,30 @@ export default function LoyaltyPage() {
   useEffect(() => {
     let cancelled = false;
 
-    async function loadRecords() {
-      try {
-        setLoading(true);
-        setError("");
-
-        const result = await searchLoyaltyProfiles({
-          page: currentPage,
-          limit: itemsPerPage,
-          search: searchTerm,
-        });
-
-        if (!cancelled) {
-          setData(result.data);
-          setTotalItems(result.total);
-        }
-      } catch (err) {
+    fetchLoyaltyProfiles()
+      .then((records) => {
+        if (!cancelled) setData(records);
+      })
+      .catch((err) => {
         if (!cancelled) {
           setData([]);
-          setTotalItems(0);
           setError(
             err instanceof Error
               ? err.message
-              : "Failed to fetch records.",
+              : "Failed to fetch loyalty profiles.",
           );
         }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void loadRecords();
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
 
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, []);
+
+
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -159,6 +146,16 @@ export default function LoyaltyPage() {
           className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
         />
       </div>
+
+            <ListToolbar
+        searchValue={searchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
+          setCurrentPage(1);
+        }}
+        searchPlaceholder="Search loyalty profiles..."
+        records={data}
+      />
 
       {loading ? (
         <div className="rounded-2xl border border-slate-100 bg-white px-6 py-20 text-center text-sm text-slate-400 shadow-sm">

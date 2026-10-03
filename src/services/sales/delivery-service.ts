@@ -9,12 +9,11 @@ import type {
   DeliveryRecord,
   DeliverySelectOption,
 } from "@/types/sales/delivery";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/deliveries";
-const SALES_ORDERS_PATH = "/api/v1/sales-orders";
-const BATCHES_PATH = "/api/v1/batches";
-const PRODUCTS_PATH = "/api/v1/products";
+const BASE_PATH = "/api/v1/sales/deliveries";
+const SALES_ORDERS_PATH = "/api/v1/sales/orders";
+const BATCHES_PATH = "/api/batches";
+const PRODUCTS_PATH = "/api/products";
 
 type FetchDeliveryParams = {
   page?: number;
@@ -423,12 +422,11 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
 }
 
 export async function fetchDeliveries(params: FetchDeliveryParams = {}): Promise<DeliveryListResponse<DeliveryRecord>> {
-  const request = buildDedicatedSearchRequest(
-    BASE_PATH,
-    params,
-    toApiPage(params.page),
-  );
-  const result = await api.get(request.endpoint, { params: request.params });
+  const page = toApiPage(params.page);
+  const limit = params.limit ?? 10;
+  const search = params.search ?? "";
+
+  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch deliveries"));
 
   const response = normalizeListResponse<unknown>(result.data);

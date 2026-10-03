@@ -83,7 +83,7 @@ function extractObject<T>(response: any): T {
  * ========================================================= */
 
 export async function fetchFinishedGoods(): Promise<SelectOption[]> {
-  const response = await api.get("/api/v1/inventory/products", {
+  const response = await api.get("/inventory/products", {
     params: {
       type: "FINISHED_GOOD",
     },
@@ -98,7 +98,7 @@ export async function fetchFinishedGoods(): Promise<SelectOption[]> {
 }
 
 export async function fetchRawMaterials(): Promise<SelectOption[]> {
-  const response = await api.get("/api/v1/inventory/products", {
+  const response = await api.get("/inventory/products", {
     params: {
       type: "RAW_MATERIAL",
     },
@@ -117,7 +117,7 @@ export async function fetchRawMaterials(): Promise<SelectOption[]> {
  * ========================================================= */
 
 export async function fetchWarehouses(): Promise<SelectOption[]> {
-  const response = await api.get("/api/v1/inventory/warehouses");
+  const response = await api.get("/inventory/warehouses");
 
   const warehouses =
     extractArray<WarehouseDTO>(response);
@@ -216,12 +216,16 @@ export async function fetchBomDropdown(): Promise<SelectOption[]> {
 export async function fetchManufacturingOrders(
   params?: Record<string, any>
 ): Promise<ManufacturingOrderFormData[]> {
-  const response = await api.get(
-    "/api/v1/production/manufacturing-orders",
-    {
-      params,
-    }
-  );
+  const search = params?.search?.trim() ?? "";
+  const endpoint = search ? "/api/v1/production/manufacturing-orders/search" : "/api/v1/production/manufacturing-orders";
+  const apiParams = {
+    ...params,
+    page: Math.max(0, (params?.page ?? 1) - 1),
+    size: params?.limit ?? 10,
+    ...(search ? { q: search } : {})
+  };
+  delete apiParams.search;
+  const response = await api.get(endpoint, { params: apiParams });
 
   return extractArray<ManufacturingOrderFormData>(
     response

@@ -10,10 +10,9 @@ import type {
   SalesOrderRecord,
   SalesOrderSelectOption,
 } from "@/types/sales/sales-order";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/sales-orders";
-const SALES_QUOTATIONS_PATH = "/api/v1/sales-quotations";
+const BASE_PATH = "/api/v1/sales/orders";
+const SALES_QUOTATIONS_PATH = "/api/v1/sales/quotations";
 
 type FetchSalesOrderParams = {
   page?: number;
@@ -356,12 +355,11 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
 }
 
 export async function fetchSalesOrders(params: FetchSalesOrderParams = {}): Promise<SalesOrderListResponse<SalesOrderRecord>> {
-  const request = buildDedicatedSearchRequest(
-    BASE_PATH,
-    params,
-    toApiPage(params.page),
-  );
-  const result = await api.get(request.endpoint, { params: request.params });
+  const page = toApiPage(params.page);
+  const limit = params.limit ?? 10;
+  const search = params.search ?? "";
+
+  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch sales orders"));
 
   const response = normalizeListResponse<unknown>(result.data);

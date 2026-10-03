@@ -10,9 +10,8 @@ import type {
   SalesQuotationRecord,
   SalesQuotationSelectOption,
 } from "@/types/sales/sales-quotation";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/sales-quotations";
+const BASE_PATH = "/api/v1/sales/quotations";
 
 type FetchSalesQuotationParams = {
   page?: number;
@@ -313,12 +312,11 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
 }
 
 export async function fetchSalesQuotations(params: FetchSalesQuotationParams = {}): Promise<SalesQuotationListResponse<SalesQuotationRecord>> {
-  const request = buildDedicatedSearchRequest(
-    BASE_PATH,
-    params,
-    toApiPage(params.page),
-  );
-  const result = await api.get(request.endpoint, { params: request.params });
+  const page = toApiPage(params.page);
+  const limit = params.limit ?? 10;
+  const search = params.search ?? "";
+
+  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch sales quotations"));
 
   const response = normalizeListResponse<unknown>(result.data);

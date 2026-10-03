@@ -18,7 +18,6 @@ import type {
   RetailTransactionType,
   RetailWarehouseOption,
 } from "@/types/retail-pos/retail-transaction";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/pos/retail/transactions";
 const WALK_IN_CUSTOMER = "WALK_IN";
@@ -1112,13 +1111,21 @@ function enrichRetailTransactionFormData(
 export async function fetchRetailTransactions(
   params: FetchRetailTransactionParams = {},
 ): Promise<RetailTransactionListResponse<RetailTransactionRecord>> {
-  const request = buildDedicatedSearchRequest(
-    BASE_PATH,
-    params,
-    toApiPage(params.page),
-  );
+  const page = toApiPage(params.page);
+  const limit = params.limit ?? 10;
+  const search = params.search ?? "";
+
+  const endpoint = search ? `${BASE_PATH}/search` : BASE_PATH;
   const [result, dependencies] = await Promise.all([
-    api.get(request.endpoint, { params: request.params }),
+    api.get(endpoint, {
+      params: {
+        page,
+        size: limit,
+        limit,
+        transactionType: params.transactionType,
+        ...(search ? { q: search } : {}),
+      },
+    }),
     fetchRetailTransactionLookups(),
   ]);
 

@@ -5,7 +5,6 @@ import type {
   BatchPayload,
   BatchRecord,
 } from "@/types/inventory/batch";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 const BASE_PATH = "/api/v1/inventory/batches";
 export const emptyBatchFormData: BatchFormData = {
   batchNo: "",
@@ -128,12 +127,7 @@ export function buildBatchPayload(formData: BatchFormData): BatchPayload {
 }
 
 export async function fetchBatches(params: FetchBatchParams = {}): Promise<InventoryListResponse<BatchRecord>> {
-  const request = buildDedicatedSearchRequest(
-    BASE_PATH,
-    params,
-    params.page ?? 1,
-  );
-  const result = await api.get(request.endpoint, { params: request.params });
+  const result = await api.get(BASE_PATH, { params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch batches"));

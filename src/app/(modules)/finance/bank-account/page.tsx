@@ -5,6 +5,8 @@ import Link from "next/link";
 import { Plus, Search, Edit, Trash2, Library, ChevronLeft, ChevronRight } from "lucide-react";
 import { fetchBankAccounts, deleteBankAccount } from "@/services/finance/bank-account-service";
 import type { BankAccountRecord } from "@/types/finance/bank-account";
+import ListToolbar from "@/components/ui/ListToolbar";
+import { useRouter } from "next/navigation";
 
 export default function BankAccountListPage() {
   const [records, setRecords] = useState<BankAccountRecord[]>([]);
@@ -55,6 +57,7 @@ export default function BankAccountListPage() {
     }
   };
 
+
   return (
     <div className="min-h-screen bg-slate-50/50 px-8 py-10 font-sans">
       <div className="mb-8 flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
@@ -77,6 +80,15 @@ export default function BankAccountListPage() {
       </div>
 
       <div className="rounded-2xl border border-slate-100 bg-white shadow-sm shadow-slate-100/50">
+              <ListToolbar
+        searchValue={searchTerm}
+        onSearchChange={(value) => {
+          setSearchTerm(value);
+          setCurrentPage(1);
+        }}
+        searchPlaceholder="Search banks or accounts..."
+        records={records}
+      />
         <div className="flex items-center gap-4 border-b border-slate-100 p-4">
           <div className="relative flex-1 sm:max-w-xs">
             <Search

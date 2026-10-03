@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
+import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
 import { api } from "@/utils/api.service";
@@ -124,7 +125,7 @@ export default function RestaurantOrdersPage() {
       }
     };
     fetchOrders();
-  }, [currentPage, searchTerm]);
+  }, [currentPage, itemsPerPage, searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     const params = new URLSearchParams({ mode });
@@ -168,19 +169,7 @@ export default function RestaurantOrdersPage() {
         )}
       </div>
 
-      <div className="relative mb-6">
-        <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-        <input
-          type="text"
-          value={searchTerm}
-          onChange={(event) => {
-            setSearchTerm(event.target.value);
-            setCurrentPage(1);
-          }}
-          placeholder="Search restaurant orders..."
-          className="w-full max-w-lg rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue"
-        />
-      </div>
+      
 
       {loading ? (
         <div className="py-5">

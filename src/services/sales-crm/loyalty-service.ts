@@ -1,36 +1,12 @@
 import { api } from "@/utils/api.service";
 import type { LoyaltyProfileFormData, LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
-import { buildDedicatedSearchRequest, type DedicatedSearchParams } from "@/utils/dedicated-search";
 
-const BASE_PATH = "/api/v1/crm/loyalty/profiles";
+const BASE_PATH = "/api/v1/crm/loyalty";
 
 function normalizeList(data: unknown): LoyaltyProfileRecord[] {
   const payload = data as { content?: LoyaltyProfileRecord[]; data?: LoyaltyProfileRecord[] } | LoyaltyProfileRecord[];
   if (Array.isArray(payload)) return payload;
   return payload?.content || payload?.data || [];
-}
-
-export async function searchLoyaltyProfiles(
-  params: DedicatedSearchParams = {},
-): Promise<{ data: LoyaltyProfileRecord[]; total: number }> {
-  const request = buildDedicatedSearchRequest(
-    BASE_PATH,
-    params,
-    params.page ?? 1,
-  );
-  const result = await api.get(request.endpoint, { params: request.params });
-
-  if (!result.success) {
-    throw new Error(result.message || "Failed to fetch loyalty profiles");
-  }
-
-  const data = normalizeList(result.data);
-  const payload = result.data as { totalElements?: number; total?: number };
-
-  return {
-    data,
-    total: payload?.totalElements ?? payload?.total ?? data.length,
-  };
 }
 
 export async function fetchLoyaltyProfiles(): Promise<LoyaltyProfileRecord[]> {

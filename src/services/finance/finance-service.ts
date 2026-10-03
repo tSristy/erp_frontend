@@ -1,5 +1,4 @@
 import { api } from "@/utils/api.service";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 import type {
   AccountBalanceData,
@@ -368,41 +367,8 @@ export async function fetchAccountBalances(
   return filterAndPaginate(accountBalanceListSeed, params);
 }
 
-const FISCAL_YEAR_BASE_PATH = "/api/v1/finance/fiscal-years";
-
-export async function fetchFiscalYears(
-  params: FetchFinanceParams,
-): Promise<FinanceListResponse<FiscalYearData>> {
-  const request = buildDedicatedSearchRequest(
-    FISCAL_YEAR_BASE_PATH,
-    params,
-    params.page,
-  );
-  const result = await api.get(request.endpoint, { params: request.params });
-  const payload = result.data as
-    | { content?: Record<string, unknown>[]; data?: Record<string, unknown>[]; totalElements?: number }
-    | Record<string, unknown>[];
-  const records = Array.isArray(payload)
-    ? payload
-    : payload?.content || payload?.data || [];
-  const data = records.map((record) => ({
-    id: Number(record.id ?? 0),
-    yearCode: String(record.yearCode ?? ""),
-    startDate: String(record.startDate ?? ""),
-    endDate: String(record.endDate ?? ""),
-    active: Boolean(record.active),
-    closed: Boolean(record.closed),
-    totalPeriods: Array.isArray(record.lines)
-      ? record.lines.length
-      : Number(record.totalPeriods ?? 0),
-  }));
-
-  return {
-    data,
-    total: Array.isArray(payload)
-      ? data.length
-      : payload?.totalElements ?? data.length,
-  };
+export async function fetchFiscalYears(params: FetchFinanceParams): Promise<FinanceListResponse<FiscalYearData>> {
+  return filterAndPaginate(fiscalYearListSeed, params);
 }
 
 export async function fetchJournalEntries(
@@ -411,34 +377,18 @@ export async function fetchJournalEntries(
   return filterAndPaginate(journalEntryListSeed, params);
 }
 
-const STATEMENT_SETUP_BASE_PATH = "/api/v1/finance/statement-setups";
-
 export async function fetchStatementSetups(
   params: FetchFinanceParams,
 ): Promise<FinanceListResponse<StatementSetupData>> {
-  const request = buildDedicatedSearchRequest(
-    STATEMENT_SETUP_BASE_PATH,
-    params,
-    params.page,
-  );
-  const result = await api.get(request.endpoint, { params: request.params });
-  const payload = result.data as
-    | { content?: StatementSetupData[]; data?: StatementSetupData[]; totalElements?: number }
-    | StatementSetupData[];
-  const data = Array.isArray(payload)
-    ? payload
-    : payload?.content || payload?.data || [];
-
+  const { data } = await api.get('/api/v1/finance/statement-setups', { params });
   return {
-    data,
-    total: Array.isArray(payload)
-      ? payload.length
-      : payload?.totalElements ?? data.length,
+    data: data,
+    total: data.length
   };
 }
 
 export async function fetchStatementSetupById(id: string | number): Promise<StatementSetupFormData> {
-  const { data } = await api.get(`${STATEMENT_SETUP_BASE_PATH}/${id}`);
+  const { data } = await api.get(`/api/finance/statement-setups/${id}`);
   
   if (data.accounts && Array.isArray(data.accounts)) {
     data.accounts = data.accounts.map((row: any) => ({
@@ -470,12 +420,12 @@ export async function updateStatementSetup(id: string | number, payload: Stateme
       account: { id: parseInt(row.account) }
     }));
   }
-  const { data } = await api.put(`/api/v1/finance/statement-setups/${id}`, formattedPayload);
+  const { data } = await api.put(`/api/finance/statement-setups/${id}`, formattedPayload);
   return data;
 }
 
 export async function deleteStatementSetup(id: string | number): Promise<void> {
-  await api.delete(`/api/v1/finance/statement-setups/${id}`);
+  await api.delete(`/api/finance/statement-setups/${id}`);
 }
 
 
