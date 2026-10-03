@@ -1,0 +1,23 @@
+--- src/main/java/org/enterprise/organization/mapper/OrganizationMapper.java
++++ src/main/java/org/enterprise/organization/mapper/OrganizationMapper.java
+@@ -3,6 +3,7 @@
+ import org.mapstruct.Mapper;
++import org.mapstruct.Mapping;
+ import java.util.List;
+ import org.enterprise.organization.entity.*;
+ import org.enterprise.organization.dto.*;
+ 
+ @Mapper(componentModel = "spring")
+ public interface OrganizationMapper {
+     Company toEntity(CompanyDto dto);
+     CompanyDto toDto(Company entity);
+     List<CompanyDto> toDtoListCompany(List<Company> entityList);
++
++    @Mapping(target = "company.id", source = "companyId")
++    Branch toEntity(BranchDto dto);
++
++    @Mapping(target = "companyId", source = "company.id")
++    BranchDto toDto(Branch entity);
++
++    List<BranchDto> toDtoListBranch(List<Branch> entityList);
+ }

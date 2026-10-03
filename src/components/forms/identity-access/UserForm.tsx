@@ -223,8 +223,8 @@ export default function UserForm({ mode = "create", id = null }: UserFormProps) 
 
     try {
       const url = isEditMode 
-        ? `${API_CONFIG.baseUrl}/api/identity-access/users/${id}`
-        : `${API_CONFIG.baseUrl}/api/identity-access/users`;
+        ? `${API_CONFIG.baseUrl}/api/v1/security/users/${id}`
+        : `${API_CONFIG.baseUrl}/api/v1/security/users`;
         
       const response = await fetch(url, {
         method: isEditMode ? 'PUT' : 'POST',

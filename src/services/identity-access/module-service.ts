@@ -7,7 +7,7 @@ import type {
   IamSelectOption,
 } from "@/types/identity-access/iam";
 
-const BASE_PATH = "/api/modules";
+const BASE_PATH = "/api/v1/security/modules";
 
 type UnknownRecord = Record<string, unknown>;
 

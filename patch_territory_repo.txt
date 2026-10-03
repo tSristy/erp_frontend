@@ -1,0 +1,11 @@
+--- src/main/java/org/enterprise/organization/repository/TerritoryRepository.java
++++ src/main/java/org/enterprise/organization/repository/TerritoryRepository.java
+@@ -2,6 +2,7 @@
+ 
+ import org.enterprise.organization.entity.Territory;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+ 
+-public interface TerritoryRepository extends JpaRepository<Territory, Long> {
++public interface TerritoryRepository extends JpaRepository<Territory, Long>, JpaSpecificationExecutor<Territory> {
+ }

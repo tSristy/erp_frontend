@@ -15,8 +15,8 @@ import type {
   UserStatus,
 } from "@/types/identity-access/iam";
 
-const BASE_PATH = "/api/identity-access/users";
-const ROLES_PATH = "/api/identity-access/roles";
+const BASE_PATH = "/api/v1/security/users";
+const ROLES_PATH = "/api/v1/security/roles";
 
 type UnknownRecord = Record<string, unknown>;
 

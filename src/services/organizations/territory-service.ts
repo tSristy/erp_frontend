@@ -15,7 +15,8 @@ type FetchTerritoryParams = {
   search?: string;
 };
 
-const BASE_PATH = "/api/organization/territories";
+const BASE_PATH = "/api/v1/organization/territories";
+const SEARCH_PATH = "/api/v1/organization/territories/search";
 
 export const emptyTerritoryFormData: TerritoryFormData = {
   code: "",
@@ -180,12 +181,15 @@ export async function fetchTerritories(
   params: FetchTerritoryParams = {},
 ): Promise<TerritoryListResponse> {
   const pageSize = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
+  const search = params.search?.trim() ?? "";
+  const endpoint = search ? SEARCH_PATH : BASE_PATH;
+  
+  const result = await api.get(endpoint, {
     params: {
       page: toApiPage(params.page),
       size: pageSize,
       limit: pageSize,
-      search: params.search?.trim() ?? "",
+      ...(search ? { query: search } : {}),
     },
   });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch territories"));

@@ -6,7 +6,7 @@ import type {
   MenuPayload,
 } from "@/types/identity-access/iam";
 
-const BASE_PATH = "/api/menus";
+const BASE_PATH = "/api/v1/security/menus";
 
 type UnknownRecord = Record<string, unknown>;
 

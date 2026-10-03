@@ -7,8 +7,8 @@ import type {
   PermissionPayload,
 } from "@/types/identity-access/iam";
 
-const BASE_PATH = "/api/identity-access/permissions";
-const MODULES_PATH = "/api/modules";
+const BASE_PATH = "/api/v1/security/permissions";
+const MODULES_PATH = "/api/v1/security/modules";
 
 type UnknownRecord = Record<string, unknown>;
 

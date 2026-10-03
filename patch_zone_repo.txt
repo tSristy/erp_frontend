@@ -1,0 +1,11 @@
+--- src/main/java/org/enterprise/organization/repository/ZoneRepository.java
++++ src/main/java/org/enterprise/organization/repository/ZoneRepository.java
+@@ -2,6 +2,7 @@
+ 
+ import org.enterprise.organization.entity.Zone;
+ import org.springframework.data.jpa.repository.JpaRepository;
++import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+ 
+-public interface ZoneRepository extends JpaRepository<Zone, Long> {
++public interface ZoneRepository extends JpaRepository<Zone, Long>, JpaSpecificationExecutor<Zone> {
+ }

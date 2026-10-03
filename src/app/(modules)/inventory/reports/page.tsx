@@ -60,7 +60,7 @@ export default function InventoryReportsPage() {
 
   useEffect(() => {
     // Fetch filter lookups
-    api.get("/api/organization/companies?size=100").then(res => {
+    api.get("/api/v1/organization/companies?size=100").then(res => {
       if (res.success) {
         // Handle paginated response structure from CompanyController
         setCompanies(res.data.content || res.data || []);

@@ -1,0 +1,8 @@
+@@ -16,6 +16,7 @@
+ };
+ 
+ const BASE_PATH = "/api/v1/organization/zones";
++const SEARCH_PATH = "/api/v1/organization/zones/search";
+ 
+ export const emptyZoneFormData: ZoneFormData = {
+   code: "",

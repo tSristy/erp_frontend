@@ -25,7 +25,7 @@ export interface FetchSystemAuditsResponse {
 export async function fetchSystemAudits(params: FetchSystemAuditsParams = {}): Promise<FetchSystemAuditsResponse> {
   // Simple fetch, returning all and letting frontend handle basic pagination for now
   // since the backend controller currently returns all records without pagination
-  const res = await api.get("/api/iam/systemaudit");
+  const res = await api.get("/api/v1/security/system-audit");
   
   if (!res.success) {
     throw new Error(res.error || "Failed to fetch system audits");
@@ -59,7 +59,7 @@ export async function fetchSystemAudits(params: FetchSystemAuditsParams = {}): P
 }
 
 export async function getSystemAuditLogById(id: string): Promise<SystemAuditLogRecord> {
-  const res = await api.get(`/api/iam/systemaudit/${id}`);
+  const res = await api.get(`/api/v1/security/system-audit/${id}`);
   if (!res.success) {
     throw new Error(res.error || "Failed to fetch system audit log");
   }

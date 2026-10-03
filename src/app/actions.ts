@@ -223,7 +223,7 @@ async function resolveCurrentCompanyId({
   if (contextCompanyId) return contextCompanyId;
 
   try {
-    const companyResponse = await api.get("/api/organization/companies", {
+    const companyResponse = await api.get("/api/v1/organization/companies", {
       token: accessToken,
       params: {
         page: 0,
@@ -254,7 +254,7 @@ async function resolveCurrentCompanyId({
   if (!username.trim()) return undefined;
 
   try {
-    const userResponse = await api.get("/api/identity-access/users", {
+    const userResponse = await api.get("/api/v1/security/users", {
       token: accessToken,
       params: {
         page: 0,
@@ -298,7 +298,7 @@ export async function fetchMenusAction(moduleRoute: string) {
     const token = (await cookies()).get("accessToken")?.value;
     if (!token) return [];
     
-    const response = await api.get(`/api/modules/${moduleRoute}/menus`, { token });
+    const response = await api.get(`/api/v1/security/modules/${moduleRoute}/menus`, { token });
     return response.success ? response.data : [];
   } catch (error) {
     console.error("Failed to fetch menus:", error);

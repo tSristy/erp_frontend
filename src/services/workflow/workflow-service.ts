@@ -52,8 +52,8 @@ export interface WorkflowTaskData {
   actionAt: string;
 }
 
-const CONFIG_BASE_PATH = "/api/v1/workflows/definitions";
-const EXEC_BASE_PATH = "/api/workflows";
+const CONFIG_BASE_PATH = "/api/v1/workflow/definitions";
+const EXEC_BASE_PATH = "/api/v1/workflow/actions";
 
 // Config APIs
 export const fetchWorkflowDefinitions = async (): Promise<WorkflowDefinitionFormData[]> => {

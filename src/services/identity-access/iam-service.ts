@@ -126,7 +126,7 @@ export async function fetchRoles(
   if (params.search) query.set("search", params.search);
   const qStr = query.toString() ? `?${query.toString()}` : "";
   
-  const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/roles${qStr}`);
+  const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/roles${qStr}`);
 
   if (!response.ok) {
     throw new Error("Failed to fetch roles");
@@ -162,7 +162,7 @@ export async function fetchMenus(
 export async function fetchPermissions(
   params: FetchParams,
 ): Promise<IamListResponse<PermissionData>> {
-  const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/permissions`);
+  const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/permissions`);
 
   if (!response.ok) {
     throw new Error("Failed to fetch permissions");
@@ -176,7 +176,7 @@ export async function fetchPermissions(
 export async function fetchRole(id: string | null): Promise<RoleData | undefined> {
   if (!id) return undefined;
   try {
-    const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/roles/${id}`);
+    const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/roles/${id}`);
     if (!response.ok) return undefined;
     return response.json();
   } catch {
@@ -195,7 +195,7 @@ export function findMenu(id: string | null): MenuData | undefined {
 export async function fetchRolePermissions(id: string | null): Promise<string[]> {
   if (!id) return [];
   try {
-    const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/roles/${id}/permissions`);
+    const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/roles/${id}/permissions`);
     if (!response.ok) return [];
     return response.json();
   } catch {
@@ -212,7 +212,7 @@ async function fetchUsersFromErpApi({
   if (search) query.set("search", search);
   const qStr = query.toString() ? `?${query.toString()}` : "";
 
-  const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/users${qStr}`);
+  const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/users${qStr}`);
 
   if (!response.ok) {
     throw new Error("Failed to fetch users");
@@ -420,7 +420,7 @@ export async function fetchUserFormData(id: string | null): Promise<UserFormData
   if (!id) return emptyUserFormData;
   
   try {
-    const response = await fetch(`${API_CONFIG.baseUrl}/api/identity-access/users/${id}`);
+    const response = await fetch(`${API_CONFIG.baseUrl}/api/v1/security/users/${id}`);
     if (!response.ok) return emptyUserFormData;
     
     // In a real app, map the UserDto back to UserFormData here. 

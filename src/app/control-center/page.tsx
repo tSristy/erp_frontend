@@ -11,7 +11,7 @@ export default async function ModulesPage() {
     redirect("/");
   }
 
-  const response = await api.get("/api/modules", { token });
+  const response = await api.get("/api/v1/security/modules", { token });
   const data = response.success ? response.data : [];
 
   const modules = data.map((m: any) => ({

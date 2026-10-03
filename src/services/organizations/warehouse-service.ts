@@ -7,8 +7,8 @@ import type {
   WarehouseRecord,
 } from "@/types/organizations/warehouse";
 
-const BASE_PATH = "/api/inventory/warehouses";
-const SEARCH_PATH = "/api/inventory/warehouses/search";
+const BASE_PATH = "/api/v1/inventory/warehouses";
+const SEARCH_PATH = "/api/v1/inventory/warehouses/search";
 
 type FetchWarehouseParams = {
   page?: number;

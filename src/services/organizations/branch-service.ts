@@ -15,7 +15,8 @@ type FetchBranchParams = {
   search?: string;
 };
 
-const BASE_PATH = "/api/organization/branches";
+const BASE_PATH = "/api/v1/organization/branches";
+const SEARCH_PATH = "/api/v1/organization/branches/search";
 
 export const emptyBranchFormData: BranchFormData = {
   code: "",
@@ -260,12 +261,15 @@ export async function fetchBranches(
   params: FetchBranchParams = {},
 ): Promise<BranchListResponse> {
   const pageSize = Math.max(1, params.limit ?? 10);
-  const result = await api.get(BASE_PATH, {
+  const search = params.search?.trim() ?? "";
+  const endpoint = search ? SEARCH_PATH : BASE_PATH;
+  
+  const result = await api.get(endpoint, {
     params: {
       page: toApiPage(params.page),
       size: pageSize,
       limit: pageSize,
-      search: params.search?.trim() ?? "",
+      ...(search ? { query: search } : {}),
     },
   });
 

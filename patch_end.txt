@@ -1,0 +1,9 @@
+--- src/main/java/org/enterprise/workflow/service/WorkflowService.java
++++ src/main/java/org/enterprise/workflow/service/WorkflowService.java
+@@ -286,6 +286,4 @@
+                     return dto;
+                 }).toList();
+         }
+-
+-    }
+ }

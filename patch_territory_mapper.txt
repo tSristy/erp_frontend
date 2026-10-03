@@ -1,0 +1,17 @@
+--- src/main/java/org/enterprise/organization/mapper/OrganizationMapper.java
++++ src/main/java/org/enterprise/organization/mapper/OrganizationMapper.java
+@@ -19,4 +19,12 @@
+     BranchDto toDto(Branch entity);
+ 
+     List<BranchDto> toDtoListBranch(List<Branch> entityList);
++
++    @Mapping(target = "area.id", source = "areaId")
++    @Mapping(target = "territoryManager.id", source = "territoryManagerId")
++    Territory toEntity(TerritoryDto dto);
++
++    @Mapping(target = "areaId", source = "area.id")
++    @Mapping(target = "territoryManagerId", source = "territoryManager.id")
++    TerritoryDto toDto(Territory entity);
++
++    List<TerritoryDto> toDtoListTerritory(List<Territory> entityList);
+ }
