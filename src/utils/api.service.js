@@ -124,16 +124,17 @@ async function request(config) {
           : await response.text()
 
         if (!response.ok) {
+          console.error(`[API Error] ${method} ${url} - Status: ${response.status}`, result);
+          
+          let errorMsg = result?.message || 'Request failed';
+          if (!result?.message && result?.error) {
+            errorMsg = typeof result.error === 'string' ? result.error : (result.error.message || errorMsg);
+          }
 
           return {
             success: false,
-
             status: response.status,
-
-            message:
-              result?.message ||
-              'Request failed',
-
+            message: errorMsg,
             error: result
           }
         }
