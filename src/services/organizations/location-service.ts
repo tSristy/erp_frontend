@@ -159,8 +159,11 @@ export const emptyLocationFormData: LocationFormData = {
 
 export function mapLocationRecord(record: unknown, index = 0): LocationRecord {
   const item = (record || {}) as UnknownRecord;
-  const parent = item.parent ?? item.parentLocation ?? item.parentId ?? item.parentName;
-  const warehouse = item.warehouse ?? item.warehouseId ?? item.warehouseName;
+  const parentId = item.parentId ?? item.parent?.id ?? null;
+  const parentName = item.parentName ?? item.parent?.name ?? item.parent?.code ?? parentId ?? "";
+  
+  const warehouseId = item.warehouseId ?? item.warehouse?.id ?? null;
+  const warehouseName = item.warehouseName ?? item.warehouse?.name ?? item.warehouse?.code ?? warehouseId ?? "";
 
   return {
     id: toStringValue(item.id, `location-${index + 1}`),
@@ -179,10 +182,10 @@ export function mapLocationRecord(record: unknown, index = 0): LocationRecord {
     maxVolume: toStringValue(item.maxVolume),
     currentCapacity: toStringValue(item.currentCapacity),
     remarks: toStringValue(item.remarks ?? item.notes),
-    parent: readEntityLabel(parent),
-    parentId: readEntityValue(parent, ["id"]),
-    warehouse: readEntityLabel(warehouse),
-    warehouseId: readEntityValue(warehouse, ["id"]),
+    parent: String(parentName),
+    parentId: parentId ? String(parentId) : "",
+    warehouse: String(warehouseName),
+    warehouseId: warehouseId ? String(warehouseId) : "",
   };
 }
 
@@ -226,8 +229,8 @@ export function buildLocationPayload(formData: LocationFormData): LocationPayloa
     maxVolume: toNullableNumber(formData.maxVolume),
     currentCapacity: toNullableNumber(formData.currentCapacity),
     remarks: toNullableString(formData.remarks),
-    parent: toEntityReference(formData.parent),
-    warehouse: toEntityReference(formData.warehouse),
+    parentId: toNullableNumber(formData.parent),
+    warehouseId: toNullableNumber(formData.warehouse),
   });
 }
 

@@ -63,8 +63,8 @@ export interface LocationPayload {
   maxVolume?: number;
   currentCapacity?: number;
   remarks?: string;
-  parent?: LocationEntityReference;
-  warehouse?: LocationEntityReference;
+  parentId?: number;
+  warehouseId?: number;
 }
 
 export type LocationListResponse = InventoryListResponse<LocationRecord>;

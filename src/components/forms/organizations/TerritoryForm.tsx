@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Map, Save, Settings2, Undo2 } from "lucide-react";
 import { fetchAreaOptions } from "@/services/organizations/area-service";
 import { buildTerritoryPayload, createTerritory, emptyTerritoryFormData, getTerritoryById, updateTerritory } from "@/services/organizations/territory-service";
+import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import type { TerritoryFormData } from "@/types/organizations/territory";
 
@@ -28,6 +29,11 @@ export default function TerritoryForm({ mode = "create", id = null }: TerritoryF
   const [areaOptions, setAreaOptions] = useState<InventorySelectOption[]>([]);
   const [areaOptionsLoading, setAreaOptionsLoading] = useState(true);
   const [areaOptionsError, setAreaOptionsError] = useState("");
+  const [employeeOptions, setEmployeeOptions] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchEmployeeOptions().then(setEmployeeOptions).catch(console.error);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,7 +121,7 @@ export default function TerritoryForm({ mode = "create", id = null }: TerritoryF
         await createTerritory(payload);
       }
 
-      router.push("/settings/territory");
+      router.push("/organizations/territory");
       router.refresh();
     } catch (error) {
       console.error(
@@ -214,7 +220,6 @@ export default function TerritoryForm({ mode = "create", id = null }: TerritoryF
                 <label className={labelClasses}>Territory Code</label>
                 <input
                   disabled={isViewMode || saving}
-                  required
                   className={simpleInputClasses}
                   placeholder="TERR-001"
                   value={formData.code}
@@ -266,19 +271,17 @@ export default function TerritoryForm({ mode = "create", id = null }: TerritoryF
               </div>
 
               <div>
-                <label className={labelClasses}>Territory Manager ID</label>
-                <input
+                <label className={labelClasses}>Territory Manager</label>
+                <SearchableSelect
                   disabled={isViewMode || saving}
-                  type="number"
-                  min="1"
-                  step="1"
                   className={simpleInputClasses}
-                  placeholder="Employee ID"
+                  placeholder="Select Manager"
+                  options={employeeOptions}
                   value={formData.territoryManagerId}
                   onChange={(event) => set({ territoryManagerId: event.target.value })}
                 />
                 <p className="mt-1.5 ml-1 text-[10px] text-slate-400">
-                  Optional HR employee ID for the territory manager.
+                  Optional territory manager.
                 </p>
               </div>
             </div>

@@ -143,7 +143,7 @@ export default function SettingsTerritoryPage() {
     }
     if (id === undefined || id === null || String(id).trim() === "") return;
     const encodedId = encodeURIComponent(String(id));
-    router.push(`/settings/territory/${encodedId}${mode === "view" ? "?mode=view" : ""}`);
+    router.push(`/organizations/territory/${encodedId}${mode === "view" ? "?mode=view" : ""}`);
   };
 
   const handleDelete = async (record: TerritoryRecord) => {

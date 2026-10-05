@@ -137,7 +137,7 @@ export default function SettingsAreaPage() {
     }
     if (id === undefined || id === null || String(id).trim() === "") return;
     const encodedId = encodeURIComponent(String(id));
-    router.push(`/settings/area/${encodedId}${mode === "view" ? "?mode=view" : ""}`);
+    router.push(`/organizations/area/${encodedId}${mode === "view" ? "?mode=view" : ""}`);
   };
 
   const handleDelete = async (record: AreaRecord) => {

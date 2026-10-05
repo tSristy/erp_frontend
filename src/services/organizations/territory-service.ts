@@ -168,10 +168,7 @@ export function buildTerritoryPayload(formData: TerritoryFormData): TerritoryPay
     code,
     name,
     salesType: formData.salesType.trim() || null,
-    territoryManagerId: toNullablePositiveId(
-      formData.territoryManagerId,
-      "Territory manager ID",
-    ),
+    territoryManagerId: toNullablePositiveId(formData.territoryManagerId, "Territory manager ID"),
     areaId: toNullablePositiveId(formData.areaId, "Area ID"),
     active: Boolean(formData.active),
   };

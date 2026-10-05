@@ -11,6 +11,8 @@ import {
   updateZone,
 } from "@/services/organizations/zone-service";
 import type { ZoneFormData } from "@/types/organizations/zone";
+import SearchableSelect from "@/components/ui/SearchableSelect";
+import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 
 type ManageMode = "create" | "edit" | "view";
 type ZoneFormProps = { mode?: ManageMode; id?: string | null };
@@ -28,6 +30,11 @@ export default function ZoneForm({ mode = "create", id = null }: ZoneFormProps) 
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [employeeOptions, setEmployeeOptions] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchEmployeeOptions().then(setEmployeeOptions).catch(console.error);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +96,7 @@ export default function ZoneForm({ mode = "create", id = null }: ZoneFormProps) 
         await createZone(payload);
       }
 
-      router.push("/settings/zone");
+      router.push("/organizations/zone");
       router.refresh();
     } catch (error) {
       console.error(isEditMode ? "Failed to update zone:" : "Failed to create zone:", error);
@@ -175,7 +182,6 @@ export default function ZoneForm({ mode = "create", id = null }: ZoneFormProps) 
                 <label className={labelClasses}>Zone Code</label>
                 <input
                   disabled={isViewMode || saving}
-                  required
                   className={simpleInputClasses}
                   placeholder="ZONE-001"
                   value={formData.code}
@@ -196,19 +202,17 @@ export default function ZoneForm({ mode = "create", id = null }: ZoneFormProps) 
               </div>
 
               <div>
-                <label className={labelClasses}>Regional Manager ID</label>
-                <input
+                <label className={labelClasses}>Regional Manager</label>
+                <SearchableSelect
                   disabled={isViewMode || saving}
-                  type="number"
-                  min="1"
-                  step="1"
                   className={simpleInputClasses}
-                  placeholder="Employee ID"
+                  placeholder="Select Manager"
+                  options={employeeOptions}
                   value={formData.regionalManagerId}
                   onChange={(event) => set({ regionalManagerId: event.target.value })}
                 />
                 <p className="mt-1.5 ml-1 text-[10px] text-slate-400">
-                  Optional HR employee ID for the regional manager.
+                  Optional regional manager.
                 </p>
               </div>
             </div>

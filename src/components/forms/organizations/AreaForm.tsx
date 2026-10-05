@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Map, Save, Settings2, Undo2 } from "lucide-react";
 import { buildAreaPayload, createArea, emptyAreaFormData, getAreaById, updateArea } from "@/services/organizations/area-service";
 import { fetchZoneOptions } from "@/services/organizations/zone-service";
+import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import type { AreaFormData } from "@/types/organizations/area";
 
@@ -28,6 +29,11 @@ export default function AreaForm({ mode = "create", id = null }: AreaFormProps) 
   const [zoneOptions, setZoneOptions] = useState<InventorySelectOption[]>([]);
   const [zoneOptionsLoading, setZoneOptionsLoading] = useState(true);
   const [zoneOptionsError, setZoneOptionsError] = useState("");
+  const [employeeOptions, setEmployeeOptions] = useState<any[]>([]);
+
+  useEffect(() => {
+    fetchEmployeeOptions().then(setEmployeeOptions).catch(console.error);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -115,7 +121,7 @@ export default function AreaForm({ mode = "create", id = null }: AreaFormProps) 
         await createArea(payload);
       }
 
-      router.push("/settings/area");
+      router.push("/organizations/area");
       router.refresh();
     } catch (error) {
       console.error(isEditMode ? "Failed to update area:" : "Failed to create area:", error);
@@ -207,7 +213,6 @@ export default function AreaForm({ mode = "create", id = null }: AreaFormProps) 
                 <label className={labelClasses}>Area Code</label>
                 <input
                   disabled={isViewMode || saving}
-                  required
                   className={simpleInputClasses}
                   placeholder="AREA-001"
                   value={formData.code}
@@ -248,19 +253,17 @@ export default function AreaForm({ mode = "create", id = null }: AreaFormProps) 
               </div>
 
               <div>
-                <label className={labelClasses}>Area Manager ID</label>
-                <input
+                <label className={labelClasses}>Area Manager</label>
+                <SearchableSelect
                   disabled={isViewMode || saving}
-                  type="number"
-                  min="1"
-                  step="1"
                   className={simpleInputClasses}
-                  placeholder="Employee ID"
+                  placeholder="Select Manager"
+                  options={employeeOptions}
                   value={formData.areaManagerId}
                   onChange={(event) => set({ areaManagerId: event.target.value })}
                 />
                 <p className="mt-1.5 ml-1 text-[10px] text-slate-400">
-                  Optional HR employee ID for the area manager.
+                  Optional area manager.
                 </p>
               </div>
             </div>

@@ -97,7 +97,7 @@ export default function SettingsZonePage() {
     }
     if (id === undefined || id === null || String(id).trim() === "") return;
     const encodedId = encodeURIComponent(String(id));
-    router.push(`/settings/zone/${encodedId}${mode === "view" ? "?mode=view" : ""}`);
+    router.push(`/organizations/zone/${encodedId}${mode === "view" ? "?mode=view" : ""}`);
   };
 
   const handleDelete = async (record: ZoneRecord) => {
