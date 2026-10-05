@@ -37,7 +37,7 @@ export function buildDedicatedSearchRequest(
       size: pageSize,
       limit: pageSize,
       companyId: getCurrentCompanyId(),
-      ...(isSearchRequest ? { query } : {}),
+      ...(isSearchRequest ? { query, q: query } : {}),
     },
   };
 }
