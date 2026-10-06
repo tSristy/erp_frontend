@@ -161,7 +161,7 @@ export function mapTerritoryToFormData(record: unknown): TerritoryFormData {
 export function buildTerritoryPayload(formData: TerritoryFormData): TerritoryPayload {
   const code = formData.code.trim();
   const name = formData.name.trim();
-  if (!code) throw new Error("Territory code is required.");
+  // if (!code) throw new Error("Territory code is required.");
   if (!name) throw new Error("Territory name is required.");
 
   return {

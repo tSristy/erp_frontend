@@ -157,7 +157,7 @@ export function mapAreaToFormData(record: unknown): AreaFormData {
 export function buildAreaPayload(formData: AreaFormData): AreaPayload {
   const code = formData.code.trim();
   const name = formData.name.trim();
-  if (!code) throw new Error("Area code is required.");
+  // if (!code) throw new Error("Area code is required.");
   if (!name) throw new Error("Area name is required.");
 
   return {

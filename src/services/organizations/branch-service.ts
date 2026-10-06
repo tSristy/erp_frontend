@@ -236,7 +236,7 @@ export function buildBranchPayload(formData: BranchFormData): BranchPayload {
   const name = formData.name.trim();
   const companyId = toPositiveNumber(formData.company);
 
-  if (!code) throw new Error("Branch code is required.");
+  // if (!code) throw new Error("Branch code is required.");
   if (!name) throw new Error("Branch name is required.");
   if (!companyId) throw new Error("Company is required.");
 

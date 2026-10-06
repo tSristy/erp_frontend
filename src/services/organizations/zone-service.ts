@@ -152,7 +152,7 @@ export function mapZoneToFormData(record: unknown): ZoneFormData {
 export function buildZonePayload(formData: ZoneFormData): ZonePayload {
   const code = formData.code.trim();
   const name = formData.name.trim();
-  if (!code) throw new Error("Zone code is required.");
+  // if (!code) throw new Error("Zone code is required.");
   if (!name) throw new Error("Zone name is required.");
 
   return {
