@@ -78,7 +78,7 @@ export const financeSelectOptions: Record<string, FinanceSelectOption[]> = {
   ],
   reportTypes: [
     { value: "BALANCE_SHEET", label: "Balance Sheet" },
-    { value: "PROFIT_LOSS", label: "Profit & Loss" },
+    { value: "INCOME_STATEMENT", label: "Profit & Loss" },
     { value: "CASH_FLOW", label: "Cash Flow" },
   ],
   calculationTypes: [
@@ -388,7 +388,7 @@ export async function fetchStatementSetups(
 }
 
 export async function fetchStatementSetupById(id: string | number): Promise<StatementSetupFormData> {
-  const { data } = await api.get(`/api/finance/statement-setups/${id}`);
+  const { data } = await api.get(`/api/v1/finance/statement-setups/${id}`);
   
   if (data.accounts && Array.isArray(data.accounts)) {
     data.accounts = data.accounts.map((row: any) => ({
@@ -403,10 +403,15 @@ export async function fetchStatementSetupById(id: string | number): Promise<Stat
 export async function createStatementSetup(payload: StatementSetupFormData): Promise<StatementSetupData> {
   const formattedPayload = { ...payload };
   if (formattedPayload.accounts) {
-    formattedPayload.accounts = formattedPayload.accounts.map((row: any) => ({
-      ...row,
-      account: { id: parseInt(row.account) }
-    }));
+    
+    formattedPayload.accounts = formattedPayload.accounts.map((row: any) => {
+      const cleanRow = { ...row, account: { id: parseInt(row.account) } };
+      if (typeof cleanRow.id === 'string' && cleanRow.id.startsWith('statement-account-')) {
+        delete cleanRow.id;
+      }
+      return cleanRow;
+    });
+
   }
   const { data } = await api.post('/api/v1/finance/statement-setups', formattedPayload);
   return data;
@@ -415,17 +420,22 @@ export async function createStatementSetup(payload: StatementSetupFormData): Pro
 export async function updateStatementSetup(id: string | number, payload: StatementSetupFormData): Promise<StatementSetupData> {
   const formattedPayload = { ...payload };
   if (formattedPayload.accounts) {
-    formattedPayload.accounts = formattedPayload.accounts.map((row: any) => ({
-      ...row,
-      account: { id: parseInt(row.account) }
-    }));
+    
+    formattedPayload.accounts = formattedPayload.accounts.map((row: any) => {
+      const cleanRow = { ...row, account: { id: parseInt(row.account) } };
+      if (typeof cleanRow.id === 'string' && cleanRow.id.startsWith('statement-account-')) {
+        delete cleanRow.id;
+      }
+      return cleanRow;
+    });
+
   }
-  const { data } = await api.put(`/api/finance/statement-setups/${id}`, formattedPayload);
+  const { data } = await api.put(`/api/v1/finance/statement-setups/${id}`, formattedPayload);
   return data;
 }
 
 export async function deleteStatementSetup(id: string | number): Promise<void> {
-  await api.delete(`/api/finance/statement-setups/${id}`);
+  await api.delete(`/api/v1/finance/statement-setups/${id}`);
 }
 
 
