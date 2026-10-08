@@ -515,7 +515,7 @@ function GeneralTab({ formData, onChange, options, disabled }: any) {
       <div>
         <h3 className="mb-4 text-sm font-bold uppercase tracking-tight text-slate-800">Basic Profile</h3>
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-          <InventoryField field={{ key: "sku", label: "SKU", type: "text", required: true }} value={formData.sku} onChange={(v) => onChange("sku", v)} disabled={disabled} />
+          <InventoryField field={{ key: "sku", label: "SKU", type: "text" }} value={formData.sku} onChange={(v) => onChange("sku", v)} disabled={disabled} />
           <InventoryField field={{ key: "name", label: "Name", type: "text", required: true }} value={formData.name} onChange={(v) => onChange("name", v)} disabled={disabled} />
           <InventoryField field={{ key: "productType", label: "Product Type", type: "select", searchable: true, options: options.productTypes, required: true }} value={formData.productType} onChange={(v) => onChange("productType", v)} disabled={disabled} />
           <InventoryField field={{ key: "category", label: "Category", type: "select", searchable: true, options: options.categories }} value={formData.category} onChange={(v) => onChange("category", v)} disabled={disabled} />
