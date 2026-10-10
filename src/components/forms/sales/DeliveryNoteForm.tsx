@@ -224,15 +224,16 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       : selectOptions.salesOrders;
 
     return [
-      { key: "deliveryNo", label: "Delivery No", type: "text", colSpan: "full" },
-      { key: "deliveryDate", label: "Delivery Date", type: "date" },
-      { key: "status", label: "Status", type: "select", options: deliveryStatusOptions, readOnly: isInboundReturn },
       {
         key: "salesOrder",
         label: isInboundReturn ? "Confirmed Return Sales Order" : "Sales Order",
         type: "select", searchable: true,
         options: salesOrderOptions,
+        colSpan: "full",
       },
+      { key: "deliveryNo", label: "Delivery No", type: "text", colSpan: "full" },
+      { key: "deliveryDate", label: "Delivery Date", type: "date" },
+      { key: "status", label: "Status", type: "select", options: deliveryStatusOptions, readOnly: isInboundReturn },
       { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers, readOnly: isInboundReturn },
       { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses, readOnly: isInboundReturn },
       { key: "deliveryType", label: "Delivery Type", type: "select", options: deliveryTypeOptions },

@@ -126,6 +126,10 @@ async function request(config) {
         if (!response.ok) {
           console.error(`[API Error] ${method} ${url} - Status: ${response.status}`, result);
           
+          if (response.status === 401 && typeof window !== 'undefined') {
+            window.location.href = '/';
+          }
+          
           let errorMsg = result?.message || 'Request failed';
           if (!result?.message && result?.error) {
             errorMsg = typeof result.error === 'string' ? result.error : (result.error.message || errorMsg);

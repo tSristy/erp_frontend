@@ -201,6 +201,14 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       : selectOptions.deliveryNotes;
 
     return [
+      {
+        key: "deliveryNote",
+        label: isCreditMemo ? "Confirmed Inbound Return Delivery" : "Delivery Note",
+        type: "select", searchable: true,
+        options: deliveryOptions,
+        required: true,
+        colSpan: "full",
+      },
       { key: "invoiceNo", label: "Invoice No", type: "text", colSpan: "full" },
       { key: "invoiceDate", label: "Invoice Date", type: "date" },
       { key: "dueDate", label: "Due Date", type: "date" },
@@ -224,13 +232,6 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         type: "select",
         options: invoiceTypeOptions,
         readOnly: isCreditMemo && (isEditMode || isViewMode),
-      },
-      {
-        key: "deliveryNote",
-        label: isCreditMemo ? "Confirmed Inbound Return Delivery" : "Delivery Note",
-        type: "select", searchable: true,
-        options: deliveryOptions,
-        required: true,
       },
       {
         key: "customer",

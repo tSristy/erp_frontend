@@ -12,8 +12,8 @@ import type {
 
 const BASE_PATH = "/api/v1/sales/deliveries";
 const SALES_ORDERS_PATH = "/api/v1/sales/orders";
-const BATCHES_PATH = "/api/batches";
-const PRODUCTS_PATH = "/api/products";
+const BATCHES_PATH = "/api/v1/inventory/batches";
+const PRODUCTS_PATH = "/api/v1/inventory/products";
 
 type FetchDeliveryParams = {
   page?: number;
@@ -530,7 +530,7 @@ async function fetchSalesOrderDependencyOptions(): Promise<{
 }
 
 async function fetchDeliveryProductOptions(): Promise<DeliverySelectOption[]> {
-  const result = await api.get(PRODUCTS_PATH, { params: { page: 0, size: 500, limit: 500, search: "" } });
+  const result = await api.get(`${PRODUCTS_PATH}/search`, { params: { page: 0, size: 500, limit: 500, search: "" } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch products"));
 
   const response = normalizeListResponse<unknown>(result.data);
@@ -552,7 +552,7 @@ async function fetchDeliveryProductOptions(): Promise<DeliverySelectOption[]> {
 }
 
 async function fetchBatchOptions(): Promise<DeliverySelectOption[]> {
-  const result = await api.get(BATCHES_PATH, { params: { page: 0, size: 500, limit: 500, search: "" } });
+  const result = await api.get(`${BATCHES_PATH}/search`, { params: { page: 0, size: 500, limit: 500, search: "" } });
   if (!result.success) return [];
 
   const response = normalizeListResponse<unknown>(result.data);

@@ -315,13 +315,16 @@ export default function LeaveApplicationForm({
 
               <Field label="Status *">
                 <SelectField
-                  disabled={isViewMode || saving}
+                  disabled={true}
                   required
                   value={formData.status}
                   onChange={(value) => updateForm("status", value)}
                   options={hrSelectOptions.leaveApplicationStatuses}
                   placeholder="Select Status"
                 />
+                <p className="mt-1.5 text-xs text-slate-400">
+                  Status is managed automatically via the approval workflow.
+                </p>
               </Field>
 
               <div className="md:col-span-2">

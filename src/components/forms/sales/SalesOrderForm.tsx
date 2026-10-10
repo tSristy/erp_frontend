@@ -101,15 +101,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     : "Create and manage customer sales orders with product line details.";
 
   const headerFields = useMemo<SalesOrderFieldConfig[]>(() => {
-    const fields: SalesOrderFieldConfig[] = [
-      { key: "orderNo", label: "Order No", type: "text", colSpan: "full" },
-      { key: "orderDate", label: "Order Date", type: "date" },
-      { key: "status", label: "Status", type: "select", options: orderStatusOptions },
-      { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
-      { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers },
-      { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
-      { key: "orderType", label: "Order Type", type: "select", options: orderTypeOptions },
-    ];
+    const fields: SalesOrderFieldConfig[] = [];
 
     if (isReturnOrder) {
       fields.push({
@@ -128,6 +120,16 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         colSpan: "full",
       });
     }
+
+    fields.push(
+      { key: "orderNo", label: "Order No", type: "text", colSpan: "full" },
+      { key: "orderDate", label: "Order Date", type: "date" },
+      { key: "status", label: "Status", type: "select", options: orderStatusOptions },
+      { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
+      { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers },
+      { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
+      { key: "orderType", label: "Order Type", type: "select", options: orderTypeOptions }
+    );
 
     fields.push(
       { key: "totalAmount", label: isReturnOrder ? "Return Total" : "Total Amount", type: "number", readOnly: true },

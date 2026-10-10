@@ -64,7 +64,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
     fetchAccounts();
     const fetchTerritories = async () => {
       try {
-        const res = await api.get("/api/v1/organizations/territories");
+        const res = await api.get("/api/v1/organization/territories");
         if (res.success) {
           setTerritories(res.data);
         }

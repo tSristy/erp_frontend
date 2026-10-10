@@ -228,7 +228,20 @@ export default function RoutingForm({ mode = "create", id = null }: { mode?: "cr
                           <input type="number" required disabled={isViewMode} value={op.sequence} onChange={(e) => updateOperation(index, "sequence", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50" />
                         </td>
                         <td className="py-2 pr-4">
-                          <input type="text" required disabled={isViewMode} value={op.operationName} onChange={(e) => updateOperation(index, "operationName", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50" />
+                          <select required disabled={isViewMode} value={op.operationName} onChange={(e) => updateOperation(index, "operationName", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50">
+                            <option value="">Select Operation</option>
+                            <option value="ASSEMBLY">Assembly</option>
+                            <option value="MACHINING">Machining</option>
+                            <option value="WELDING">Welding</option>
+                            <option value="PAINTING">Painting</option>
+                            <option value="INSPECTION">Inspection</option>
+                            <option value="PACKAGING">Packaging</option>
+                            <option value="CUTTING">Cutting</option>
+                            <option value="DRILLING">Drilling</option>
+                            <option value="MILLING">Milling</option>
+                            <option value="POLISHING">Polishing</option>
+                            <option value="OTHER">Other</option>
+                          </select>
                         </td>
                         <td className="py-2 pr-4">
                           <SearchableSelect required disabled={isViewMode} value={op.workCenterId} onChange={(e) => updateOperation(index, "workCenterId", e.target.value)} className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none transition-all focus:border-indigo-400 disabled:bg-slate-50">

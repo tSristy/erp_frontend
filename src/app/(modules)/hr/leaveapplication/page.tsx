@@ -220,7 +220,23 @@ export default function LeaveApplicationPage() {
       error={errorMessage}
       loading={loading}
       table={
-        <DataTable
+        <div className="rounded-2xl border border-slate-100 bg-white shadow-sm shadow-slate-100/50">
+          <ListToolbar
+            searchValue={searchTerm}
+            onSearchChange={(value) => {
+              setSearchTerm(value);
+              setCurrentPage(1);
+            }}
+            searchPlaceholder="Search leave applications..."
+            records={data}
+            filterLabels={["Status"]}
+            filterValues={listFilters}
+            onFilterChange={(values) => {
+              setListFilters(values);
+              setCurrentPage(1);
+            }}
+          />
+          <DataTable
           columns={columns}
           data={filteredData}
           currentPage={currentPage}
@@ -235,6 +251,8 @@ export default function LeaveApplicationPage() {
           onDelete={handleDelete}
           onView={(record) => goToManage("view", record.id)}
         />
+        </div>
+
       }
     />
   );
@@ -290,21 +308,7 @@ function ManagementLayout({
         </div>
       )}
 
-      <ListToolbar
-        searchValue={searchTerm}
-        onSearchChange={(value) => {
-          setSearchTerm(value);
-          setCurrentPage(1);
-        }}
-        searchPlaceholder="Search leave applications..."
-        records={data}
-        filterLabels={["Status"]}
-        filterValues={listFilters}
-        onFilterChange={(values) => {
-          setListFilters(values);
-          setCurrentPage(1);
-        }}
-      />
+
 
       {loading ? (
         <div className="py-20 text-center text-sm text-slate-400">

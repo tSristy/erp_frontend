@@ -12,6 +12,11 @@ async function proxyRequest(req: NextRequest, { params }: { params: Promise<{ pa
 
     const cookieStore = await cookies();
     const token = cookieStore.get("accessToken")?.value;
+    
+    // If no token is present and it's not a public auth route, immediately return 401 Unauthorized
+    if (!token && !path.startsWith("api/v1/auth") && !path.startsWith("auth")) {
+      return NextResponse.json({ success: false, message: "Unauthorized. Please log in." }, { status: 401 });
+    }
 
     const headers = new Headers(req.headers);
     // Remove host header to avoid backend issues
