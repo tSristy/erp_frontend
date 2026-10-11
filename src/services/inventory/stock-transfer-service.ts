@@ -134,10 +134,10 @@ export function mapStockTransferRecord(record: unknown, index = 0): StockTransfe
     id: toNumberValue(item.id, index + 1),
     transferNo: toStringValue(item.transferNo ?? item.stockTransferNo ?? item.code),
     transferDate: toStringValue(item.transferDate ?? item.date ?? item.postingDate),
-    sourceWarehouse: readEntityLabel(sourceWarehouse),
-    sourceWarehouseId: readEntityValue(sourceWarehouse, ["id"]),
-    destinationWarehouse: readEntityLabel(destinationWarehouse),
-    destinationWarehouseId: readEntityValue(destinationWarehouse, ["id"]),
+    sourceWarehouse: readEntityLabel(sourceWarehouse ?? item.sourceWarehouseName ?? item.fromWarehouseName),
+    sourceWarehouseId: readEntityValue(sourceWarehouse ?? item.sourceWarehouseId ?? item.fromWarehouseId, ["id"]),
+    destinationWarehouse: readEntityLabel(destinationWarehouse ?? item.destinationWarehouseName ?? item.toWarehouseName),
+    destinationWarehouseId: readEntityValue(destinationWarehouse ?? item.destinationWarehouseId ?? item.toWarehouseId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
   };
 }
@@ -151,17 +151,17 @@ export function mapStockTransferToFormData(record: unknown): StockTransferFormDa
   return {
     transferNo: toStringValue(item.transferNo ?? item.stockTransferNo ?? item.code),
     transferDate: toStringValue(item.transferDate ?? item.date ?? item.postingDate),
-    sourceWarehouse: readEntityValue(sourceWarehouse, ["id"]),
-    destinationWarehouse: readEntityValue(destinationWarehouse, ["id"]),
+    sourceWarehouse: readEntityValue(sourceWarehouse ?? item.sourceWarehouseId ?? item.fromWarehouseId, ["id"]),
+    destinationWarehouse: readEntityValue(destinationWarehouse ?? item.destinationWarehouseId ?? item.toWarehouseId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
     details: details.map((detail, detailIndex) => {
       const d = (detail || {}) as UnknownRecord;
       const product = d.product;
       return {
         id: detailIndex + 1,
-        product: readEntityValue(product, ["id"]),
-        sourceLocation: readEntityValue(d.sourceLocation ?? d.fromLocation, ["id"]),
-        destinationLocation: readEntityValue(d.destinationLocation ?? d.toLocation, ["id"]),
+        product: readEntityValue(product ?? d.productId, ["id"]),
+        sourceLocation: readEntityValue(d.sourceLocation ?? d.fromLocation ?? d.sourceLocationId ?? d.fromLocationId, ["id"]),
+        destinationLocation: readEntityValue(d.destinationLocation ?? d.toLocation ?? d.destinationLocationId ?? d.toLocationId, ["id"]),
         quantity: toStringValue(d.quantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
         lineTotal: toStringValue(d.lineTotal ?? d.total, "0"),
@@ -189,10 +189,11 @@ export function buildStockTransferPayload(formData: StockTransferFormData): Stoc
 }
 
 export async function fetchStockTransfers(params: FetchStockTransferParams = {}): Promise<InventoryListResponse<StockTransferRecord>> {
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
   const request = buildDedicatedSearchRequest(
     BASE_PATH,
     params,
-    params.page ?? 1,
+    normalPage,
   );
   const result = await api.get(request.endpoint, { params: request.params });
 
@@ -203,15 +204,24 @@ export async function fetchStockTransfers(params: FetchStockTransferParams = {})
 }
 
 export async function getStockTransferById(id: string | number): Promise<StockTransferFormData> {
-  const result = await api.get(BASE_PATH, { params: { page: 1, limit: 500, search: "" } });
+  const directResult = await api.get(`${BASE_PATH}/${id}`);
 
-  if (!result.success) throw new Error(formatApiError(result, "Failed to load stock transfer"));
+  if (directResult.success) {
+    return mapStockTransferToFormData(directResult.data);
+  }
 
-  const response = normalizeListResponse<unknown>(result.data);
+  const fallbackRequest = buildDedicatedSearchRequest(BASE_PATH, { page: 1, limit: 500 }, 0);
+  const listResult = await api.get(fallbackRequest.endpoint, { params: fallbackRequest.params });
+
+  if (!listResult.success) {
+    throw new Error(formatApiError(directResult, "Failed to load stock transfer"));
+  }
+
+  const response = normalizeListResponse<unknown>(listResult.data);
   const record = response.data.find((item) => String((item as UnknownRecord).id) === String(id));
 
   if (!record) {
-    throw new Error("Failed to load stock transfer: record not found in GET /api/v1/stock-transfers response.");
+    throw new Error(formatApiError(directResult, "Failed to load stock transfer"));
   }
 
   return mapStockTransferToFormData(record);
@@ -220,6 +230,18 @@ export async function getStockTransferById(id: string | number): Promise<StockTr
 export async function createStockTransfer(data: StockTransferPayload) {
   const result = await api.post(BASE_PATH, data);
   if (!result.success) throw new Error(formatApiError(result, "Failed to create stock transfer"));
+  return result.data;
+}
+
+export async function updateStockTransfer(id: string | number, data: StockTransferPayload) {
+  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to update stock transfer"));
+  return result.data;
+}
+
+export async function deleteStockTransfer(id: string | number) {
+  const result = await api.delete(`${BASE_PATH}/${id}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to delete stock transfer"));
   return result.data;
 }
 

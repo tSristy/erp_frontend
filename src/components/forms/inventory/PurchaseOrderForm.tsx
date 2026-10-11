@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
 import type { InventoryFieldConfig, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import { emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
-import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
+import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById, updatePurchaseOrder } from "@/services/inventory/purchase-order-service";
 import { getProductById } from "@/services/inventory/product-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
@@ -239,12 +239,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
       setSaving(true);
       setErrorMessage("");
 
-      if (isEditMode) {
-        setErrorMessage("Purchase Order update API is not available in the provided API documentation. Only create is connected for now.");
-        return;
-      }
-
-      // Automatically generate CostHead details for VAT, VDS, and TDS based on rates entered
+      // Automatically generate CostHead details for VAT, VDS, TDS and discount based on rates entered.
       const vatCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('VAT'))?.value;
       const vdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('VDS'))?.value;
       const tdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('TDS'))?.value;
@@ -320,12 +315,25 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
         })
       };
 
-      await createPurchaseOrder(buildPurchaseOrderPayload(augmentedFormData));
+      const payload = buildPurchaseOrderPayload(augmentedFormData);
+
+      if (isEditMode && id) {
+        await updatePurchaseOrder(id, payload);
+      } else {
+        await createPurchaseOrder(payload);
+      }
+
       router.push("/inventory/purchaseorder");
       router.refresh();
     } catch (error) {
-      console.error("Failed to create purchase order:", error);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to create purchase order.");
+      console.error(isEditMode ? "Failed to update purchase order:" : "Failed to create purchase order:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : isEditMode
+            ? "Failed to update purchase order."
+            : "Failed to create purchase order.",
+      );
     } finally {
       setSaving(false);
     }
@@ -881,12 +889,12 @@ function SmallSelect({
   return (
     <div>
       <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>
-      <select disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
+      <SearchableSelect disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
         <option value="">Select {label}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
         ))}
-      </select>
+      </SearchableSelect>
     </div>
   );
 }

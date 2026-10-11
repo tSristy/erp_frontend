@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { PurchaseOrderRecord } from "@/types/inventory/purchase-order";
-import { fetchPurchaseOrders } from "@/services/inventory/purchase-order-service";
+import { deletePurchaseOrder, fetchPurchaseOrders } from "@/services/inventory/purchase-order-service";
 
 const columns: Column<PurchaseOrderRecord>[] = [
   {
@@ -110,6 +110,19 @@ export default function PurchaseOrderPage() {
     router.push(`/inventory/purchaseorder/${id}${mode === "edit" ? "?mode=edit" : ""}`);
   };
 
+  const handleDelete = async (record: PurchaseOrderRecord) => {
+    if (!record.id || !confirm(`Delete purchase order ${record.poNo || record.id}?`)) return;
+
+    try {
+      setErrorMessage("");
+      await deletePurchaseOrder(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete purchase order:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete purchase order.");
+    }
+  };
+
   const filteredData = applyListFilters(data, listFilters);
 
   return (
@@ -174,6 +187,8 @@ export default function PurchaseOrderPage() {
           itemsPerPage={itemsPerPage}
           onEdit={(record) => goToManage("edit", record.id)}
           onView={(record) => goToManage("view", record.id)}
+          onDelete={handleDelete}
+          showDeleteIcon
           onPrint={(record) => window.open(`/print/inventory/purchase-order/${record.id}`, '_blank')}
         />
       )}

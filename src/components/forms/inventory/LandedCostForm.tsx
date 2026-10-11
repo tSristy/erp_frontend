@@ -199,9 +199,17 @@ function LandedCostManageForm({
       setErrorMessage("");
 
       const payload = buildLandedCostVoucherPayload(formData);
-      await createLandedCostVoucher(payload);
+      const created = await createLandedCostVoucher(payload);
+      const createdId =
+        created && typeof created === "object"
+          ? String((created as { id?: string | number }).id ?? "")
+          : "";
 
-      router.push("/inventory/landed-cost");
+      if (createdId) {
+        router.push(`/inventory/landed-cost/${createdId}?mode=view`);
+      } else {
+        router.push("/inventory/landed-cost");
+      }
       router.refresh();
     } catch (error) {
       console.error("Failed to create landed cost voucher:", error);

@@ -326,6 +326,15 @@ export async function updateBusinessPartner(code: string, data: BusinessPartnerP
   return result.data;
 }
 
+export async function deleteBusinessPartner(code: string | number) {
+  const result = await api.delete(`${BASE_PATH}/code/${encodeURIComponent(String(code))}`);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to delete business partner"));
+  }
+
+  return result.data;
+}
 
 export async function fetchBusinessPartnerOptions(): Promise<InventorySelectOption[]> {
   const result = await fetchBusinessPartners({ page: 1, limit: 500 });

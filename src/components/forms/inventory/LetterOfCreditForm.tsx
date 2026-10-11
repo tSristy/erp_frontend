@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { LetterOfCreditFormData } from "@/types/inventory/letter-of-credit";
-import { buildLetterOfCreditPayload, createLetterOfCredit, emptyLetterOfCreditFormData, getLetterOfCreditById, letterOfCreditStatusOptions, updateLetterOfCreditStatus, getPOsByLetterOfCredit } from "@/services/inventory/letter-of-credit-service";
+import { buildLetterOfCreditPayload, createLetterOfCredit, emptyLetterOfCreditFormData, getLetterOfCreditById, letterOfCreditStatusOptions, updateLetterOfCredit, getPOsByLetterOfCredit } from "@/services/inventory/letter-of-credit-service";
 import { fetchBankAccounts } from "@/services/finance/bank-account-service";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import Link from "next/link";
@@ -39,7 +39,7 @@ const formSections: Array<{ title: string; description?: string; fields: Invento
 export default function LetterOfCreditForm({ mode = "create", id = null }: LetterOfCreditFormProps) {
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const pageTitle = useMemo(() => isViewMode ? "View Letter of Credit" : isEditMode ? "Edit LC Status" : "Create New Letter of Credit", [isEditMode, isViewMode]);
+  const pageTitle = useMemo(() => isViewMode ? "View Letter of Credit" : isEditMode ? "Edit Letter of Credit" : "Create New Letter of Credit", [isEditMode, isViewMode]);
 
   return <LetterOfCreditManageForm key={`${mode}:${id ?? "new"}`} id={id} pageTitle={pageTitle} isViewMode={isViewMode} isEditMode={isEditMode} />;
 }
@@ -123,16 +123,17 @@ function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { i
     try {
       setSaving(true);
       setErrorMessage("");
+      const payload = buildLetterOfCreditPayload(formData);
       if (isEditMode && id) {
-        await updateLetterOfCreditStatus(id, formData.status);
+        await updateLetterOfCredit(id, payload);
       } else {
-        await createLetterOfCredit(buildLetterOfCreditPayload(formData));
+        await createLetterOfCredit(payload);
       }
       router.push("/inventory/letter-of-credit");
       router.refresh();
     } catch (error) {
-      console.error(isEditMode ? "Failed to update LC status:" : "Failed to create letter of credit:", error);
-      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update LC status." : "Failed to create letter of credit.");
+      console.error(isEditMode ? "Failed to update letter of credit:" : "Failed to create letter of credit:", error);
+      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update letter of credit." : "Failed to create letter of credit.");
     } finally { setSaving(false); }
   };
 
@@ -142,7 +143,7 @@ function LetterOfCreditManageForm({ id, pageTitle, isViewMode, isEditMode }: { i
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
       <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10">
         <div><h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1><p className="text-xs font-medium text-slate-500">Inventory Management · Letter of Credit</p></div>
-        <div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"><Undo2 size={16} />{isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"><Save size={16} />{saving ? "Saving..." : isEditMode ? "Update status" : "Save now"}</button>}</div>
+        <div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"><Undo2 size={16} />{isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"><Save size={16} />{saving ? "Saving..." : isEditMode ? "Update" : "Save now"}</button>}</div>
       </div>
       {errorMessage && <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">{errorMessage}</div>}
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">

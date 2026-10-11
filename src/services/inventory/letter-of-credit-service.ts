@@ -194,10 +194,11 @@ export function buildLetterOfCreditPayload(formData: LetterOfCreditFormData): Le
 }
 
 export async function fetchLetterOfCredits(params: FetchLetterOfCreditParams = {}): Promise<InventoryListResponse<LetterOfCreditRecord>> {
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
   const request = buildDedicatedSearchRequest(
     BASE_PATH,
     params,
-    params.page ?? 1,
+    normalPage,
   );
   const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch letters of credit"));
@@ -217,6 +218,18 @@ export async function createLetterOfCredit(data: LetterOfCreditPayload) {
   return result.data;
 }
 
+export async function updateLetterOfCredit(id: string | number, data: LetterOfCreditPayload) {
+  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to update letter of credit"));
+  return result.data;
+}
+
+export async function deleteLetterOfCredit(id: string | number) {
+  const result = await api.delete(`${BASE_PATH}/${id}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to delete letter of credit"));
+  return result.data;
+}
+
 export async function updateLetterOfCreditStatus(id: string | number, status: string) {
   const result = await api.put(`${BASE_PATH}/${id}/status?status=${encodeURIComponent(status)}`);
   if (!result.success) throw new Error(formatApiError(result, "Failed to update letter of credit status"));
@@ -224,9 +237,7 @@ export async function updateLetterOfCreditStatus(id: string | number, status: st
 }
 
 export async function fetchLetterOfCreditOptions() {
-  const result = await api.get(BASE_PATH);
-  if (!result.success) throw new Error(formatApiError(result, "Failed to fetch letters of credit options"));
-  const response = normalizeListResponse<any>(result.data);
+  const response = await fetchLetterOfCredits({ page: 1, limit: 500 });
   return response.data
     .filter((item: any) => item.status === "OPENED")
     .map((item: any) => ({

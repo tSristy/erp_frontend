@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { LetterOfCreditRecord } from "@/types/inventory/letter-of-credit";
-import { fetchLetterOfCredits } from "@/services/inventory/letter-of-credit-service";
+import { deleteLetterOfCredit, fetchLetterOfCredits } from "@/services/inventory/letter-of-credit-service";
 
 export default function LetterOfCreditPage() {
   const router = useRouter();
@@ -67,6 +67,18 @@ export default function LetterOfCreditPage() {
     }
   };
 
+  const handleDelete = async (item: LetterOfCreditRecord) => {
+    if (!item.id || !confirm(`Delete LC ${item.lcNumber || item.id}?`)) return;
+
+    try {
+      await deleteLetterOfCredit(item.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete letter of credit:", error);
+      alert(error instanceof Error ? error.message : "Failed to delete letter of credit.");
+    }
+  };
+
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
       <div className="mb-10 flex items-center justify-between">
@@ -117,6 +129,8 @@ export default function LetterOfCreditPage() {
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
           onView={(item) => goToManage("view", item)}
+          onDelete={handleDelete}
+          showDeleteIcon
         />
       )}
     </div>

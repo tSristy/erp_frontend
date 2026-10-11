@@ -148,11 +148,11 @@ export function mapGoodsReceiptRecord(record: unknown, index = 0): GoodsReceiptR
     id: toStringValue(item.id, `goods-receipt-${index + 1}`),
     grnNo: toStringValue(item.grnNo ?? item.receiptNo ?? item.code),
     grnDate: toStringValue(item.grnDate ?? item.receiptDate ?? item.postingDate),
-    vendor: readEntityLabel(vendor),
-    vendorId: readEntityValue(vendor, ["id"]),
-    warehouse: readEntityLabel(warehouse),
-    warehouseId: readEntityValue(warehouse, ["id"]),
-    purchaseOrderId: readEntityValue(purchaseOrder, ["id"]),
+    vendor: readEntityLabel(vendor ?? item.vendorName ?? item.supplierName),
+    vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
+    warehouse: readEntityLabel(warehouse ?? item.warehouseName),
+    warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
+    purchaseOrderId: readEntityValue(purchaseOrder ?? item.purchaseOrderId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
     totalAmount: toNumberValue(item.totalAmount ?? item.amount ?? item.netAmount),
   };
@@ -167,9 +167,9 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
 
   return {
     grnDate: toStringValue(item.grnDate ?? item.receiptDate ?? item.postingDate, new Date().toISOString().split("T")[0]),
-    vendorId: readEntityValue(vendor, ["id"]),
-    warehouseId: readEntityValue(warehouse, ["id"]),
-    purchaseOrderId: readEntityValue(purchaseOrder, ["id"]),
+    vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
+    warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
+    purchaseOrderId: readEntityValue(purchaseOrder ?? item.purchaseOrderId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
     grnNo: toStringValue(item.grnNo ?? item.receiptNo ?? item.code),
     totalAmount: toStringValue(item.totalAmount ?? item.amount ?? item.netAmount, "0"),
@@ -179,8 +179,8 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
       const batch = d.batch;
       return {
         id: detailIndex + 1,
-        productId: readEntityValue(product, ["id"]),
-        productName: readEntityLabel(product),
+        productId: readEntityValue(product ?? d.productId, ["id"]),
+        productName: readEntityLabel(product ?? d.productName ?? d.productId),
         quantity: toStringValue(d.quantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
         batchNo: toStringValue((batch as UnknownRecord | undefined)?.batchNo ?? d.batchNo),
@@ -216,10 +216,11 @@ export function buildGoodsReceiptPayload(formData: GoodsReceiptFormData): GoodsR
 }
 
 export async function fetchGoodsReceipts(params: FetchGoodsReceiptParams = {}): Promise<InventoryListResponse<GoodsReceiptRecord>> {
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
   const request = buildDedicatedSearchRequest(
     BASE_PATH,
     params,
-    params.page ?? 1,
+    normalPage,
   );
   const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch goods receipts"));
@@ -264,15 +265,19 @@ export async function createGoodsReceiptReturn(id: string | number) {
 }
 
 
-export async function fetchGoodsReceiptOptions(): Promise<InventorySelectOption[]> {
-  const result = await fetchGoodsReceipts({ page: 1, limit: 500, uninvoiced: true });
+export async function fetchGoodsReceiptOptions(options: { uninvoiced?: boolean } = {}): Promise<InventorySelectOption[]> {
+  const result = await fetchGoodsReceipts({
+    page: 1,
+    limit: 500,
+    ...(options.uninvoiced ? { uninvoiced: true } : {}),
+  });
 
   return result.data.map((receipt) => ({
     value: String(receipt.id),
     label: receipt.grnNo || String(receipt.id),
     meta: [receipt.vendor, receipt.status].filter(Boolean).join(" · "),
-    vendorId: String(receipt.vendorId),
-    purchaseOrderId: String(receipt.purchaseOrderId),
-    totalAmount: String(receipt.totalAmount),
+    vendorId: receipt.vendorId ? String(receipt.vendorId) : undefined,
+    purchaseOrderId: receipt.purchaseOrderId ? String(receipt.purchaseOrderId) : undefined,
+    totalAmount: String(receipt.totalAmount ?? 0),
   }));
 }

@@ -1,5 +1,7 @@
 import { api } from "@/utils/api.service";
 import type { InventoryListResponse } from "@/types/inventory/inventory";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
+import { fetchProductOptions } from "@/services/inventory/product-service";
 import type {
   BatchFormData,
   BatchPayload,
@@ -79,6 +81,17 @@ function readEntityValue(value: unknown) {
   return String(value);
 }
 
+function readEntityLabel(value: unknown) {
+  if (value === null || value === undefined) return "";
+
+  if (typeof value === "object") {
+    const entity = value as UnknownRecord;
+    return toStringValue(entity.name ?? entity.sku ?? entity.code ?? entity.label ?? entity.id ?? "");
+  }
+
+  return String(value);
+}
+
 function toProductPayload(value: string) {
   const trimmedValue = value.trim();
   if (!trimmedValue) return null;
@@ -93,11 +106,13 @@ function toProductPayload(value: string) {
 
 export function mapBatchRecord(record: unknown, index = 0): BatchRecord {
   const item = (record || {}) as UnknownRecord;
+  const product = item.product ?? item.productId ?? item.productCode;
 
   return {
     id: toStringValue(item.id, `batch-${index + 1}`),
     batchNo: toStringValue(item.batchNo ?? item.batchNumber ?? item.code),
-    product: readEntityValue(item.product ?? item.productId ?? item.productCode),
+    product: readEntityLabel(item.product ?? item.productName ?? item.productCode ?? item.productId),
+    productId: readEntityValue(product),
     manufactureDate: toStringValue(item.manufactureDate ?? item.mfgDate),
     expiryDate: toStringValue(item.expiryDate ?? item.expDate),
     active: toBooleanValue(item.active, true),
@@ -127,18 +142,32 @@ export function buildBatchPayload(formData: BatchFormData): BatchPayload {
 }
 
 export async function fetchBatches(params: FetchBatchParams = {}): Promise<InventoryListResponse<BatchRecord>> {
-  const result = await api.get(BASE_PATH, { params });
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
+  const request = buildDedicatedSearchRequest(BASE_PATH, params, normalPage);
+  const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch batches"));
   }
 
   const response = normalizeListResponse<unknown>(result.data);
+  const records = response.data.map(mapBatchRecord);
 
-  return {
-    data: response.data.map(mapBatchRecord),
-    total: response.total,
-  };
+  try {
+    const productOptions = await fetchProductOptions();
+    const productNames = new Map(productOptions.map((option) => [String(option.value), option.label]));
+
+    return {
+      data: records.map((record) => ({
+        ...record,
+        product: productNames.get(String(record.productId ?? "")) || record.product,
+      })),
+      total: response.total,
+    };
+  } catch (error) {
+    console.warn("Failed to resolve batch product names; using API values instead.", error);
+    return { data: records, total: response.total };
+  }
 }
 
 export async function getBatchById(id: string | number): Promise<BatchFormData> {

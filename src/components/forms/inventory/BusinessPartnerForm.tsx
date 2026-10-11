@@ -4,11 +4,12 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2, Building2, Store } from "lucide-react";
-import type { InventoryFieldConfig } from "@/types/inventory/inventory";
+import type { InventoryFieldConfig, InventorySelectOption } from "@/types/inventory/inventory";
 import type { BusinessPartnerFormData } from "@/types/inventory/business-partner";
 import { inventorySelectOptions } from "@/services/inventory/inventory-service";
 import { api } from "@/utils/api.service";
 import { buildBusinessPartnerPayload, createBusinessPartner, emptyBusinessPartnerFormData, getBusinessPartnerByCode, updateBusinessPartner } from "@/services/inventory/business-partner-service";
+import { fetchTerritoryOptions } from "@/services/organizations/territory-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -42,7 +43,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [accounts, setAccounts] = useState<any[]>([]);
-  const [territories, setTerritories] = useState<any[]>([]);
+  const [territories, setTerritories] = useState<InventorySelectOption[]>([]);
 
   const pageTitle = useMemo(() => {
     if (mode === "create") return "Create Business Partner";
@@ -62,17 +63,15 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
       }
     };
     fetchAccounts();
-    const fetchTerritories = async () => {
+    const loadTerritories = async () => {
       try {
-        const res = await api.get("/api/v1/organization/territories");
-        if (res.success) {
-          setTerritories(res.data);
-        }
+        const options = await fetchTerritoryOptions();
+        setTerritories(options);
       } catch (err) {
         console.error("Failed to fetch territories:", err);
       }
     };
-    fetchTerritories();
+    loadTerritories();
 
     if (id && mode !== "create") {
       getBusinessPartnerByCode(id)
@@ -88,10 +87,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
     }));
     return {
       accountsReceivableAccount: acctOptions,
-      territory: territories.map((t: any) => ({
-        value: t.id.toString(),
-        label: t.name,
-      })),
+      territory: territories,
       accountsPayableAccount: acctOptions,
       grnClearingAccount: acctOptions,
       supplierType: [
@@ -108,7 +104,7 @@ export default function BusinessPartnerForm({ mode = "create", id = null }: Busi
         { value: "DISTRIBUTOR", label: "Distributor Price List" }
       ]
     };
-  }, [accounts]);
+  }, [accounts, territories]);
 
   const updateForm = (key: keyof BusinessPartnerFormData, value: any) => {
     setFormData((prev) => ({ ...prev, [key]: value }));

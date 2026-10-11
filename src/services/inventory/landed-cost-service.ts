@@ -181,14 +181,22 @@ export function buildLandedCostVoucherPayload(formData: LandedCostVoucherFormDat
 }
 
 export async function fetchLandedCostVouchers(params: FetchLandedCostParams = {}): Promise<InventoryListResponse<LandedCostVoucherRecord>> {
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
   const request = buildDedicatedSearchRequest(
     BASE_PATH,
     params,
-    params.page ?? 1,
+    normalPage,
   );
   const result = await api.get(request.endpoint, { params: request.params });
 
   if (!result.success) {
+    const message = String(result.message ?? "");
+    if (/unexpected token|not valid json|json/i.test(message)) {
+      throw new Error(
+        `Failed to fetch landed cost vouchers: backend returned malformed JSON (${message})`,
+      );
+    }
+
     throw new Error(formatApiError(result, "Failed to fetch landed cost vouchers"));
   }
 

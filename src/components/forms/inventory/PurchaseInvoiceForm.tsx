@@ -6,9 +6,9 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
 import type { InventoryFieldConfig } from "@/types/inventory/inventory";
 import type { PurchaseInvoiceFormData } from "@/types/inventory/purchase-invoice";
-import { buildPurchaseInvoicePayload, createPurchaseInvoice, emptyPurchaseInvoiceFormData, getPurchaseInvoiceById, purchaseInvoiceStatusOptions, updatePurchaseInvoiceStatus } from "@/services/inventory/purchase-invoice-service";
+import { buildPurchaseInvoicePayload, createPurchaseInvoice, emptyPurchaseInvoiceFormData, getPurchaseInvoiceById, purchaseInvoiceStatusOptions, updatePurchaseInvoice } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
-import { fetchGoodsReceiptOptions } from "@/services/inventory/goods-receipt-service";
+import { fetchGoodsReceiptOptions, getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrderOptions } from "@/services/inventory/purchase-order-service";
 
 type ManageMode = "create" | "edit" | "view";
@@ -18,7 +18,7 @@ type PurchaseInvoiceFormProps = { mode?: ManageMode; id?: string | null; };
 export default function PurchaseInvoiceForm({ mode = "create", id = null }: PurchaseInvoiceFormProps) {
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
-  const pageTitle = useMemo(() => isViewMode ? "View Purchase Invoice" : isEditMode ? "Edit Invoice Status" : "Create New Purchase Invoice", [isEditMode, isViewMode]);
+  const pageTitle = useMemo(() => isViewMode ? "View Purchase Invoice" : isEditMode ? "Edit Purchase Invoice" : "Create New Purchase Invoice", [isEditMode, isViewMode]);
   return <PurchaseInvoiceManageForm key={`${mode}:${id ?? "new"}`} id={id} pageTitle={pageTitle} isViewMode={isViewMode} isEditMode={isEditMode} />;
 }
 
@@ -113,60 +113,122 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
   }, [formData.vendorId, selectOptions.goodsReceipts]);
 
   useEffect(() => {
+    if (isEditMode || isViewMode || !formData.goodsReceiptId) return;
+
     let cancelled = false;
-    async function loadSourceDetails() {
-      if (!isEditMode && !isViewMode) {
-        if (formData.goodsReceiptId) {
-          const selectedGrn = selectOptions.goodsReceipts.find((g) => g.value === formData.goodsReceiptId);
-          if (selectedGrn) {
-            try {
-              const { getGoodsReceiptById } = await import("@/services/inventory/goods-receipt-service");
-              const grnData = await getGoodsReceiptById(formData.goodsReceiptId);
-              if (cancelled) return;
 
-              setFormData((prev) => {
-                const newDetails = grnData.details.map((d: any, idx: number) => ({
-                  id: Date.now() + idx,
-                  product: d.productId || d.product || "",
-                  variant: "",
-                  variantId: "",
-                  quantity: d.quantity || d.receivedQty || "0",
-                  unitPrice: d.unitCost || d.unitPrice || "0",
-                  lineTotal: ((parseFloat(d.quantity || d.receivedQty) || 0) * (parseFloat(d.unitCost || d.unitPrice) || 0)).toFixed(2)
-                }));
-                return { ...prev, purchaseOrderId: selectedGrn.purchaseOrderId || prev.purchaseOrderId, details: newDetails };
-              });
-            } catch (e) {
-              console.error("Failed to load GRN details", e);
-            }
-          }
-        } else if (formData.purchaseOrderId) {
-          try {
-            const { getPurchaseOrderById } = await import("@/services/inventory/purchase-order-service");
-            const poData = await getPurchaseOrderById(formData.purchaseOrderId);
-            if (cancelled) return;
+    async function loadGoodsReceiptSource() {
+      try {
+        const selectedGrn = selectOptions.goodsReceipts.find(
+          (option) => option.value === formData.goodsReceiptId,
+        );
+        const grnData = await getGoodsReceiptById(formData.goodsReceiptId);
 
-            setFormData((prev) => {
-              const newDetails = poData.details.map((d: any, idx: number) => ({
-                id: Date.now() + idx,
-                product: d.product || "",
-                variant: "",
-                variantId: d.variant || "",
-                quantity: d.orderedQty || "0",
-                unitPrice: d.unitPrice || "0",
-                lineTotal: ((parseFloat(d.orderedQty) || 0) * (parseFloat(d.unitPrice) || 0)).toFixed(2)
-              }));
-              return { ...prev, details: newDetails };
-            });
-          } catch (e) {
-            console.error("Failed to load PO details", e);
-          }
+        if (cancelled) return;
+
+        setFormData((previous) => {
+          const details = grnData.details.map((detail, index) => {
+            const quantity = detail.quantity || "0";
+            const unitPrice = detail.unitCost || "0";
+
+            return {
+              id: Date.now() + index,
+              product: detail.productId || "",
+              variant: "",
+              variantId: "",
+              quantity,
+              unitPrice,
+              lineTotal: (
+                (Number.parseFloat(quantity) || 0) *
+                (Number.parseFloat(unitPrice) || 0)
+              ).toFixed(2),
+            };
+          });
+
+          return {
+            ...previous,
+            vendorId:
+              grnData.vendorId ||
+              selectedGrn?.vendorId ||
+              previous.vendorId,
+            purchaseOrderId:
+              grnData.purchaseOrderId ||
+              selectedGrn?.purchaseOrderId ||
+              previous.purchaseOrderId,
+            details,
+          };
+        });
+      } catch (error) {
+        console.error("Failed to load Goods Receipt data for purchase invoice:", error);
+        if (!cancelled) {
+          setErrorMessage(
+            error instanceof Error
+              ? error.message
+              : "Failed to load Goods Receipt data.",
+          );
         }
       }
     }
-    loadSourceDetails();
-    return () => { cancelled = true; };
-  }, [formData.goodsReceiptId, formData.purchaseOrderId, selectOptions.goodsReceipts, isEditMode, isViewMode]);
+
+    loadGoodsReceiptSource();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.goodsReceiptId, isEditMode, isViewMode, selectOptions.goodsReceipts]);
+
+  useEffect(() => {
+    if (
+      isEditMode ||
+      isViewMode ||
+      formData.goodsReceiptId ||
+      !formData.purchaseOrderId
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadPurchaseOrderSource() {
+      try {
+        const { getPurchaseOrderById } = await import(
+          "@/services/inventory/purchase-order-service"
+        );
+        const poData = await getPurchaseOrderById(formData.purchaseOrderId);
+
+        if (cancelled) return;
+
+        setFormData((previous) => ({
+          ...previous,
+          details: poData.details.map((detail: any, index: number) => {
+            const quantity = String(detail.orderedQty || "0");
+            const unitPrice = String(detail.unitPrice || "0");
+
+            return {
+              id: Date.now() + index,
+              product: String(detail.product || ""),
+              variant: "",
+              variantId: String(detail.variant || ""),
+              quantity,
+              unitPrice,
+              lineTotal: (
+                (Number.parseFloat(quantity) || 0) *
+                (Number.parseFloat(unitPrice) || 0)
+              ).toFixed(2),
+            };
+          }),
+        }));
+      } catch (error) {
+        console.error("Failed to load Purchase Order details:", error);
+      }
+    }
+
+    loadPurchaseOrderSource();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.goodsReceiptId, formData.purchaseOrderId, isEditMode, isViewMode]);
 
   useEffect(() => {
     setFormData((prev) => {
@@ -186,7 +248,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
       title: "Purchase Invoice Information",
       description: "Create purchase invoice header and amount information.",
       fields: [
-        { key: "invoiceNo", label: "Invoice No", type: "text", required: true, readOnly: true, colSpan: "half" },
+        { key: "invoiceNo", label: "Invoice No", type: "text", readOnly: true, placeholder: "Auto-generated on save", colSpan: "half" },
         { key: "invoiceDate", label: "Invoice Date", type: "date", colSpan: "half" },
         { key: "vendorId", label: "Vendor", type: "select", searchable: true, options: selectOptions.vendors, colSpan: "half" },
         { key: "purchaseOrderId", label: "Purchase Order", type: "select", searchable: true, options: selectOptions.purchaseOrders, colSpan: "half" },
@@ -207,16 +269,17 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
     try {
       setSaving(true);
       setErrorMessage("");
+      const payload = buildPurchaseInvoicePayload(formData);
       if (isEditMode && id) {
-        await updatePurchaseInvoiceStatus(id, formData.status);
+        await updatePurchaseInvoice(id, payload);
       } else {
-        await createPurchaseInvoice(buildPurchaseInvoicePayload(formData));
+        await createPurchaseInvoice(payload);
       }
       router.push("/inventory/purchase-invoice");
       router.refresh();
     } catch (error) {
-      console.error(isEditMode ? "Failed to update purchase invoice status:" : "Failed to create purchase invoice:", error);
-      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update purchase invoice status." : "Failed to create purchase invoice.");
+      console.error(isEditMode ? "Failed to update purchase invoice:" : "Failed to create purchase invoice:", error);
+      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update purchase invoice." : "Failed to create purchase invoice.");
     } finally { setSaving(false); }
   };
 
@@ -224,7 +287,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
-      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10"><div><h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1><p className="text-xs font-medium text-slate-500">Inventory Management · Purchase Invoice</p></div><div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"><Undo2 size={16} />{isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"><Save size={16} />{saving ? "Saving..." : isEditMode ? "Update status" : "Save now"}</button>}</div></div>
+      <div className="sticky left-0 right-0 top-0 z-10 mx-auto flex items-center justify-between bg-white py-10"><div><h1 className="text-xl font-semibold tracking-tight text-slate-900">{pageTitle}</h1><p className="text-xs font-medium text-slate-500">Inventory Management · Purchase Invoice</p></div><div className="flex items-center gap-3"><button type="button" onClick={() => router.back()} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"><Undo2 size={16} />{isViewMode ? "Back" : "Discard"}</button>{!isViewMode && <button type="submit" disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"><Save size={16} />{saving ? "Saving..." : isEditMode ? "Update" : "Save now"}</button>}</div></div>
       {errorMessage && <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">{errorMessage}</div>}
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
@@ -316,9 +379,7 @@ function PurchaseInvoiceDetailsSection({
   productOptions: { value: string; label: string; meta?: string; }[];
   onChange: (details: import("@/types/inventory/purchase-invoice").PurchaseInvoiceDetailFormData[]) => void;
 }) {
-  const addDetail = () => onChange([...details, import("@/services/inventory/purchase-invoice-service").then(m => m.createPurchaseInvoiceDetail(Date.now())) as any]);
-
-  // Quick hack since createPurchaseInvoiceDetail is imported dynamically above incorrectly, we define it here:
+  // Keep detail creation local so the form stays synchronous and predictable.
   const createDetail = () => ({ id: Date.now(), product: "", variant: "", variantId: "", quantity: "", unitPrice: "", lineTotal: "" });
   const handleAddDetail = () => onChange([...details, createDetail()]);
 
@@ -433,12 +494,12 @@ function SmallSelect({ label, value, options, disabled, onChange }: { label: str
   return (
     <div>
       <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>
-      <select disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
+      <SearchableSelect disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
         <option value="">Select {label}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label} {option.meta ? `(${option.meta})` : ""}</option>
         ))}
-      </select>
+      </SearchableSelect>
     </div>
   );
 }

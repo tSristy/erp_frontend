@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { StockTransferRecord } from "@/types/inventory/stock-transfer";
-import { completeStockTransfer, fetchStockTransfers } from "@/services/inventory/stock-transfer-service";
+import { completeStockTransfer, deleteStockTransfer, fetchStockTransfers } from "@/services/inventory/stock-transfer-service";
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
   const normalized = String(value ?? "").toLowerCase();
@@ -130,14 +130,27 @@ export default function StockTransferPage() {
     },
   ], [postingId]);
 
-  const goToManage = (mode: "create" | "view", id?: number) => {
+  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     if (mode === "create") {
       router.push("/inventory/stocktransferpage/new");
       return;
     }
 
     if (!id) return;
-    router.push(`/inventory/stocktransferpage/${id}?mode=view`);
+    router.push(`/inventory/stocktransferpage/${id}?mode=${mode}`);
+  };
+
+  const handleDelete = async (record: StockTransferRecord) => {
+    if (!record.id || !confirm(`Delete stock transfer ${record.transferNo || record.id}?`)) return;
+
+    try {
+      setErrorMessage("");
+      await deleteStockTransfer(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete stock transfer:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete stock transfer.");
+    }
   };
 
   const filteredData = applyListFilters(data, listFilters);
@@ -202,7 +215,10 @@ export default function StockTransferPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
+          onEdit={(record) => goToManage("edit", record.id)}
           onView={(record) => goToManage("view", record.id)}
+          onDelete={handleDelete}
+          showDeleteIcon
           onPrint={(record) => window.open(`/print/inventory/stock-transfer/${record.id}`, '_blank')}
         />
       )}

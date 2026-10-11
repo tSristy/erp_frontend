@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Trash2, Undo2, Plus } from "lucide-react";
 import type { StockTransferFormData, InventoryFieldConfig, InventorySelectOption, StockTransferDetailFormData } from "@/types/inventory/inventory";
 import { emptyStockTransferFormData, inventorySelectOptions, createStockTransferDetail } from "@/services/inventory/inventory-service";
-import { buildStockTransferPayload, completeStockTransfer, createStockTransfer, getStockTransferById } from "@/services/inventory/stock-transfer-service";
+import { buildStockTransferPayload, completeStockTransfer, createStockTransfer, getStockTransferById, updateStockTransfer } from "@/services/inventory/stock-transfer-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { fetchLocationOptions } from "@/services/organizations/location-service";
@@ -131,23 +131,22 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
       return;
     }
 
-    if (isEditMode) {
-      setErrorMessage("Update API is not available for stock transfer. Only create and complete APIs are available.");
-      return;
-    }
-
     try {
       setSaving(true);
       setErrorMessage("");
 
       const payload = buildStockTransferPayload(formData);
-      await createStockTransfer(payload);
+      if (isEditMode && id) {
+        await updateStockTransfer(id, payload);
+      } else {
+        await createStockTransfer(payload);
+      }
 
       router.push("/inventory/stocktransferpage");
       router.refresh();
     } catch (error) {
-      console.error("Failed to create stock transfer:", error);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to create stock transfer.");
+      console.error(isEditMode ? "Failed to update stock transfer:" : "Failed to create stock transfer:", error);
+      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update stock transfer." : "Failed to create stock transfer.");
     } finally {
       setSaving(false);
     }
@@ -208,13 +207,13 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
             {isViewMode ? "Back" : "Discard"}
           </button>
 
-          {!isViewMode && !isEditMode && (
+          {!isViewMode && (
             <button
               type="submit"
               disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
-              {saving ? "Saving..." : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update" : "Save now"}
             </button>
           )}
         </div>
@@ -546,12 +545,12 @@ function SmallSelect({
   return (
     <div>
       <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>
-      <select disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
+      <SearchableSelect disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
         <option value="">Select {label}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
         ))}
-      </select>
+      </SearchableSelect>
     </div>
   );
 }

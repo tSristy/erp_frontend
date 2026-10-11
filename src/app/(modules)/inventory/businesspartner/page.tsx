@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { BusinessPartnerRecord } from "@/types/inventory/business-partner";
-import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
+import { deleteBusinessPartner, fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 
 const columns: Column<BusinessPartnerRecord>[] = [
   {
@@ -70,6 +70,7 @@ export default function BusinessPartnerPage() {
   const [listFilters, setListFilters] = useState<ListFilterValues>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -109,6 +110,7 @@ export default function BusinessPartnerPage() {
   }, [loadRecords]);
 
   const canEdit = permissions.includes("inventory-edit");
+  const canDelete = permissions.includes("inventory-delete");
 
   const goToManage = (mode: "create" | "view" | "edit", item?: BusinessPartnerRecord) => {
     if (mode === "create") {
@@ -119,6 +121,21 @@ export default function BusinessPartnerPage() {
     if (!item?.code) return;
 
     router.push(`/inventory/businesspartner/${encodeURIComponent(item.code)}?mode=${mode}`);
+  };
+
+  const handleDelete = async (record: BusinessPartnerRecord) => {
+    if (!record.code) return;
+
+    if (!confirm(`Are you sure you want to delete business partner ${record.code}?`)) return;
+
+    try {
+      setErrorMessage("");
+      await deleteBusinessPartner(record.code);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete business partner:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete business partner.");
+    }
   };
 
   const filteredData = applyListFilters(data, listFilters);
@@ -142,6 +159,12 @@ export default function BusinessPartnerPage() {
           </button>
         )}
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <ListToolbar
         searchValue={searchTerm}
@@ -179,6 +202,8 @@ export default function BusinessPartnerPage() {
           itemsPerPage={itemsPerPage}
           onView={(record) => goToManage("view", record)}
           onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
+          showDeleteIcon
         />
       )}
     </div>

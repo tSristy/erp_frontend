@@ -4,6 +4,7 @@ export interface BatchRecord {
   id: string | number;
   batchNo: string;
   product: string;
+  productId?: string;
   manufactureDate: string;
   expiryDate: string;
   active: boolean;
@@ -12,6 +13,7 @@ export interface BatchRecord {
 export interface BatchFormData {
   batchNo: string;
   product: string;
+  productId?: string;
   manufactureDate: string;
   expiryDate: string;
   active: boolean;

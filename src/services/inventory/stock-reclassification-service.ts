@@ -136,8 +136,8 @@ export function mapStockReclassificationRecord(record: unknown, index = 0): Stoc
     id: toNumberValue(item.id, index + 1),
     reclassNo: toStringValue(item.reclassNo ?? item.reclassificationNo ?? item.code),
     reclassDate: toStringValue(item.reclassDate ?? item.reclassificationDate ?? item.date ?? item.postingDate),
-    warehouse: readEntityLabel(warehouse),
-    warehouseId: readEntityValue(warehouse, ["id"]),
+    warehouse: readEntityLabel(warehouse ?? item.warehouseName),
+    warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
   };
 }
@@ -150,7 +150,7 @@ export function mapStockReclassificationToFormData(record: unknown): StockReclas
   return {
     reclassNo: toStringValue(item.reclassNo ?? item.reclassificationNo ?? item.code),
     reclassDate: toStringValue(item.reclassDate ?? item.reclassificationDate ?? item.date ?? item.postingDate),
-    warehouse: readEntityValue(warehouse, ["id"]),
+    warehouse: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
     details: details.map((detail, detailIndex) => {
       const d = (detail || {}) as UnknownRecord;
@@ -159,8 +159,8 @@ export function mapStockReclassificationToFormData(record: unknown): StockReclas
 
       return {
         id: detailIndex + 1,
-        sourceProduct: readEntityValue(sourceProduct, ["id"]),
-        destinationProduct: readEntityValue(destinationProduct, ["id"]),
+        sourceProduct: readEntityValue(sourceProduct ?? d.sourceProductId ?? d.fromProductId, ["id"]),
+        destinationProduct: readEntityValue(destinationProduct ?? d.destinationProductId ?? d.toProductId ?? d.targetProductId, ["id"]),
         sourceQuantity: toStringValue(d.sourceQuantity ?? d.fromQuantity, "0"),
         destinationQuantity: toStringValue(d.destinationQuantity ?? d.toQuantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
@@ -188,10 +188,11 @@ export function buildStockReclassificationPayload(formData: StockReclassificatio
 }
 
 export async function fetchStockReclassifications(params: FetchStockReclassificationParams = {}): Promise<InventoryListResponse<StockReclassificationRecord>> {
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
   const request = buildDedicatedSearchRequest(
     BASE_PATH,
     params,
-    params.page ?? 1,
+    normalPage,
   );
   const result = await api.get(request.endpoint, { params: request.params });
 
@@ -202,15 +203,24 @@ export async function fetchStockReclassifications(params: FetchStockReclassifica
 }
 
 export async function getStockReclassificationById(id: string | number): Promise<StockReclassificationFormData> {
-  const result = await api.get(BASE_PATH, { params: { page: 1, limit: 500, search: "" } });
+  const directResult = await api.get(`${BASE_PATH}/${id}`);
 
-  if (!result.success) throw new Error(formatApiError(result, "Failed to load stock reclassification"));
+  if (directResult.success) {
+    return mapStockReclassificationToFormData(directResult.data);
+  }
 
-  const response = normalizeListResponse<unknown>(result.data);
+  const fallbackRequest = buildDedicatedSearchRequest(BASE_PATH, { page: 1, limit: 500 }, 0);
+  const listResult = await api.get(fallbackRequest.endpoint, { params: fallbackRequest.params });
+
+  if (!listResult.success) {
+    throw new Error(formatApiError(directResult, "Failed to load stock reclassification"));
+  }
+
+  const response = normalizeListResponse<unknown>(listResult.data);
   const record = response.data.find((item) => String((item as UnknownRecord).id) === String(id));
 
   if (!record) {
-    throw new Error("Failed to load stock reclassification: record not found in GET /api/v1/stock-reclassifications response.");
+    throw new Error(formatApiError(directResult, "Failed to load stock reclassification"));
   }
 
   return mapStockReclassificationToFormData(record);
@@ -219,6 +229,18 @@ export async function getStockReclassificationById(id: string | number): Promise
 export async function createStockReclassification(data: StockReclassificationPayload) {
   const result = await api.post(BASE_PATH, data);
   if (!result.success) throw new Error(formatApiError(result, "Failed to create stock reclassification"));
+  return result.data;
+}
+
+export async function updateStockReclassification(id: string | number, data: StockReclassificationPayload) {
+  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to update stock reclassification"));
+  return result.data;
+}
+
+export async function deleteStockReclassification(id: string | number) {
+  const result = await api.delete(`${BASE_PATH}/${id}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to delete stock reclassification"));
   return result.data;
 }
 

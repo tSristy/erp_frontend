@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { StockReclassificationRecord } from "@/types/inventory/stock-reclassification";
-import { completeStockReclassification, fetchStockReclassifications } from "@/services/inventory/stock-reclassification-service";
+import { completeStockReclassification, deleteStockReclassification, fetchStockReclassifications } from "@/services/inventory/stock-reclassification-service";
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
   const normalized = String(value ?? "").toLowerCase();
@@ -125,14 +125,27 @@ export default function StockReclassificationPage() {
     },
   ], [postingId]);
 
-  const goToManage = (mode: "create" | "view", id?: number) => {
+  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
     if (mode === "create") {
       router.push("/inventory/stockreclassification/new");
       return;
     }
 
     if (!id) return;
-    router.push(`/inventory/stockreclassification/${id}?mode=view`);
+    router.push(`/inventory/stockreclassification/${id}?mode=${mode}`);
+  };
+
+  const handleDelete = async (record: StockReclassificationRecord) => {
+    if (!record.id || !confirm(`Delete stock reclassification ${record.reclassNo || record.id}?`)) return;
+
+    try {
+      setErrorMessage("");
+      await deleteStockReclassification(record.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete stock reclassification:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to delete stock reclassification.");
+    }
   };
 
   const filteredData = applyListFilters(data, listFilters);
@@ -197,7 +210,10 @@ export default function StockReclassificationPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
+          onEdit={(record) => goToManage("edit", record.id)}
           onView={(record) => goToManage("view", record.id)}
+          onDelete={handleDelete}
+          showDeleteIcon
         />
       )}
     </div>

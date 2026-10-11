@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse } from "@/types/inventory/inventory";
+import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type { PurchaseInvoiceFormData, PurchaseInvoicePayload, PurchaseInvoiceRecord } from "@/types/inventory/purchase-invoice";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
@@ -122,6 +122,19 @@ function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
   ) as T;
 }
 
+function readInvoiceNumber(item: UnknownRecord) {
+  return toStringValue(
+    item.invoiceNo ??
+      item.invoiceNumber ??
+      item.purchaseInvoiceNo ??
+      item.documentNo ??
+      item.documentNumber ??
+      item.billNo ??
+      item.number ??
+      item.code,
+  );
+}
+
 
 export const emptyPurchaseInvoiceFormData: PurchaseInvoiceFormData = {
   invoiceNo: "",
@@ -161,10 +174,10 @@ export function mapPurchaseInvoiceRecord(record: unknown, index = 0): PurchaseIn
   const vendor = item.vendor ?? item.businessPartner ?? item.supplier;
   return {
     id: toStringValue(item.id, `purchase-invoice-${index + 1}`),
-    invoiceNo: toStringValue(item.invoiceNo ?? item.billNo ?? item.code),
+    invoiceNo: readInvoiceNumber(item),
     invoiceDate: toStringValue(item.invoiceDate ?? item.billDate ?? item.postingDate),
-    vendor: readEntityLabel(vendor),
-    vendorId: readEntityValue(vendor, ["id"]),
+    vendor: readEntityLabel(vendor ?? item.vendorName ?? item.supplierName),
+    vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
     totalAmount: toNumberValue(item.totalAmount ?? item.netAmount ?? item.amount),
     status: toStringValue(item.status, "DRAFT"),
   };
@@ -178,11 +191,11 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
   const details = Array.isArray(item.details) ? item.details : [];
   
   return {
-    invoiceNo: toStringValue(item.invoiceNo ?? item.billNo ?? item.code),
+    invoiceNo: readInvoiceNumber(item),
     invoiceDate: toStringValue(item.invoiceDate ?? item.billDate ?? item.postingDate, new Date().toISOString().split("T")[0]),
-    vendorId: readEntityValue(vendor, ["id"]),
-    purchaseOrderId: readEntityValue(po, ["id"]),
-    goodsReceiptId: readEntityValue(grn, ["id"]),
+    vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
+    purchaseOrderId: readEntityValue(po ?? item.purchaseOrderId ?? grn?.purchaseOrderId, ["id"]),
+    goodsReceiptId: readEntityValue(grn ?? item.goodsReceiptId, ["id"]),
     totalAmount: toStringValue(item.totalAmount ?? item.netAmount ?? item.amount, "0"),
     taxAmount: toStringValue(item.taxAmount, "0"),
     discountAmount: toStringValue(item.discountAmount, "0"),
@@ -190,9 +203,9 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
     remarks: toStringValue(item.remarks ?? item.description),
     details: details.map((d: any) => ({
       id: d.id,
-      product: readEntityValue(d.product, ["id"]),
+      product: readEntityValue(d.product ?? d.productId, ["id"]),
       variant: d.variant?.sku ? `${d.variant.sku} - ${d.variant.attributesJson}` : "",
-      variantId: readEntityValue(d.variant, ["id"]),
+      variantId: readEntityValue(d.variant ?? d.variantId, ["id"]),
       quantity: toStringValue(d.quantity, "0"),
       unitPrice: toStringValue(d.unitPrice, "0"),
       lineTotal: toStringValue(d.lineTotal, "0"),
@@ -215,7 +228,8 @@ export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): 
     discountAmount: toNullableNumber(formData.discountAmount),
     status: toNullableString(formData.status),
     remarks: toNullableString(formData.remarks),
-    details: formData.details.map((detail) => ({
+    details: formData.details.map((detail) => cleanPayload({
+      id: toNullableNumber(detail.id),
       product: toEntityReference(detail.product),
       variant: toEntityReference(detail.variantId),
       quantity: toNullableNumber(detail.quantity),
@@ -226,10 +240,11 @@ export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): 
 }
 
 export async function fetchPurchaseInvoices(params: FetchPurchaseInvoiceParams = {}): Promise<InventoryListResponse<PurchaseInvoiceRecord>> {
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
   const request = buildDedicatedSearchRequest(
     BASE_PATH,
     params,
-    params.page ?? 1,
+    normalPage,
   );
   const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch purchase invoices"));
@@ -246,6 +261,18 @@ export async function getPurchaseInvoiceById(id: string | number): Promise<Purch
 export async function createPurchaseInvoice(data: PurchaseInvoicePayload) {
   const result = await api.post(BASE_PATH, data);
   if (!result.success) throw new Error(formatApiError(result, "Failed to create purchase invoice"));
+  return result.data;
+}
+
+export async function updatePurchaseInvoice(id: string | number, data: PurchaseInvoicePayload) {
+  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to update purchase invoice"));
+  return result.data;
+}
+
+export async function deletePurchaseInvoice(id: string | number) {
+  const result = await api.delete(`${BASE_PATH}/${id}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to delete purchase invoice"));
   return result.data;
 }
 

@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Trash2, Undo2, Plus } from "lucide-react";
 import type { StockReclassificationFormData, InventoryFieldConfig, InventorySelectOption, StockReclassificationDetailFormData } from "@/types/inventory/inventory";
 import { emptyStockReclassificationFormData, inventorySelectOptions, createStockReclassificationDetail } from "@/services/inventory/inventory-service";
-import { buildStockReclassificationPayload, completeStockReclassification, createStockReclassification, getStockReclassificationById } from "@/services/inventory/stock-reclassification-service";
+import { buildStockReclassificationPayload, completeStockReclassification, createStockReclassification, getStockReclassificationById, updateStockReclassification } from "@/services/inventory/stock-reclassification-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
@@ -126,23 +126,22 @@ export default function StockReclassificationForm({ mode = "create", id = null }
       return;
     }
 
-    if (isEditMode) {
-      setErrorMessage("Update API is not available for stock reclassification. Only create and complete APIs are available.");
-      return;
-    }
-
     try {
       setSaving(true);
       setErrorMessage("");
 
       const payload = buildStockReclassificationPayload(formData);
-      await createStockReclassification(payload);
+      if (isEditMode && id) {
+        await updateStockReclassification(id, payload);
+      } else {
+        await createStockReclassification(payload);
+      }
 
       router.push("/inventory/stockreclassification");
       router.refresh();
     } catch (error) {
-      console.error("Failed to create stock reclassification:", error);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to create stock reclassification.");
+      console.error(isEditMode ? "Failed to update stock reclassification:" : "Failed to create stock reclassification:", error);
+      setErrorMessage(error instanceof Error ? error.message : isEditMode ? "Failed to update stock reclassification." : "Failed to create stock reclassification.");
     } finally {
       setSaving(false);
     }
@@ -203,13 +202,13 @@ export default function StockReclassificationForm({ mode = "create", id = null }
             {isViewMode ? "Back" : "Discard"}
           </button>
 
-          {!isViewMode && !isEditMode && (
+          {!isViewMode && (
             <button
               type="submit"
               disabled={saving} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
-              {saving ? "Saving..." : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update" : "Save now"}
             </button>
           )}
         </div>
@@ -541,12 +540,12 @@ function SmallSelect({
   return (
     <div>
       <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</label>
-      <select disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
+      <SearchableSelect disabled={disabled} value={value} onChange={(event) => onChange(event.target.value)} className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50">
         <option value="">Select {label}</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>{option.label}</option>
         ))}
-      </select>
+      </SearchableSelect>
     </div>
   );
 }

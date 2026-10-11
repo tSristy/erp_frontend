@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { PurchaseInvoiceRecord } from "@/types/inventory/purchase-invoice";
-import { fetchPurchaseInvoices } from "@/services/inventory/purchase-invoice-service";
+import { deletePurchaseInvoice, fetchPurchaseInvoices } from "@/services/inventory/purchase-invoice-service";
 
 export default function PurchaseInvoicePage() {
   const router = useRouter();
@@ -60,11 +60,23 @@ export default function PurchaseInvoicePage() {
     };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
+  const goToManage = (mode: "create" | "edit" | "view", item?: PurchaseInvoiceRecord) => {
     if (mode === "create") {
       router.push(`/inventory/purchase-invoice/new`);
-    } else if (item && item.id) {
+    } else if (item?.id) {
       router.push(`/inventory/purchase-invoice/${item.id}?mode=${mode}`);
+    }
+  };
+
+  const handleDelete = async (item: PurchaseInvoiceRecord) => {
+    if (!confirm(`Delete purchase invoice ${item.invoiceNo || item.id}?`)) return;
+
+    try {
+      await deletePurchaseInvoice(item.id);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to delete purchase invoice:", error);
+      alert(error instanceof Error ? error.message : "Failed to delete purchase invoice.");
     }
   };
 
@@ -118,6 +130,8 @@ export default function PurchaseInvoicePage() {
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
           onView={(item) => goToManage("view", item)}
+          onDelete={handleDelete}
+          showDeleteIcon
         />
       )}
     </div>

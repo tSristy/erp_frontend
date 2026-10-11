@@ -139,10 +139,10 @@ export function mapPurchaseOrderRecord(record: unknown, index = 0): PurchaseOrde
     id: toNumberValue(item.id, index + 1),
     poNo: toStringValue(getPurchaseOrderNumber(item)),
     poDate: toStringValue(getPurchaseOrderDate(item)),
-    vendor: readEntityLabel(vendor),
-    vendorId: readEntityValue(vendor, ["id"]),
-    warehouse: readEntityLabel(warehouse),
-    warehouseId: readEntityValue(warehouse, ["id"]),
+    vendor: readEntityLabel(vendor ?? item.vendorName ?? item.supplierName),
+    vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
+    warehouse: readEntityLabel(warehouse ?? item.warehouseName),
+    warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
     orderType: toStringValue(item.orderType),
     expectedDeliveryDate: toStringValue(item.expectedDeliveryDate),
@@ -160,7 +160,7 @@ function mapPurchaseOrderDetail(detail: unknown, index: number): PurchaseOrderDe
 
   return {
     id: toNumberValue(item.id, index + 1),
-    product: readEntityValue(product, ["id"]),
+    product: readEntityValue(product ?? item.productId, ["id"]),
     variant: "",
     variantId: "",
     orderedQty: toStringValue(item.orderedQty ?? item.quantity, "0"),
@@ -194,8 +194,8 @@ export function mapPurchaseOrderToFormData(record: unknown): PurchaseOrderFormDa
   return {
     poNo: toStringValue(getPurchaseOrderNumber(item)),
     poDate: toStringValue(getPurchaseOrderDate(item)),
-    vendor: readEntityValue(vendor, ["id"]),
-    warehouse: readEntityValue(warehouse, ["id"]),
+    vendor: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
+    warehouse: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
     orderType: toStringValue(item.orderType),
     expectedDeliveryDate: toStringValue(item.expectedDeliveryDate),
@@ -206,7 +206,7 @@ export function mapPurchaseOrderToFormData(record: unknown): PurchaseOrderFormDa
     remarks: toStringValue(item.remarks ?? item.note ?? item.description),
     currency: toStringValue(item.currency, "BDT"),
     exchangeRate: toStringValue(item.exchangeRate, "1.0"),
-    letterOfCredit: readEntityValue(letterOfCredit, ["id", "lcNo", "code", "name"]),
+    letterOfCredit: readEntityValue(letterOfCredit ?? item.letterOfCreditId, ["id", "lcNo", "code", "name"]),
     details: details.length ? details.map(mapPurchaseOrderDetail) : [mapPurchaseOrderDetail({}, 0)],
   };
 }
@@ -245,10 +245,11 @@ export function buildPurchaseOrderPayload(formData: PurchaseOrderFormDataExtende
 }
 
 export async function fetchPurchaseOrders(params: FetchPurchaseOrderParams = {}): Promise<InventoryListResponse<PurchaseOrderRecord>> {
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
   const request = buildDedicatedSearchRequest(
     BASE_PATH,
     params,
-    params.page ?? 1,
+    normalPage,
   );
   const result = await api.get(request.endpoint, { params: request.params });
 
@@ -259,15 +260,24 @@ export async function fetchPurchaseOrders(params: FetchPurchaseOrderParams = {})
 }
 
 export async function getPurchaseOrderById(id: string | number): Promise<PurchaseOrderFormDataExtended> {
-  const result = await api.get(BASE_PATH, { params: { page: 1, limit: 500, search: "" } });
+  const directResult = await api.get(`${BASE_PATH}/${id}`);
 
-  if (!result.success) throw new Error(formatApiError(result, "Failed to load purchase order"));
+  if (directResult.success) {
+    return mapPurchaseOrderToFormData(directResult.data);
+  }
 
-  const response = normalizeListResponse<unknown>(result.data);
+  const fallbackRequest = buildDedicatedSearchRequest(BASE_PATH, { page: 1, limit: 500 }, 0);
+  const listResult = await api.get(fallbackRequest.endpoint, { params: fallbackRequest.params });
+
+  if (!listResult.success) {
+    throw new Error(formatApiError(directResult, "Failed to load purchase order"));
+  }
+
+  const response = normalizeListResponse<unknown>(listResult.data);
   const record = response.data.find((item) => String((item as UnknownRecord).id) === String(id));
 
   if (!record) {
-    throw new Error("Failed to load purchase order: record not found in GET /api/v1/inventory/purchase-orders response.");
+    throw new Error(formatApiError(directResult, "Failed to load purchase order"));
   }
 
   return mapPurchaseOrderToFormData(record);
@@ -279,6 +289,17 @@ export async function createPurchaseOrder(data: PurchaseOrderPayload) {
   return result.data;
 }
 
+export async function updatePurchaseOrder(id: string | number, data: PurchaseOrderPayload) {
+  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to update purchase order"));
+  return result.data;
+}
+
+export async function deletePurchaseOrder(id: string | number) {
+  const result = await api.delete(`${BASE_PATH}/${id}`);
+  if (!result.success) throw new Error(formatApiError(result, "Failed to delete purchase order"));
+  return result.data;
+}
 
 export async function fetchPurchaseOrderOptions(): Promise<InventorySelectOption[]> {
   const result = await fetchPurchaseOrders({ page: 1, limit: 500 });
