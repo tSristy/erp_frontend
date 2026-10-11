@@ -9,7 +9,7 @@ import type { InventorySelectOption } from "@/types/inventory/inventory";
 import type { GoodsReceiptDetailFormData, GoodsReceiptFormData } from "@/types/inventory/goods-receipt";
 import { buildGoodsReceiptPayload, createGoodsReceipt, createGoodsReceiptReturn, emptyGoodsReceiptFormData, getGoodsReceiptById, postGoodsReceipt, updateGoodsReceipt } from "@/services/inventory/goods-receipt-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
-import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
 import { fetchPurchaseOrderOptions, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
@@ -18,10 +18,40 @@ type GoodsReceiptFormProps = {
   id: string | null;
 };
 
+function formatVariantOptions(variants: any[]): InventorySelectOption[] {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+    };
+  });
+}
+
 function createEmptyDetail(id = Date.now()): GoodsReceiptDetailFormData {
   return {
     id,
     productId: "",
+    variantId: "",
+    variant: "",
     productName: "",
     quantity: "0",
     unitCost: "0",
@@ -43,6 +73,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const [isPosting, setIsPosting] = useState(false);
   const [isReturning, setIsReturning] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [variantsMap, setVariantsMap] = useState<Record<string, InventorySelectOption[]>>({});
 
   const [poOptions, setPoOptions] = useState<InventorySelectOption[]>([]);
   const [vendorOptions, setVendorOptions] = useState<InventorySelectOption[]>([]);
@@ -68,12 +99,39 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const isPosted = formData.status?.toUpperCase() === "POSTED";
   const isPurchaseOrderLinked = Boolean(formData.purchaseOrderId);
 
+  const loadVariantsForProducts = async (productIds: string[]) => {
+    const uniqueIds = Array.from(new Set(productIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return;
+    try {
+      const variantEntries = await Promise.allSettled(
+        uniqueIds.map(async (productId) => {
+          const prod = await getProductById(productId);
+          return {
+            productId,
+            options: prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [],
+          };
+        })
+      );
+      const newVariantsMap: Record<string, InventorySelectOption[]> = {};
+      for (const res of variantEntries) {
+        if (res.status === "fulfilled") {
+          newVariantsMap[res.value.productId] = res.value.options;
+        }
+      }
+      setVariantsMap((prev) => ({ ...prev, ...newVariantsMap }));
+    } catch (err) {
+      console.error("Failed to load product variants:", err);
+    }
+  };
+
   const loadData = async (receiptId: string, showLoader = true) => {
     try {
       if (showLoader) setLoading(true);
       setErrorMessage("");
       const data = await getGoodsReceiptById(receiptId);
       setFormData(data);
+      const productIds = (data.details || []).map((d) => String(d.productId)).filter(Boolean);
+      void loadVariantsForProducts(productIds);
     } catch (error) {
       console.error("Failed to load GRN", error);
       setErrorMessage(error instanceof Error ? error.message : "Failed to load goods receipt.");
@@ -138,6 +196,8 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
       const details: GoodsReceiptDetailFormData[] = poData.details.map((detail, index) => ({
         id: Date.now() + index,
         productId: detail.product || "",
+        variantId: detail.variant || detail.variantId || "",
+        variant: detail.variant || detail.variantId || "",
         productName: "",
         quantity: Math.max(
           Number(detail.orderedQty || 0) - Number(detail.receivedQty || 0),
@@ -157,6 +217,9 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
         warehouseId: poData.warehouse || "",
         details,
       }));
+
+      const productIds = details.map((d) => String(d.productId)).filter(Boolean);
+      void loadVariantsForProducts(productIds);
     } catch (error) {
       console.error("Failed to load PO details", error);
       setErrorMessage(error instanceof Error ? error.message : "Failed to load purchase order details.");
@@ -168,10 +231,23 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     field: K,
     value: GoodsReceiptDetailFormData[K],
   ) => {
-    const newDetails = formData.details.map((detail, currentIndex) =>
-      currentIndex === index ? { ...detail, [field]: value } : detail,
-    );
+    const newDetails = formData.details.map((detail, currentIndex) => {
+      if (currentIndex !== index) return detail;
+      if (field === "productId") {
+        return {
+          ...detail,
+          productId: value as string,
+          variantId: "",
+          variant: "",
+        };
+      }
+      return { ...detail, [field]: value };
+    });
     handleChange("details", newDetails);
+
+    if (field === "productId" && value) {
+      void loadVariantsForProducts([String(value)]);
+    }
   };
 
   const addDetailRow = () => {
@@ -466,6 +542,20 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                         placeholder="Select Product"
                         onChange={(value) => handleDetailChange(index, "productId", value)}
                       />
+
+                      {(variantsMap[row.productId]?.length > 0 || row.variantId || row.variant) && (
+                        <SelectField
+                          label="Variant"
+                          value={row.variant || row.variantId || ""}
+                          options={variantsMap[row.productId] || []}
+                          disabled={isViewMode || saving || isPurchaseOrderLinked}
+                          placeholder="Select Variant"
+                          onChange={(value) => {
+                            handleDetailChange(index, "variant", value);
+                            handleDetailChange(index, "variantId", value);
+                          }}
+                        />
+                      )}
 
                       <DetailInput
                         label="Quantity"

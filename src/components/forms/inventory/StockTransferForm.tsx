@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Trash2, Undo2, Plus } from "lucide-react";
 import type { StockTransferFormData, InventoryFieldConfig, InventorySelectOption, StockTransferDetailFormData } from "@/types/inventory/inventory";
 import { emptyStockTransferFormData, inventorySelectOptions, createStockTransferDetail } from "@/services/inventory/inventory-service";
-import { buildStockTransferPayload, completeStockTransfer, createStockTransfer, getStockTransferById, updateStockTransfer } from "@/services/inventory/stock-transfer-service";
+import { buildStockTransferPayload, completeStockTransfer, createStockTransfer, fetchStockBalance, getStockTransferById, updateStockTransfer } from "@/services/inventory/stock-transfer-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { fetchLocationOptions } from "@/services/organizations/location-service";
@@ -110,7 +110,7 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
       title: "Transfer Header",
       description: "Create stock transfer header information.",
       fields: [
-        { key: "transferNo", label: "Transfer No", type: "text", required: true },
+        { key: "transferNo", label: "Transfer No", type: "text", placeholder: "Auto-generated (ST-0000000001)" },
         { key: "transferDate", label: "Transfer Date", type: "date" },
         { key: "sourceWarehouse", label: "Source Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
         { key: "destinationWarehouse", label: "Destination Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
@@ -242,6 +242,7 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
           <StockTransferDetailsSection
             details={formData.details}
             disabled={isViewMode || saving}
+            warehouseId={formData.sourceWarehouse}
             productOptions={selectOptions.products}
             locationOptions={selectOptions.locations}
             onChange={(details) => updateForm("details", details)}
@@ -411,20 +412,62 @@ function InventoryField({
 function StockTransferDetailsSection({
   details,
   disabled,
+  warehouseId,
   productOptions,
   locationOptions,
   onChange,
 }: {
   details: StockTransferDetailFormData[];
   disabled: boolean;
+  warehouseId?: string | number;
   productOptions: InventorySelectOption[];
   locationOptions: InventorySelectOption[];
   onChange: (details: StockTransferDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createStockTransferDetail(Date.now())]);
+
   const updateDetail = (index: number, patch: Partial<StockTransferDetailFormData>) => {
-    onChange(details.map((detail, current) => (current === index ? { ...detail, ...patch } : detail)));
+    onChange(
+      details.map((detail, current) => {
+        if (current !== index) return detail;
+        const updated = { ...detail, ...patch };
+
+        // Auto calculate lineTotal if quantity or unitCost changed
+        if ("quantity" in patch || "unitCost" in patch) {
+          const qty = Number(updated.quantity || 0);
+          const cost = Number(updated.unitCost || 0);
+          updated.lineTotal = (qty * cost).toFixed(2);
+        }
+
+        return updated;
+      })
+    );
   };
+
+  const handleProductChange = async (index: number, productId: string) => {
+    updateDetail(index, { product: productId });
+
+    if (productId && warehouseId) {
+      try {
+        const balance = await fetchStockBalance(productId, warehouseId);
+        if (balance && balance.averageCost !== undefined && balance.averageCost !== null) {
+          const unitCostStr = String(balance.averageCost);
+          const currentDetail = details[index];
+          const qty = Number(currentDetail?.quantity || 0);
+          const cost = Number(balance.averageCost || 0);
+          const lineTotal = (qty * cost).toFixed(2);
+          updateDetail(index, {
+            product: productId,
+            unitCost: unitCostStr,
+            lineTotal,
+          });
+        }
+      } catch (err) {
+        console.warn("Failed to auto-fetch unit cost for transfer product", err);
+      }
+    }
+  };
+
   const removeDetail = (index: number) => {
     onChange(details.filter((_, current) => current !== index));
   };
@@ -454,19 +497,22 @@ function StockTransferDetailsSection({
               label="Product"
               value={detail.product}
               options={productOptions}
-              disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
+              disabled={disabled}
+              onChange={(value) => handleProductChange(index, value)}
             />
             <SmallSelect
               label="Source Location"
               value={detail.sourceLocation}
               options={locationOptions}
-              disabled={disabled} onChange={(value) => updateDetail(index, { sourceLocation: value })}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { sourceLocation: value })}
             />
             <SmallSelect
               label="Destination Location"
               value={detail.destinationLocation}
               options={locationOptions}
-              disabled={disabled} onChange={(value) => updateDetail(index, { destinationLocation: value })}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { destinationLocation: value })}
             />
             <SmallInput
               label="Quantity"
@@ -478,12 +524,14 @@ function StockTransferDetailsSection({
               label="Unit Cost"
               value={detail.unitCost}
               disabled={disabled}
-              onChange={(value) => updateDetail(index, { unitCost: value })} />
+              onChange={(value) => updateDetail(index, { unitCost: value })}
+            />
             <SmallInput
               label="Line Total"
               value={detail.lineTotal}
               disabled={disabled}
-              onChange={(value) => updateDetail(index, { lineTotal: value })} />
+              onChange={(value) => updateDetail(index, { lineTotal: value })}
+            />
           </div>
         </div>
       ))}

@@ -21,6 +21,33 @@ type PurchaseOrderFormProps = {
   id?: string | null;
 };
 
+function formatVariantOptions(variants: any[]): InventorySelectOption[] {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+    };
+  });
+}
 
 export default function PurchaseOrderForm({ mode = "create", id = null }: PurchaseOrderFormProps) {
   const router = useRouter();
@@ -70,7 +97,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
 
     async function loadSelectOptions() {
       const [vendors, warehouses, products, costHeads, lcs] = await Promise.allSettled([
-        fetchBusinessPartnerOptions(),
+        fetchBusinessPartnerOptions("VENDOR"),
         fetchWarehouseOptions(),
         fetchProductOptions(),
         fetchCostHeadOptions(),
@@ -114,6 +141,32 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
 
         if (!cancelled) {
           setFormData(record);
+
+          const productIds = Array.from(
+            new Set((record.details || []).map((d) => String(d.product)).filter(Boolean))
+          );
+
+          if (productIds.length > 0) {
+            const variantEntries = await Promise.allSettled(
+              productIds.map(async (productId) => {
+                const prod = await getProductById(productId);
+                return {
+                  productId,
+                  options: prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [],
+                };
+              })
+            );
+
+            if (!cancelled) {
+              const newVariantsMap: Record<string, InventorySelectOption[]> = {};
+              for (const result of variantEntries) {
+                if (result.status === "fulfilled") {
+                  newVariantsMap[result.value.productId] = result.value.options;
+                }
+              }
+              setVariantsMap((prev) => ({ ...prev, ...newVariantsMap }));
+            }
+          }
         }
       } catch (error) {
         console.error("Failed to load purchase order:", error);
@@ -661,16 +714,17 @@ function PurchaseOrderDetailsSection({
   const updateDetail = async (index: number, patch: Partial<PurchaseOrderDetailFormData>) => {
     const updatedDetails = details.map((detail, current) => (current === index ? { ...detail, ...patch } : detail));
     if (patch.product) {
+      updatedDetails[index].variant = "";
+      updatedDetails[index].variantId = "";
       try {
         const prod = await getProductById(patch.product);
         if (prod.variants && prod.variants.length > 0) {
           setVariantsMap(prev => ({
             ...prev,
-            [patch.product as string]: prod.variants.map((v: any) => ({ value: String(v.id), label: v.sku + " - " + v.attributesJson }))
+            [String(patch.product)]: formatVariantOptions(prod.variants)
           }));
         } else {
-          setVariantsMap(prev => ({ ...prev, [patch.product as string]: [] }));
-          updatedDetails[index].variant = "";
+          setVariantsMap(prev => ({ ...prev, [String(patch.product)]: [] }));
         }
       } catch (e) {
         console.error("Failed to load product variants", e);
@@ -698,8 +752,14 @@ function PurchaseOrderDetailsSection({
               options={productOptions}
               disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
             />
-            {(variantsMap[detail.product] && variantsMap[detail.product].length > 0) && (
-              <SmallSelect label="Variant" value={detail.variant || ""} options={variantsMap[detail.product]} disabled={disabled} onChange={(value) => updateDetail(index, { variant: value })} />
+            {(variantsMap[String(detail.product)] && variantsMap[String(detail.product)].length > 0) && (
+              <SmallSelect
+                label="Variant"
+                value={detail.variant || detail.variantId || ""}
+                options={variantsMap[String(detail.product)]}
+                disabled={disabled}
+                onChange={(value) => updateDetail(index, { variant: value, variantId: value })}
+              />
             )}
             <SmallInput
               label="Ordered Qty" value={detail.orderedQty}

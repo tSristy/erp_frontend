@@ -204,7 +204,7 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
     details: details.map((d: any) => ({
       id: d.id,
       product: readEntityValue(d.product ?? d.productId, ["id"]),
-      variant: d.variant?.sku ? `${d.variant.sku} - ${d.variant.attributesJson}` : "",
+      variant: readEntityValue(d.variant ?? d.variantId, ["id"]),
       variantId: readEntityValue(d.variant ?? d.variantId, ["id"]),
       quantity: toStringValue(d.quantity, "0"),
       unitPrice: toStringValue(d.unitPrice, "0"),
@@ -229,9 +229,8 @@ export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): 
     status: toNullableString(formData.status),
     remarks: toNullableString(formData.remarks),
     details: formData.details.map((detail) => cleanPayload({
-      id: toNullableNumber(detail.id),
       product: toEntityReference(detail.product),
-      variant: toEntityReference(detail.variantId),
+      variant: toEntityReference(detail.variantId || detail.variant),
       quantity: toNullableNumber(detail.quantity),
       unitPrice: toNullableNumber(detail.unitPrice),
       lineTotal: toNullableNumber(detail.lineTotal),

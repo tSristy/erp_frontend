@@ -55,6 +55,7 @@ type FetchBusinessPartnerParams = {
   page?: number;
   limit?: number;
   search?: string;
+  role?: string;
 };
 
 type UnknownRecord = Record<string, unknown>;
@@ -336,10 +337,18 @@ export async function deleteBusinessPartner(code: string | number) {
   return result.data;
 }
 
-export async function fetchBusinessPartnerOptions(): Promise<InventorySelectOption[]> {
-  const result = await fetchBusinessPartners({ page: 1, limit: 500 });
+export async function fetchBusinessPartnerOptions(role?: string): Promise<InventorySelectOption[]> {
+  const result = await fetchBusinessPartners({ page: 1, limit: 500, ...(role ? { role } : {}) });
 
-  return result.data.map((partner) => {
+  const records = role
+    ? result.data.filter((partner) => {
+        const partnerRole = String(partner.role || "").toUpperCase();
+        const targetRole = role.toUpperCase();
+        return partnerRole === targetRole || partnerRole === "BOTH";
+      })
+    : result.data;
+
+  return records.map((partner) => {
     const phoneInfo = partner.phone || partner.mobile || "";
     const phoneDisplay = phoneInfo ? ` - ${phoneInfo}` : "";
     

@@ -1,6 +1,8 @@
 export interface GoodsReceiptDetailFormData {
   id: number;
   productId: string;
+  variantId?: string;
+  variant?: string;
   productName: string;
   quantity: string;
   unitCost: string;
@@ -37,6 +39,8 @@ export interface GoodsReceiptFormData {
 export interface GoodsReceiptPayloadDetail {
   productId?: number;
   product?: { id: number };
+  variantId?: number;
+  variant?: { id: number };
   quantity?: number;
   unitCost?: number;
   batchNo?: string;

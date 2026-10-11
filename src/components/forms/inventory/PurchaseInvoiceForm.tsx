@@ -10,10 +10,38 @@ import { buildPurchaseInvoicePayload, createPurchaseInvoice, emptyPurchaseInvoic
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchGoodsReceiptOptions, getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrderOptions } from "@/services/inventory/purchase-order-service";
+import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
 
 type ManageMode = "create" | "edit" | "view";
 type PurchaseInvoiceFormProps = { mode?: ManageMode; id?: string | null; };
 
+function formatVariantOptions(variants: any[]): { value: string; label: string; }[] {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+    };
+  });
+}
 
 export default function PurchaseInvoiceForm({ mode = "create", id = null }: PurchaseInvoiceFormProps) {
   const isViewMode = mode === "view";
@@ -66,6 +94,33 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
     };
   }, []);
 
+  const loadVariantsForProducts = async (productIds: string[]) => {
+    const uniqueIds = Array.from(new Set(productIds.filter(Boolean)));
+    if (uniqueIds.length === 0) return {};
+    try {
+      const variantEntries = await Promise.allSettled(
+        uniqueIds.map(async (productId) => {
+          const prod = await getProductById(productId);
+          return {
+            productId,
+            options: prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [],
+          };
+        })
+      );
+      const newVariantsMap: Record<string, { value: string; label: string; }[]> = {};
+      for (const res of variantEntries) {
+        if (res.status === "fulfilled") {
+          newVariantsMap[res.value.productId] = res.value.options;
+        }
+      }
+      setVariantsMap((prev) => ({ ...prev, ...newVariantsMap }));
+      return newVariantsMap;
+    } catch (err) {
+      console.error("Failed to load product variants:", err);
+      return {};
+    }
+  };
+
   useEffect(() => {
     let cancelled = false;
     async function loadPurchaseInvoice() {
@@ -80,6 +135,9 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
         const record = await getPurchaseInvoiceById(id);
         if (!cancelled) {
           setFormData(record);
+
+          const productIds = (record.details || []).map((d) => String(d.product)).filter(Boolean);
+          void loadVariantsForProducts(productIds);
 
           // Ensure the loaded GRN and PO are injected into the select options if they are missing
           setSelectOptions(prev => {
@@ -126,38 +184,65 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
 
         if (cancelled) return;
 
-        setFormData((previous) => {
-          const details = grnData.details.map((detail, index) => {
-            const quantity = detail.quantity || "0";
-            const unitPrice = detail.unitCost || "0";
+        let poDetails: any[] = [];
+        const poId = grnData.purchaseOrderId || selectedGrn?.purchaseOrderId;
+        if (poId) {
+          try {
+            const { getPurchaseOrderById } = await import(
+              "@/services/inventory/purchase-order-service"
+            );
+            const poData = await getPurchaseOrderById(poId);
+            poDetails = poData?.details || [];
+          } catch (e) {
+            console.error("Failed to load PO details for GRN fallback:", e);
+          }
+        }
 
-            return {
-              id: Date.now() + index,
-              product: detail.productId || "",
-              variant: "",
-              variantId: "",
-              quantity,
-              unitPrice,
-              lineTotal: (
-                (Number.parseFloat(quantity) || 0) *
-                (Number.parseFloat(unitPrice) || 0)
-              ).toFixed(2),
-            };
-          });
+        const details = (grnData.details || []).map((detail, index) => {
+          const quantity = detail.quantity || "0";
+          const unitPrice = detail.unitCost || "0";
+          const poMatch = poDetails.find(
+            (p: any) => String(p.product ?? p.productId) === String(detail.productId)
+          );
+          const rawVariant =
+            detail.variant ||
+            detail.variantId ||
+            poMatch?.variant ||
+            poMatch?.variantId ||
+            "";
+          const variantId = rawVariant ? String(rawVariant) : "";
 
           return {
-            ...previous,
-            vendorId:
-              grnData.vendorId ||
-              selectedGrn?.vendorId ||
-              previous.vendorId,
-            purchaseOrderId:
-              grnData.purchaseOrderId ||
-              selectedGrn?.purchaseOrderId ||
-              previous.purchaseOrderId,
-            details,
+            id: Date.now() + index,
+            product: detail.productId ? String(detail.productId) : "",
+            variant: variantId,
+            variantId: variantId,
+            quantity,
+            unitPrice,
+            lineTotal: (
+              (Number.parseFloat(quantity) || 0) *
+              (Number.parseFloat(unitPrice) || 0)
+            ).toFixed(2),
           };
         });
+
+        const productIds = details.map((d) => String(d.product)).filter(Boolean);
+        await loadVariantsForProducts(productIds);
+
+        if (cancelled) return;
+
+        setFormData((previous) => ({
+          ...previous,
+          vendorId:
+            grnData.vendorId ||
+            selectedGrn?.vendorId ||
+            previous.vendorId,
+          purchaseOrderId:
+            grnData.purchaseOrderId ||
+            selectedGrn?.purchaseOrderId ||
+            previous.purchaseOrderId,
+          details,
+        }));
       } catch (error) {
         console.error("Failed to load Goods Receipt data for purchase invoice:", error);
         if (!cancelled) {
@@ -198,25 +283,33 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
 
         if (cancelled) return;
 
+        const details = (poData.details || []).map((detail: any, index: number) => {
+          const quantity = String(detail.orderedQty || "0");
+          const unitPrice = String(detail.unitPrice || "0");
+          const variantId = String(detail.variant || detail.variantId || "");
+
+          return {
+            id: Date.now() + index,
+            product: String(detail.product || ""),
+            variant: variantId,
+            variantId: variantId,
+            quantity,
+            unitPrice,
+            lineTotal: (
+              (Number.parseFloat(quantity) || 0) *
+              (Number.parseFloat(unitPrice) || 0)
+            ).toFixed(2),
+          };
+        });
+
+        const productIds = details.map((d: any) => String(d.product)).filter(Boolean);
+        await loadVariantsForProducts(productIds);
+
+        if (cancelled) return;
+
         setFormData((previous) => ({
           ...previous,
-          details: poData.details.map((detail: any, index: number) => {
-            const quantity = String(detail.orderedQty || "0");
-            const unitPrice = String(detail.unitPrice || "0");
-
-            return {
-              id: Date.now() + index,
-              product: String(detail.product || ""),
-              variant: "",
-              variantId: String(detail.variant || ""),
-              quantity,
-              unitPrice,
-              lineTotal: (
-                (Number.parseFloat(quantity) || 0) *
-                (Number.parseFloat(unitPrice) || 0)
-              ).toFixed(2),
-            };
-          }),
+          details,
         }));
       } catch (error) {
         console.error("Failed to load Purchase Order details:", error);
@@ -248,7 +341,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
       title: "Purchase Invoice Information",
       description: "Create purchase invoice header and amount information.",
       fields: [
-        { key: "invoiceNo", label: "Invoice No", type: "text", readOnly: true, placeholder: "Auto-generated on save", colSpan: "half" },
+        { key: "invoiceNo", label: "Invoice No", type: "text", readOnly: isEditMode || isViewMode, placeholder: "Leave empty to auto-generate", colSpan: "half" },
         { key: "invoiceDate", label: "Invoice Date", type: "date", colSpan: "half" },
         { key: "vendorId", label: "Vendor", type: "select", searchable: true, options: selectOptions.vendors, colSpan: "half" },
         { key: "purchaseOrderId", label: "Purchase Order", type: "select", searchable: true, options: selectOptions.purchaseOrders, colSpan: "half" },
@@ -260,7 +353,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
         { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
       ],
     },
-  ], [selectOptions, filteredGoodsReceipts]);
+  ], [selectOptions, filteredGoodsReceipts, isEditMode, isViewMode]);
 
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -269,7 +362,11 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
     try {
       setSaving(true);
       setErrorMessage("");
-      const payload = buildPurchaseInvoicePayload(formData);
+      const resolvedInvoiceNo = formData.invoiceNo?.trim() || `INV-${Date.now()}`;
+      const payload = buildPurchaseInvoicePayload({
+        ...formData,
+        invoiceNo: resolvedInvoiceNo,
+      });
       if (isEditMode && id) {
         await updatePurchaseInvoice(id, payload);
       } else {
@@ -387,12 +484,11 @@ function PurchaseInvoiceDetailsSection({
     const updatedDetails = details.map((detail, current) => (current === index ? { ...detail, ...patch } : detail));
     if (patch.product) {
       try {
-        const { getProductById } = await import("@/services/inventory/product-service");
         const prod = await getProductById(patch.product);
         if (prod.variants && prod.variants.length > 0) {
           setVariantsMap(prev => ({
             ...prev,
-            [patch.product as string]: prod.variants.map((v: any) => ({ value: String(v.id), label: v.sku + " - " + v.attributesJson }))
+            [patch.product as string]: formatVariantOptions(prod.variants)
           }));
         } else {
           setVariantsMap(prev => ({ ...prev, [patch.product as string]: [] }));
@@ -402,6 +498,10 @@ function PurchaseInvoiceDetailsSection({
       } catch (e) {
         console.error("Failed to load product variants", e);
       }
+    }
+
+    if (patch.variantId !== undefined) {
+      updatedDetails[index].variant = patch.variantId;
     }
 
     // Recalculate line total if qty or price changes
@@ -459,7 +559,13 @@ function PurchaseInvoiceDetailsSection({
                   disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
                 />
                 {(variantsMap[detail.product] && variantsMap[detail.product].length > 0) && (
-                  <SmallSelect label="Variant" value={detail.variantId || ""} options={variantsMap[detail.product]} disabled={disabled} onChange={(value) => updateDetail(index, { variantId: value })} />
+                  <SmallSelect
+                    label="Variant"
+                    value={detail.variantId || detail.variant || ""}
+                    options={variantsMap[detail.product]}
+                    disabled={disabled}
+                    onChange={(value) => updateDetail(index, { variantId: value, variant: value })}
+                  />
                 )}
                 <SmallInput
                   label="Quantity" value={detail.quantity}

@@ -249,3 +249,11 @@ export async function completeStockReclassification(id: string | number) {
   if (!result.success) throw new Error(formatApiError(result, "Failed to complete stock reclassification"));
   return result.data;
 }
+
+export async function fetchStockBalance(itemId: string | number, warehouseId: string | number) {
+  const result = await api.get("/api/v1/inventory/stock-balance", {
+    params: { itemId, warehouseId },
+  });
+  if (!result.success) return null;
+  return result.data as { averageCost?: number; quantity?: number; totalValue?: number };
+}

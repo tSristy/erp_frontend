@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Trash2, Undo2, Plus } from "lucide-react";
 import type { StockReclassificationFormData, InventoryFieldConfig, InventorySelectOption, StockReclassificationDetailFormData } from "@/types/inventory/inventory";
 import { emptyStockReclassificationFormData, inventorySelectOptions, createStockReclassificationDetail } from "@/services/inventory/inventory-service";
-import { buildStockReclassificationPayload, completeStockReclassification, createStockReclassification, getStockReclassificationById, updateStockReclassification } from "@/services/inventory/stock-reclassification-service";
+import { buildStockReclassificationPayload, completeStockReclassification, createStockReclassification, fetchStockBalance, getStockReclassificationById, updateStockReclassification } from "@/services/inventory/stock-reclassification-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
@@ -106,7 +106,7 @@ export default function StockReclassificationForm({ mode = "create", id = null }
       title: "Reclassification Header",
       description: "Create stock reclassification header information.",
       fields: [
-        { key: "reclassNo", label: "Reclass No", type: "text", required: true },
+        { key: "reclassNo", label: "Reclass No", type: "text", placeholder: "Auto-generated (RC-0000000001)" },
         { key: "reclassDate", label: "Reclass Date", type: "date" },
         { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
         { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus },
@@ -237,6 +237,7 @@ export default function StockReclassificationForm({ mode = "create", id = null }
           <StockReclassificationDetailsSection
             details={formData.details}
             disabled={isViewMode || saving}
+            warehouseId={formData.warehouse}
             productOptions={selectOptions.products}
             onChange={(details) => updateForm("details", details)}
           />
@@ -405,18 +406,60 @@ function InventoryField({
 function StockReclassificationDetailsSection({
   details,
   disabled,
+  warehouseId,
   productOptions,
   onChange,
 }: {
   details: StockReclassificationDetailFormData[];
   disabled: boolean;
+  warehouseId?: string | number;
   productOptions: InventorySelectOption[];
   onChange: (details: StockReclassificationDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createStockReclassificationDetail(Date.now())]);
+
   const updateDetail = (index: number, patch: Partial<StockReclassificationDetailFormData>) => {
-    onChange(details.map((detail, current) => (current === index ? { ...detail, ...patch } : detail)));
+    onChange(
+      details.map((detail, current) => {
+        if (current !== index) return detail;
+        const updated = { ...detail, ...patch };
+
+        // Auto calculate lineTotal if quantity or unitCost changed
+        if ("sourceQuantity" in patch || "unitCost" in patch) {
+          const qty = Number(updated.sourceQuantity || 0);
+          const cost = Number(updated.unitCost || 0);
+          updated.lineTotal = (qty * cost).toFixed(2);
+        }
+
+        return updated;
+      })
+    );
   };
+
+  const handleSourceProductChange = async (index: number, productId: string) => {
+    updateDetail(index, { sourceProduct: productId });
+
+    if (productId && warehouseId) {
+      try {
+        const balance = await fetchStockBalance(productId, warehouseId);
+        if (balance && balance.averageCost !== undefined && balance.averageCost !== null) {
+          const unitCostStr = String(balance.averageCost);
+          const currentDetail = details[index];
+          const qty = Number(currentDetail?.sourceQuantity || 0);
+          const cost = Number(balance.averageCost || 0);
+          const lineTotal = (qty * cost).toFixed(2);
+          updateDetail(index, {
+            sourceProduct: productId,
+            unitCost: unitCostStr,
+            lineTotal,
+          });
+        }
+      } catch (err) {
+        console.warn("Failed to auto-fetch unit cost for product", err);
+      }
+    }
+  };
+
   const removeDetail = (index: number) => {
     onChange(details.filter((_, current) => current !== index));
   };
@@ -443,10 +486,11 @@ function StockReclassificationDetailsSection({
           </div>
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <SmallSelect
-              label="Source Product" value={detail.sourceProduct}
+              label="Source Product"
+              value={detail.sourceProduct}
               options={productOptions}
               disabled={disabled}
-              onChange={(value) => updateDetail(index, { sourceProduct: value })}
+              onChange={(value) => handleSourceProductChange(index, value)}
             />
             <SmallSelect
               label="Destination Product"

@@ -176,10 +176,13 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
     details: details.map((detail, detailIndex) => {
       const d = (detail || {}) as UnknownRecord;
       const product = d.product;
+      const variant = d.variant;
       const batch = d.batch;
       return {
         id: detailIndex + 1,
         productId: readEntityValue(product ?? d.productId, ["id"]),
+        variantId: readEntityValue(variant ?? d.variantId, ["id"]),
+        variant: readEntityValue(variant ?? d.variantId, ["id"]),
         productName: readEntityLabel(product ?? d.productName ?? d.productId),
         quantity: toStringValue(d.quantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
@@ -205,6 +208,8 @@ export function buildGoodsReceiptPayload(formData: GoodsReceiptFormData): GoodsR
     details: formData.details.map((detail) => cleanPayload({
       productId: toNullableNumber(detail.productId),
       product: toEntityReference(detail.productId),
+      variantId: toNullableNumber(detail.variant || detail.variantId),
+      variant: toEntityReference(detail.variant || detail.variantId),
       quantity: toNullableNumber(detail.quantity),
       unitCost: toNullableNumber(detail.unitCost),
       batchNo: toNullableString(detail.batchNo),

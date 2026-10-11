@@ -161,8 +161,8 @@ function mapPurchaseOrderDetail(detail: unknown, index: number): PurchaseOrderDe
   return {
     id: toNumberValue(item.id, index + 1),
     product: readEntityValue(product ?? item.productId, ["id"]),
-    variant: "",
-    variantId: "",
+    variant: readEntityValue(item.variant ?? item.variantId, ["id"]),
+    variantId: readEntityValue(item.variant ?? item.variantId, ["id"]),
     orderedQty: toStringValue(item.orderedQty ?? item.quantity, "0"),
     receivedQty: toStringValue(item.receivedQty, "0"),
     returnedQty: toStringValue(item.returnedQty, "0"),
@@ -230,6 +230,7 @@ export function buildPurchaseOrderPayload(formData: PurchaseOrderFormDataExtende
     letterOfCreditId: toNullableNumber(formData.letterOfCredit ?? ""),
     details: formData.details.map((detail) => cleanPayload({
       productId: toNullableNumber(detail.product),
+      variantId: toNullableNumber(detail.variant || detail.variantId),
       qty: toNullableNumber(detail.orderedQty),
       unitPrice: toNullableNumber(detail.unitPrice),
       totalPrice: toNullableNumber(detail.totalPrice),
