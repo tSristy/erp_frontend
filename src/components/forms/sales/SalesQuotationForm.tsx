@@ -5,9 +5,38 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type { SalesQuotationDetailFormData, SalesQuotationFieldConfig, SalesQuotationFormData, SalesQuotationSelectOption } from "@/types/sales/sales-quotation";
-import { buildSalesQuotationPayload, createSalesQuotation, createSalesQuotationDetail, emptySalesQuotationFormData, fetchSalesQuotationDependencyOptions, getSalesQuotation, updateSalesQuotation } from "@/services/sales/sales-quotation-service";
+import { buildSalesQuotationPayload, createSalesQuotation, createSalesQuotationDetail, emptySalesQuotationFormData, fetchNextQuotationNo, fetchSalesQuotationDependencyOptions, getSalesQuotation, updateSalesQuotation } from "@/services/sales/sales-quotation-service";
+import { getProductById } from "@/services/inventory/product-service";
 
 import DiscountsManager from "./DiscountsManager";
+
+function formatVariantOptions(variants: any[]): SalesQuotationSelectOption[] {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+    };
+  });
+}
 
 type SalesFormMode = "create" | "edit" | "view";
 
@@ -52,6 +81,7 @@ export default function SalesQuotationForm({
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<SalesQuotationFormData>(emptySalesQuotationFormData);
   const [selectOptions, setSelectOptions] = useState<SelectOptionsState>(emptySelectOptions);
+  const [variantsMap, setVariantsMap] = useState<Record<string, SalesQuotationSelectOption[]>>({});
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -62,8 +92,46 @@ export default function SalesQuotationForm({
       ? "Edit Sales Quotation"
       : "Create New Sales Quotation";
 
+  const loadVariantsForProducts = async (productIds: string[]) => {
+    const validIds = Array.from(new Set(productIds.filter(Boolean)));
+    if (validIds.length === 0) return;
+    try {
+      const results = await Promise.all(
+        validIds.map(async (productId) => {
+          try {
+            const prod = await getProductById(productId);
+            const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
+            return { productId, opts };
+          } catch {
+            return { productId, opts: [] };
+          }
+        })
+      );
+      setVariantsMap((prev) => {
+        const next = { ...prev };
+        for (const { productId, opts } of results) {
+          next[productId] = opts;
+        }
+        return next;
+      });
+    } catch (err) {
+      console.error("Failed to load variants for products", productIds, err);
+    }
+  };
+
+  const loadVariantsForProduct = (productId: string) => {
+    if (!productId) return;
+    void loadVariantsForProducts([productId]);
+  };
+
   const headerFields = useMemo<SalesQuotationFieldConfig[]>(() => [
-    { key: "quotationNo", label: "Quotation No", type: "text", colSpan: "full" },
+    {
+      key: "quotationNo",
+      label: "Quotation No",
+      type: "text",
+      colSpan: "full",
+      placeholder: "Leave empty to auto-generate (e.g. SQ-00001)",
+    },
     { key: "quotationDate", label: "Quotation Date", type: "date" },
     { key: "validUntil", label: "Valid Until", type: "date" },
     { key: "status", label: "Status", type: "select", options: quotationStatusOptions },
@@ -109,8 +177,21 @@ export default function SalesQuotationForm({
 
     async function loadSalesQuotation() {
       if ((!isEditMode && !isViewMode) || !id) {
-        setFormData({ ...emptySalesQuotationFormData, details: [createSalesQuotationDetail(1)] });
-        setLoading(false);
+        let nextNo = "";
+        try {
+          nextNo = await fetchNextQuotationNo();
+        } catch (e) {
+          console.error("Failed to fetch next quotation number:", e);
+        }
+        if (!cancelled) {
+          setFormData({
+            ...emptySalesQuotationFormData,
+            quotationNo: nextNo,
+            quotationDate: new Date().toISOString().split("T")[0],
+            details: [createSalesQuotationDetail(1)],
+          });
+          setLoading(false);
+        }
         return;
       }
 
@@ -118,7 +199,16 @@ export default function SalesQuotationForm({
         setLoading(true);
         setErrorMessage("");
         const quotation = await getSalesQuotation(id);
-        if (!cancelled) setFormData(quotation);
+        if (!cancelled) {
+          if (!quotation.quotationNo) {
+            quotation.quotationNo = `SQ-${String(id).padStart(5, "0")}`;
+          }
+          const pids = Array.from(new Set((quotation.details || []).map((d) => String(d.product)).filter(Boolean)));
+          await loadVariantsForProducts(pids);
+          if (!cancelled) {
+            setFormData(quotation);
+          }
+        }
       } catch (error) {
         console.error("Failed to load sales quotation:", error);
         if (!cancelled) {
@@ -147,7 +237,7 @@ export default function SalesQuotationForm({
           (total, detail) => total + Number(detail.lineTotal ?? 0),
           0,
         );
-        const globalDiscount = Array.isArray(value) ? value.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
+        const globalDiscount = Array.isArray(value) ? (value as Array<{ discountAmount?: number | string }>).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
         updated.totalAmount = subTotal - globalDiscount;
       }
       return updated;
@@ -159,14 +249,31 @@ export default function SalesQuotationForm({
     key: K,
     value: SalesQuotationDetailFormData[K],
   ) => {
+    if (key === "product") {
+      const productId = String(value);
+      if (productId) {
+        void loadVariantsForProduct(productId);
+      }
+    }
+
     setFormData((previous) => {
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
-        const updated = { ...detail, [key]: value };
+        let updated = { ...detail, [key]: value };
+
+        if (key === "product") {
+          updated = { ...updated, variant: "", variantId: "" };
+        }
+
+        if (key === "variantId" || key === "variant") {
+          updated.variant = String(value);
+          updated.variantId = String(value);
+        }
+
         if (key === "quantity" || key === "unitPrice" || key === "discounts") {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
-          const lineDiscount = updated.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+          const lineDiscount = (updated.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
           return { ...updated, lineTotal: (quantity * unitPrice) - lineDiscount };
         }
         return updated;
@@ -302,6 +409,7 @@ export default function SalesQuotationForm({
             description="Add products, quantity, price, and ordered quantity tracking."
             fields={lineFields}
             details={formData.details}
+            variantsMap={variantsMap}
             disabled={isViewMode || saving}
             onAdd={addDetail}
             onRemove={removeDetail}
@@ -387,6 +495,7 @@ function SalesDetailSection({
   description,
   fields,
   details,
+  variantsMap,
   disabled,
   onAdd,
   onRemove,
@@ -396,6 +505,7 @@ function SalesDetailSection({
   description: string;
   fields: SalesQuotationFieldConfig[];
   details: SalesQuotationDetailFormData[];
+  variantsMap: Record<string, SalesQuotationSelectOption[]>;
   disabled: boolean;
   onAdd: () => void;
   onRemove: (detailId: number) => void;
@@ -446,19 +556,51 @@ function SalesDetailSection({
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {fields.map((field) => (
-                <SalesField
-                  key={field.key}
-                  field={field}
-                  value={detail[field.key as keyof SalesQuotationDetailFormData]}
-                  disabled={disabled || Boolean(field.readOnly)}
-                  onChange={(value) =>
-                    onChange(
-                      detail.id,
-                      field.key as keyof SalesQuotationDetailFormData,
-                      value as SalesQuotationDetailFormData[keyof SalesQuotationDetailFormData],
-                    )
-                  }
-                />
+                <React.Fragment key={field.key}>
+                  <SalesField
+                    field={field}
+                    value={detail[field.key as keyof SalesQuotationDetailFormData]}
+                    disabled={disabled || Boolean(field.readOnly)}
+                    onChange={(value) =>
+                      onChange(
+                        detail.id,
+                        field.key as keyof SalesQuotationDetailFormData,
+                        value as SalesQuotationDetailFormData[keyof SalesQuotationDetailFormData],
+                      )
+                    }
+                  />
+                  {field.key === "product" && (() => {
+                    const productVariants = variantsMap[detail.product] || [];
+                    const currentVariant = String(detail.variantId || detail.variant || "");
+                    const shouldShow = productVariants.length > 0 || Boolean(currentVariant);
+                    if (!shouldShow) return null;
+
+                    const options = [...productVariants];
+                    if (currentVariant && !options.some((o) => o.value === currentVariant)) {
+                      options.unshift({
+                        value: currentVariant,
+                        label: detail.variantSku ? `${detail.variantSku} (Variant #${currentVariant})` : `Variant #${currentVariant}`,
+                      });
+                    }
+
+                    return (
+                      <SalesField
+                        field={{
+                          key: "variantId",
+                          label: "Variant",
+                          type: "select",
+                          searchable: true,
+                          options,
+                        }}
+                        value={currentVariant}
+                        disabled={disabled}
+                        onChange={(value) => {
+                          onChange(detail.id, "variantId", String(value));
+                        }}
+                      />
+                    );
+                  })()}
+                </React.Fragment>
               ))}
             </div>
 

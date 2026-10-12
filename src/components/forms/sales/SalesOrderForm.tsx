@@ -5,9 +5,38 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type { SalesOrderDetailFormData, SalesOrderFieldConfig, SalesOrderFormData, SalesOrderSelectOption } from "@/types/sales/sales-order";
-import { buildSalesOrderPayload, confirmSalesOrder, createSalesOrder, createSalesOrderDetail, emptySalesOrderFormData, fetchSalesOrderDependencyOptions, getSalesOrder, updateSalesOrder } from "@/services/sales/sales-order-service";
+import { buildSalesOrderPayload, confirmSalesOrder, createSalesOrder, createSalesOrderDetail, emptySalesOrderFormData, fetchNextOrderNo, fetchSalesOrderDependencyOptions, getSalesOrder, updateSalesOrder } from "@/services/sales/sales-order-service";
 import { getSalesQuotation } from "@/services/sales/sales-quotation-service";
+import { getProductById } from "@/services/inventory/product-service";
 import DiscountsManager from "./DiscountsManager";
+
+function formatVariantOptions(variants: any[]): SalesOrderSelectOption[] {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+    };
+  });
+}
 
 type SalesOrderFormMode = "create" | "edit" | "view";
 
@@ -71,6 +100,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<SalesOrderFormData>(createEmptyOrderForm);
   const [selectOptions, setSelectOptions] = useState<SelectOptionsState>(emptySelectOptions);
+  const [variantsMap, setVariantsMap] = useState<Record<string, SalesOrderSelectOption[]>>({});
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -83,6 +113,38 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
   const canConfirmReturnOrder = Boolean(
     id && isReturnOrder && !nonConfirmableStatuses.has(normalizedStatus),
   );
+
+  const loadVariantsForProducts = async (productIds: string[]) => {
+    const validIds = Array.from(new Set(productIds.filter(Boolean)));
+    if (validIds.length === 0) return;
+    try {
+      const results = await Promise.all(
+        validIds.map(async (productId) => {
+          try {
+            const prod = await getProductById(productId);
+            const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
+            return { productId, opts };
+          } catch {
+            return { productId, opts: [] };
+          }
+        })
+      );
+      setVariantsMap((prev) => {
+        const next = { ...prev };
+        for (const { productId, opts } of results) {
+          next[productId] = opts;
+        }
+        return next;
+      });
+    } catch (err) {
+      console.error("Failed to load variants for products", productIds, err);
+    }
+  };
+
+  const loadVariantsForProduct = (productId: string) => {
+    if (!productId) return;
+    void loadVariantsForProducts([productId]);
+  };
 
   const pageTitle = isViewMode
     ? isReturnOrder
@@ -122,7 +184,13 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     }
 
     fields.push(
-      { key: "orderNo", label: "Order No", type: "text", colSpan: "full" },
+      {
+        key: "orderNo",
+        label: "Order No",
+        type: "text",
+        colSpan: "full",
+        placeholder: "Leave empty to auto-generate (e.g. SO-00001)",
+      },
       { key: "orderDate", label: "Order Date", type: "date" },
       { key: "status", label: "Status", type: "select", options: orderStatusOptions },
       { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
@@ -194,8 +262,20 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
 
     async function loadSalesOrder() {
       if ((!isEditMode && !isViewMode) || !id) {
-        setFormData(createEmptyOrderForm());
-        setLoading(false);
+        let nextNo = "";
+        try {
+          nextNo = await fetchNextOrderNo();
+        } catch (e) {
+          console.error("Failed to fetch next order number:", e);
+        }
+        if (!cancelled) {
+          setFormData({
+            ...createEmptyOrderForm(),
+            orderNo: nextNo,
+            orderDate: new Date().toISOString().split("T")[0],
+          });
+          setLoading(false);
+        }
         return;
       }
 
@@ -203,7 +283,16 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         setLoading(true);
         setErrorMessage("");
         const order = await getSalesOrder(id);
-        if (!cancelled) setFormData(order);
+        if (!cancelled) {
+          if (!order.orderNo) {
+            order.orderNo = `SO-${String(id).padStart(5, "0")}`;
+          }
+          const pids = Array.from(new Set((order.details || []).map((d) => String(d.product)).filter(Boolean)));
+          await loadVariantsForProducts(pids);
+          if (!cancelled) {
+            setFormData(order);
+          }
+        }
       } catch (error) {
         console.error("Failed to load sales order:", error);
         if (!cancelled) {
@@ -232,7 +321,10 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         id: Date.now() + index,
         product: detail.product,
         productName: detail.productName,
-        productSerialTracked: detail.productSerialTracked,
+        variant: String(detail.variantId || detail.variant || ""),
+        variantId: String(detail.variantId || detail.variant || ""),
+        variantSku: detail.variantSku || "",
+        productSerialTracked: (detail as unknown as { productSerialTracked?: boolean }).productSerialTracked,
         quantity: Number(detail.quantity ?? 0),
         shippedQuantity: 0,
         returnedQuantity: 0,
@@ -249,6 +341,9 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         setErrorMessage("");
       }
 
+      const pids = Array.from(new Set(quotationDetails.map((d) => String(d.product)).filter(Boolean)));
+      await loadVariantsForProducts(pids);
+
       setFormData((previous) => {
         if (String(previous.salesQuotation || "") !== selectedQuotationId) return previous;
 
@@ -260,6 +355,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
 
         return {
           ...previous,
+          salesChannel: quotation.salesChannel || previous.salesChannel || "B2C",
           customer: quotation.customer || previous.customer,
           warehouse: quotation.warehouse || previous.warehouse,
           discounts: quotation.discounts || [],
@@ -376,7 +472,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           (total, detail) => total + Number(detail.lineTotal ?? 0),
           0,
         );
-        const globalDiscount = Array.isArray(value) ? value.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
+        const globalDiscount = Array.isArray(value) ? (value as Array<{ discountAmount?: number | string }>).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
         updated.totalAmount = subTotal - globalDiscount;
       }
       return updated;
@@ -393,10 +489,28 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     value: SalesOrderDetailFormData[K],
   ) => {
     setSuccessMessage("");
+
+    if (key === "product") {
+      const productId = String(value);
+      if (productId) {
+        void loadVariantsForProduct(productId);
+      }
+    }
+
     setFormData((previous) => {
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
-        const updated = { ...detail, [key]: value };
+        let updated = { ...detail, [key]: value };
+
+        if (key === "product") {
+          updated = { ...updated, variant: "", variantId: "", variantSku: "" };
+        }
+
+        if (key === "variantId" || key === "variant") {
+          updated.variant = String(value);
+          updated.variantId = String(value);
+        }
+
         if (key === "quantity" || key === "unitPrice" || key === "discounts") {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
@@ -635,6 +749,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
             }
             fields={lineFields}
             details={formData.details}
+            variantsMap={variantsMap}
             canAddLines={!isReturnOrder && !isViewMode && !saving && !confirming}
             canRemoveLines={!isReturnOrder && !isViewMode && !saving && !confirming}
             isFieldDisabled={isDetailFieldDisabled}
@@ -732,6 +847,7 @@ function SalesDetailSection({
   description,
   fields,
   details,
+  variantsMap,
   canAddLines,
   canRemoveLines,
   isFieldDisabled,
@@ -743,6 +859,7 @@ function SalesDetailSection({
   description: string;
   fields: SalesOrderFieldConfig[];
   details: SalesOrderDetailFormData[];
+  variantsMap: Record<string, SalesOrderSelectOption[]>;
   canAddLines: boolean;
   canRemoveLines: boolean;
   isFieldDisabled: (field: SalesOrderFieldConfig) => boolean;
@@ -795,19 +912,51 @@ function SalesDetailSection({
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {fields.map((field) => (
-                <SalesField
-                  key={field.key}
-                  field={field}
-                  value={detail[field.key as keyof SalesOrderDetailFormData]}
-                  disabled={isFieldDisabled(field)}
-                  onChange={(value) =>
-                    onChange(
-                      detail.id,
-                      field.key as keyof SalesOrderDetailFormData,
-                      value as SalesOrderDetailFormData[keyof SalesOrderDetailFormData],
-                    )
-                  }
-                />
+                <React.Fragment key={field.key}>
+                  <SalesField
+                    field={field}
+                    value={detail[field.key as keyof SalesOrderDetailFormData]}
+                    disabled={isFieldDisabled(field)}
+                    onChange={(value) =>
+                      onChange(
+                        detail.id,
+                        field.key as keyof SalesOrderDetailFormData,
+                        value as SalesOrderDetailFormData[keyof SalesOrderDetailFormData],
+                      )
+                    }
+                  />
+                  {field.key === "product" && (() => {
+                    const productVariants = variantsMap[detail.product] || [];
+                    const currentVariant = String(detail.variantId || detail.variant || "");
+                    const shouldShow = productVariants.length > 0 || Boolean(currentVariant);
+                    if (!shouldShow) return null;
+
+                    const options = [...productVariants];
+                    if (currentVariant && !options.some((o) => o.value === currentVariant)) {
+                      options.unshift({
+                        value: currentVariant,
+                        label: detail.variantSku ? `${detail.variantSku} (Variant #${currentVariant})` : `Variant #${currentVariant}`,
+                      });
+                    }
+
+                    return (
+                      <SalesField
+                        field={{
+                          key: "variantId",
+                          label: "Variant",
+                          type: "select",
+                          searchable: true,
+                          options,
+                        }}
+                        value={currentVariant}
+                        disabled={isFieldDisabled({ key: "product", label: "Product", type: "select" })}
+                        onChange={(value) => {
+                          onChange(detail.id, "variantId", String(value));
+                        }}
+                      />
+                    );
+                  })()}
+                </React.Fragment>
               ))}
             </div>
 

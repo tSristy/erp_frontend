@@ -30,6 +30,7 @@ export interface WarehouseSalesReportDto {
 
 export interface SalespersonReportDto {
   salespersonId: number;
+  salespersonName: string;
   invoiceCount: number;
   totalRevenue: number;
 }

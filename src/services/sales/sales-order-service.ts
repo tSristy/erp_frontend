@@ -38,6 +38,11 @@ export const emptySalesOrderFormData: SalesOrderFormData = {
   orderType: "STANDARD",
   referenceOrder: "",
   remarks: "",
+  salesChannel: "B2C",
+  salesPerson: "",
+  territoryManager: "",
+  areaManager: "",
+  regionalManager: "",
   details: [createSalesOrderDetail(1)],
 };
 
@@ -119,8 +124,14 @@ function toNullableNumber(value: string | number | null | undefined) {
   return Number.isFinite(numericValue) ? numericValue : undefined;
 }
 
-function toEntityReference(value: string | number | null | undefined) {
-  const id = toNullableNumber(value);
+function toEntityReference(value: unknown) {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    const id = toNullableNumber(record.id as string | number | undefined);
+    return id ? { id } : undefined;
+  }
+  const id = toNullableNumber(value as string | number);
   return id ? { id } : undefined;
 }
 
@@ -195,6 +206,9 @@ export function createSalesOrderDetail(id: number): SalesOrderDetailFormData {
   return {
     id,
     product: "",
+    variant: "",
+    variantId: "",
+    variantSku: "",
     quantity: 0,
     shippedQuantity: 0,
     returnedQuantity: 0,
@@ -204,10 +218,21 @@ export function createSalesOrderDetail(id: number): SalesOrderDetailFormData {
   };
 }
 
+function readEntityName(nameVal: unknown, objVal: unknown, idVal: unknown): string {
+  if (typeof nameVal === "string" && nameVal.trim()) return nameVal.trim();
+  if (objVal && typeof objVal === "object") {
+    const rec = objVal as UnknownRecord;
+    if (typeof rec.name === "string" && rec.name.trim()) return rec.name.trim();
+    if (typeof rec.title === "string" && rec.title.trim()) return rec.title.trim();
+  }
+  if (typeof objVal === "string" && isNaN(Number(objVal))) return objVal.trim();
+  return "";
+}
+
 export function mapSalesOrderRecord(record: unknown, index = 0): SalesOrderRecord {
   const item = (record || {}) as UnknownRecord;
-  const customer = item.customerName ?? item.customer ?? item.businessPartner ?? item.client ?? item.customerId;
-  const warehouse = item.warehouseName ?? item.warehouse ?? item.warehouseId;
+  const customerName = readEntityName(item.customerName, item.customer ?? item.businessPartner ?? item.client, item.customerId);
+  const warehouseName = readEntityName(item.warehouseName, item.warehouse, item.warehouseId);
   const referenceOrder =
     item.referenceOrder ?? item.returnReferenceOrder ?? item.originalOrder ?? item.referenceOrderId;
   const salesQuotation =
@@ -217,10 +242,10 @@ export function mapSalesOrderRecord(record: unknown, index = 0): SalesOrderRecor
     id: toNumberValue(item.id, index + 1),
     orderNo: toStringValue(getOrderNumber(item)),
     orderDate: toStringValue(getOrderDate(item)),
-    customer: readEntityLabel(customer),
-    customerId: readEntityValue(customer, ["id"]),
-    warehouse: readEntityLabel(warehouse),
-    warehouseId: readEntityValue(warehouse, ["id"]),
+    customer: customerName || (item.customerId ? `Customer #${item.customerId}` : "—"),
+    customerId: readEntityValue(item.customer ?? item.customerId, ["id"]),
+    warehouse: warehouseName || (item.warehouseId ? `Warehouse #${item.warehouseId}` : "—"),
+    warehouseId: readEntityValue(item.warehouse ?? item.warehouseId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
     orderType: toStringValue(item.orderType ?? item.type, "STANDARD"),
     referenceOrder: readEntityLabel(referenceOrder),
@@ -253,6 +278,11 @@ export function mapSalesOrderToFormData(record: unknown): SalesOrderFormData {
     orderType: toStringValue(item.orderType ?? item.type, "STANDARD"),
     referenceOrder: readEntityValue(referenceOrder, ["id"]),
     remarks: toStringValue(item.remarks ?? item.notes),
+    salesChannel: toStringValue(item.salesChannel, "B2C"),
+    salesPerson: readEntityValue(item.salesPerson, ["id"]),
+    territoryManager: readEntityValue(item.territoryManager, ["id"]),
+    areaManager: readEntityValue(item.areaManager, ["id"]),
+    regionalManager: readEntityValue(item.regionalManager, ["id"]),
     details: details.length ? details.map((detail, index) => mapSalesOrderDetailToFormData(detail, index)) : [createSalesOrderDetail(1)],
   };
 }
@@ -278,12 +308,20 @@ function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDe
   const discounts = mapDiscountsToFormData(item);
   const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
   const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, (quantity * unitPrice) - totalDiscount);
+  const variant = item.variant ?? item.variantId;
+  const variantId = readEntityValue(variant, ["id"]) || (item.variantId ? String(item.variantId) : "");
+  const variantSku = toStringValue(
+    item.variantSku ?? (variant && typeof variant === "object" ? (variant as UnknownRecord).sku : ""),
+  );
 
   return {
     id: toNumberValue(item.id, index + 1),
     apiId: toStringValue(item.id),
     product: readEntityValue(product, ["id"]),
     productName: readEntityLabel(product),
+    variant: variantId,
+    variantId: variantId,
+    variantSku,
     productSerialTracked: isProductSerialTracked(product),
     quantity,
     shippedQuantity: toNumberValue(item.shippedQuantity ?? item.shippedQty ?? item.deliveredQty),
@@ -313,11 +351,15 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
     .filter((detail) => Boolean(detail.product) && Number(detail.quantity ?? 0) > 0)
     .map((detail) => {
       const productReference = toEntityReference(detail.product);
+      const variantId = toNullableNumber(detail.variantId || detail.variant);
+      const variantReference = toEntityReference(variantId);
 
       return cleanPayload({
         id: detail.apiId,
         product: productReference,
         productId: productReference?.id,
+        variant: variantReference,
+        variantId: variantId,
         quantity: toNullableNumber(detail.quantity),
         qty: toNullableNumber(detail.quantity),
         orderedQty: toNullableNumber(detail.quantity),
@@ -350,8 +392,16 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
     referenceOrder: isReturnOrder ? referenceOrderReference : undefined,
     referenceOrderId: isReturnOrder ? referenceOrderReference?.id : undefined,
     remarks: toNullableString(formData.remarks),
+    salesChannel: toNullableString(formData.salesChannel),
     details,
   });
+}
+
+export async function fetchNextOrderNo(): Promise<string> {
+  const result = await api.get(`${BASE_PATH}/next-no`);
+  if (!result.success) return "";
+  const data = result.data as { orderNo?: string };
+  return data?.orderNo || "";
 }
 
 export async function fetchSalesOrders(params: FetchSalesOrderParams = {}): Promise<SalesOrderListResponse<SalesOrderRecord>> {

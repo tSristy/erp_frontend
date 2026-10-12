@@ -34,8 +34,45 @@ export const emptySalesInvoiceFormData: SalesInvoiceFormData = {
   discounts: [],
   invoiceType: "INVOICE",
   remarks: "",
+  salesChannel: "B2C",
+  salesPerson: "",
+  territoryManager: "",
+  areaManager: "",
+  regionalManager: "",
   details: [createSalesInvoiceDetail(1)],
 };
+
+export function formatInvoiceNo(invoiceNo: unknown, fallbackId?: unknown): string {
+  if (typeof invoiceNo === "string" && invoiceNo.trim()) {
+    const trimmed = invoiceNo.trim();
+    if (!/^\d+$/.test(trimmed)) return trimmed;
+    const num = Number(trimmed);
+    return `INV-${String(num).padStart(5, "0")}`;
+  }
+  if (typeof invoiceNo === "number" && Number.isFinite(invoiceNo)) {
+    return `INV-${String(invoiceNo).padStart(5, "0")}`;
+  }
+  const idNum = Number(fallbackId);
+  if (Number.isFinite(idNum) && idNum > 0) {
+    return `INV-${String(idNum).padStart(5, "0")}`;
+  }
+  return "";
+}
+
+export async function fetchNextInvoiceNo(): Promise<string> {
+  try {
+    const result = await api.get(`${BASE_PATH}/next-no`);
+    if (result.success && result.data) {
+      if (typeof result.data === "string") return result.data;
+      if (typeof result.data === "object" && (result.data as UnknownRecord).invoiceNo) {
+        return String((result.data as UnknownRecord).invoiceNo);
+      }
+    }
+  } catch (e) {
+    console.warn("Failed to fetch next invoice no:", e);
+  }
+  return "";
+}
 
 function toApiPage(page: number | undefined) {
   return Math.max(0, (page ?? 1) - 1);
@@ -274,20 +311,34 @@ export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceR
     item.warehouseId ??
     (deliveryNote as UnknownRecord | undefined)?.warehouse;
 
+  const invoiceNo = formatInvoiceNo(getInvoiceNumber(item), item.id ?? index + 1);
+  const customerLabel = toStringValue(item.customerName) || readEntityLabel(customer);
+  const warehouseLabel = toStringValue(item.warehouseName) || readEntityLabel(warehouse);
+  const deliveryNoteLabel = toStringValue(item.deliveryNoteNo) || readEntityLabel(deliveryNote);
+
   return {
     id: toNumberValue(item.id, index + 1),
-    invoiceNo: toStringValue(getInvoiceNumber(item)),
+    invoiceNo,
     invoiceDate: toStringValue(getInvoiceDate(item)),
     dueDate: toStringValue(item.dueDate),
-    deliveryNote: readEntityLabel(deliveryNote),
+    deliveryNote: deliveryNoteLabel,
     deliveryNoteId: readEntityValue(deliveryNote, ["id"]),
-    customer: readEntityLabel(customer),
+    customer: customerLabel,
     customerId: readEntityValue(customer, ["id"]),
-    warehouse: readEntityLabel(warehouse),
+    warehouse: warehouseLabel,
     warehouseId: readEntityValue(warehouse, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
     invoiceType: toStringValue(item.invoiceType ?? item.type, "INVOICE"),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
+    salesChannel: toStringValue(item.salesChannel, "B2C"),
+    salesPerson: readEntityLabel(item.salesPerson),
+    salesPersonId: readEntityValue(item.salesPerson, ["id"]),
+    territoryManager: readEntityLabel(item.territoryManager),
+    territoryManagerId: readEntityValue(item.territoryManager, ["id"]),
+    areaManager: readEntityLabel(item.areaManager),
+    areaManagerId: readEntityValue(item.areaManager, ["id"]),
+    regionalManager: readEntityLabel(item.regionalManager),
+    regionalManagerId: readEntityValue(item.regionalManager, ["id"]),
   };
 }
 
@@ -306,7 +357,7 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
   const details = readDetailsCollection(item, ["details", "invoiceDetails", "salesInvoiceDetails", "salesInvoiceLines", "invoiceLines", "lines", "items"]);
 
   return {
-    invoiceNo: toStringValue(getInvoiceNumber(item)),
+    invoiceNo: formatInvoiceNo(getInvoiceNumber(item), item.id),
     invoiceDate: toStringValue(getInvoiceDate(item)),
     dueDate: toStringValue(item.dueDate),
     status: toStringValue(item.status, "DRAFT"),
@@ -317,6 +368,11 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
     discounts: mapDiscountsToFormData(item),
     invoiceType: toStringValue(item.invoiceType ?? item.type, "INVOICE"),
     remarks: toStringValue(item.remarks ?? item.notes),
+    salesChannel: toStringValue(item.salesChannel, "B2C"),
+    salesPerson: readEntityValue(item.salesPerson, ["id"]),
+    territoryManager: readEntityValue(item.territoryManager, ["id"]),
+    areaManager: readEntityValue(item.areaManager, ["id"]),
+    regionalManager: readEntityValue(item.regionalManager, ["id"]),
     details: details.length ? details.map((detail, index) => mapSalesInvoiceDetailToFormData(detail, index)) : [createSalesInvoiceDetail(1)],
   };
 }
@@ -329,6 +385,9 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
     item.deliveryNoteDetailId ??
     item.deliveryDetailId;
   const product = item.product ?? item.item ?? item.productId;
+  const variant = item.variant ?? item.productVariant;
+  const variantId = readEntityValue(variant, ["id"]) || toStringValue(item.variantId);
+  const variantSku = (typeof variant === "object" && variant ? String((variant as UnknownRecord).sku ?? "") : "") || toStringValue(item.variantSku);
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.invoiceQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const discounts = mapDiscountsToFormData(item);
@@ -341,6 +400,9 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
     deliveryNoteDetail: readEntityValue(deliveryNoteDetail, ["id"]),
     product: readEntityValue(product, ["id"]),
     productName: readEntityLabel(product),
+    variant: variantId,
+    variantId,
+    variantSku,
     quantity,
     unitPrice,
     discounts,
@@ -372,6 +434,7 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
     .map((detail) => {
       const deliveryNoteDetailReference = toBackendEntityReference(detail.deliveryNoteDetail);
       const productReference = toEntityReference(detail.product);
+      const variantReference = toBackendEntityReference(detail.variantId || detail.variant);
 
       return cleanPayload({
         id: detail.apiId,
@@ -381,6 +444,9 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
         deliveryDetailId: deliveryNoteDetailReference?.id,
         product: productReference,
         productId: productReference?.id,
+        variant: variantReference,
+        variantId: variantReference?.id,
+        variantSku: toNullableString(detail.variantSku),
         quantity: toNullableNumber(detail.quantity),
         qty: toNullableNumber(detail.quantity),
         invoiceQty: toNullableNumber(detail.quantity),
@@ -407,6 +473,15 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
     customerId: customerReference?.id,
     warehouse: warehouseReference,
     warehouseId: warehouseReference?.id,
+    salesChannel: toNullableString(formData.salesChannel) || "B2C",
+    salesPerson: toBackendEntityReference(formData.salesPerson),
+    salesPersonId: toBackendEntityReference(formData.salesPerson)?.id,
+    territoryManager: toBackendEntityReference(formData.territoryManager),
+    territoryManagerId: toBackendEntityReference(formData.territoryManager)?.id,
+    areaManager: toBackendEntityReference(formData.areaManager),
+    areaManagerId: toBackendEntityReference(formData.areaManager)?.id,
+    regionalManager: toBackendEntityReference(formData.regionalManager),
+    regionalManagerId: toBackendEntityReference(formData.regionalManager)?.id,
     totalAmount: toNullableNumber(formData.totalAmount),
     discounts: buildDiscountsPayload(formData.discounts),
     invoiceType: toNullableString(formData.invoiceType),
@@ -420,13 +495,27 @@ export async function fetchSalesInvoices(params: FetchSalesInvoiceParams = {}): 
   const limit = params.limit ?? 10;
   const search = params.search ?? "";
 
-  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search } });
+  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search, query: search, q: search } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch sales invoices"));
 
   const response = normalizeListResponse<unknown>(result.data);
+  let mapped = response.data.map(mapSalesInvoiceRecord);
+  if (search.trim()) {
+    const q = search.trim().toLowerCase();
+    const filtered = mapped.filter((inv) =>
+      inv.invoiceNo.toLowerCase().includes(q) ||
+      inv.customer.toLowerCase().includes(q) ||
+      inv.warehouse.toLowerCase().includes(q) ||
+      inv.deliveryNote.toLowerCase().includes(q)
+    );
+    if (filtered.length > 0 || mapped.length === 0) {
+      mapped = filtered;
+    }
+  }
+
   return {
-    data: response.data.map(mapSalesInvoiceRecord),
-    total: response.total,
+    data: mapped,
+    total: search.trim() ? mapped.length : response.total,
   };
 }
 

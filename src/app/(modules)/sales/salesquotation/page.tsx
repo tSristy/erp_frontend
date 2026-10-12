@@ -7,33 +7,56 @@ import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { SalesQuotationRecord } from "@/types/sales/sales-quotation";
-import { deleteSalesQuotation, fetchSalesQuotations } from "@/services/sales/sales-quotation-service";
+import {
+  deleteSalesQuotation,
+  fetchSalesQuotationDependencyOptions,
+  fetchSalesQuotations,
+} from "@/services/sales/sales-quotation-service";
+
+function isNumeric(value: unknown): boolean {
+  if (value === null || value === undefined || value === "") return false;
+  return !isNaN(Number(value)) && !isNaN(parseFloat(String(value)));
+}
+
+function resolveCustomerName(record: SalesQuotationRecord, customers: Record<string, string>) {
+  if (record.customer && !isNumeric(record.customer)) return record.customer;
+  const id = record.customerId || record.customer;
+  return customers[String(id)] || (isNumeric(record.customer) ? "—" : record.customer);
+}
+
+function resolveWarehouseName(record: SalesQuotationRecord, warehouses: Record<string, string>) {
+  if (record.warehouse && !isNumeric(record.warehouse)) return record.warehouse;
+  const id = record.warehouseId || record.warehouse;
+  return warehouses[String(id)] || (isNumeric(record.warehouse) ? "—" : record.warehouse);
+}
 
 const columns: Column<SalesQuotationRecord>[] = [
   {
     header: "Quotation No",
     key: "quotationNo",
     render: (record) => (
-      <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.quotationNo)}</span>
-        <span className="text-[11px] text-slate-500">{formatValue(record.quotationDate)}</span>
-      </div>
+      <span className="font-semibold leading-tight text-slate-900">{formatValue(record.quotationNo)}</span>
     ),
   },
   {
-    header: "Customer",
+    header: "Quotation Date",
+    key: "quotationDate",
+    render: (record) => <span className="font-medium text-slate-600">{formatValue(record.quotationDate)}</span>,
+  },
+  {
+    header: "Customer Name",
     key: "customer",
-    render: (record) => <span className="text-slate-500">{formatValue(record.customer)}</span>,
+    render: (record) => <span className="font-semibold text-slate-800">{formatValue(record.customer)}</span>,
+  },
+  {
+    header: "Warehouse Name",
+    key: "warehouse",
+    render: (record) => <span className="font-medium text-slate-600">{formatValue(record.warehouse)}</span>,
   },
   {
     header: "Valid Until",
     key: "validUntil",
     render: (record) => <span className="text-slate-500">{formatValue(record.validUntil)}</span>,
-  },
-  {
-    header: "Warehouse",
-    key: "warehouse",
-    render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
   },
   {
     header: "Status",
@@ -66,6 +89,10 @@ function getStatusVariant(status: string) {
 export default function QuotationPage() {
   const router = useRouter();
   const [data, setData] = useState<SalesQuotationRecord[]>([]);
+  const [optionsMap, setOptionsMap] = useState<{ customers: Record<string, string>; warehouses: Record<string, string> }>({
+    customers: {},
+    warehouses: {},
+  });
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [listFilters, setListFilters] = useState<ListFilterValues>({});
@@ -81,6 +108,39 @@ export default function QuotationPage() {
   const canDelete = permissions.includes("sales-delete");
 
   useEffect(() => {
+    async function loadOptions() {
+      try {
+        const { customers, warehouses } = await fetchSalesQuotationDependencyOptions();
+        const cMap: Record<string, string> = {};
+        customers.forEach((c) => {
+          const clean = c.label.replace(/\s*\([^)]*\)$/, "").trim();
+          cMap[String(c.value)] = clean || c.label;
+        });
+        const wMap: Record<string, string> = {};
+        warehouses.forEach((w) => {
+          const clean = w.label.replace(/\s*\([^)]*\)$/, "").trim();
+          wMap[String(w.value)] = clean || w.label;
+        });
+        setOptionsMap({ customers: cMap, warehouses: wMap });
+      } catch (err) {
+        console.error("Failed to load quotation options:", err);
+      }
+    }
+    void loadOptions();
+  }, []);
+
+  useEffect(() => {
+    if (Object.keys(optionsMap.customers).length === 0 && Object.keys(optionsMap.warehouses).length === 0) return;
+    setData((previous) =>
+      previous.map((record) => ({
+        ...record,
+        customer: resolveCustomerName(record, optionsMap.customers),
+        warehouse: resolveWarehouseName(record, optionsMap.warehouses),
+      }))
+    );
+  }, [optionsMap]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadRecords() {
@@ -89,7 +149,12 @@ export default function QuotationPage() {
         setErrorMessage("");
         const result = await fetchSalesQuotations({ page: currentPage, limit: itemsPerPage, search: searchTerm });
         if (!cancelled) {
-          setData(result.data);
+          const enriched = result.data.map((record) => ({
+            ...record,
+            customer: resolveCustomerName(record, optionsMap.customers),
+            warehouse: resolveWarehouseName(record, optionsMap.warehouses),
+          }));
+          setData(enriched);
           setTotalItems(result.total);
         }
       } catch (error) {

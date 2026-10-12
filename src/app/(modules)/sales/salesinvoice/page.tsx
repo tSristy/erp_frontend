@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { SalesInvoiceRecord } from "@/types/sales/sales-invoice";
-import { deleteSalesInvoice, fetchSalesInvoices, postSalesInvoice } from "@/services/sales/sales-invoice-service";
+import { deleteSalesInvoice, fetchSalesInvoices, formatInvoiceNo, postSalesInvoice } from "@/services/sales/sales-invoice-service";
 
 const columns: Column<SalesInvoiceRecord>[] = [
   {
@@ -15,7 +15,7 @@ const columns: Column<SalesInvoiceRecord>[] = [
     key: "invoiceNo",
     render: (record) => (
       <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.invoiceNo)}</span>
+        <span className="font-semibold leading-tight text-slate-900">{formatValue(formatInvoiceNo(record.invoiceNo, record.id))}</span>
         <span className="text-[11px] text-slate-500">{formatValue(record.invoiceDate)}</span>
       </div>
     ),
@@ -24,6 +24,11 @@ const columns: Column<SalesInvoiceRecord>[] = [
     header: "Customer",
     key: "customer",
     render: (record) => <span className="text-slate-500">{formatValue(record.customer)}</span>,
+  },
+  {
+    header: "Warehouse",
+    key: "warehouse",
+    render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
   },
   {
     header: "Delivery Note",

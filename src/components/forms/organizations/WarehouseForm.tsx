@@ -6,7 +6,8 @@ import { useRouter } from "next/navigation";
 import { Save, Settings2, Undo2, Warehouse } from "lucide-react";
 import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { fetchBranchOptions } from "@/services/organizations/branch-service";
-import { accountOptions, buildWarehousePayload, createWarehouse, emptyWarehouseFormData, getWarehouseById, updateWarehouse, warehouseCategories, warehouseTypes } from "@/services/organizations/warehouse-service";
+import { fetchAccounts } from "@/services/finance/account-service";
+import { buildWarehousePayload, createWarehouse, emptyWarehouseFormData, getWarehouseById, updateWarehouse, warehouseCategories, warehouseTypes } from "@/services/organizations/warehouse-service";
 import type { WarehouseFormData } from "@/types/organizations/warehouse";
 
 type ManageMode = "create" | "edit" | "view";
@@ -23,6 +24,7 @@ export default function WarehouseForm({ mode = "create", id = null }: WarehouseF
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<WarehouseFormData>(emptyWarehouseFormData);
   const [branchOptions, setBranchOptions] = useState<InventorySelectOption[]>([]);
+  const [accountOptions, setAccountOptions] = useState<InventorySelectOption[]>([]);
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -30,16 +32,34 @@ export default function WarehouseForm({ mode = "create", id = null }: WarehouseF
   useEffect(() => {
     let cancelled = false;
 
-    async function loadBranchOptions() {
+    async function loadSelectOptions() {
       try {
-        const branches = await fetchBranchOptions();
-        if (!cancelled) setBranchOptions(branches);
+        const [branches, accountsResult] = await Promise.allSettled([
+          fetchBranchOptions(),
+          fetchAccounts({ page: 1, limit: 500 }),
+        ]);
+
+        if (cancelled) return;
+
+        if (branches.status === "fulfilled") {
+          setBranchOptions(branches.value);
+        }
+
+        if (accountsResult.status === "fulfilled") {
+          const list = Array.isArray(accountsResult.value.data) ? accountsResult.value.data : [];
+          const options: InventorySelectOption[] = list.map((acc: any) => ({
+            value: String(acc.id),
+            label: acc.name ? (acc.code ? `${acc.name} (${acc.code})` : acc.name) : String(acc.id),
+            meta: acc.code,
+          }));
+          setAccountOptions(options);
+        }
       } catch (error) {
-        console.error("Failed to fetch branch options:", error);
+        console.error("Failed to fetch select options:", error);
       }
     }
 
-    loadBranchOptions();
+    loadSelectOptions();
 
     return () => {
       cancelled = true;
@@ -124,15 +144,31 @@ export default function WarehouseForm({ mode = "create", id = null }: WarehouseF
     </label>
   );
 
-  const accountSelect = (label: string, value: string, placeholder: string, onChange: (v: string) => void) => (
-    <div>
-      <label className={labelClasses}>{label}</label>
-      <SearchableSelect disabled={isViewMode || saving} className={simpleInputClasses} value={value} onChange={(e) => onChange(e.target.value)}>
-        <option value="">{placeholder}</option>
-        {accountOptions.map((item) => <option key={item} value={item}>{item}</option>)}
-      </SearchableSelect>
-    </div>
-  );
+  const accountSelect = (label: string, value: string, placeholder: string, onChange: (v: string) => void) => {
+    const isCustomOrUnknown = Boolean(
+      value && !accountOptions.some((opt) => String(opt.value) === String(value) || opt.label === value)
+    );
+
+    return (
+      <div>
+        <label className={labelClasses}>{label}</label>
+        <SearchableSelect
+          disabled={isViewMode || saving}
+          className={simpleInputClasses}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        >
+          <option value="">{placeholder}</option>
+          {isCustomOrUnknown && <option value={value}>{value}</option>}
+          {accountOptions.map((item) => (
+            <option key={item.value} value={item.value}>
+              {item.label}
+            </option>
+          ))}
+        </SearchableSelect>
+      </div>
+    );
+  };
 
   if (loading) {
     return (

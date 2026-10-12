@@ -9,13 +9,21 @@ import ListToolbar, { applyListFilters, type ListFilterValues } from "@/componen
 import type { SalesOrderRecord } from "@/types/sales/sales-order";
 import { deleteSalesOrder, fetchSalesOrders } from "@/services/sales/sales-order-service";
 
+function formatOrderNo(orderNo: string | undefined, id: number): string {
+  if (orderNo && orderNo.trim() && !/^\d+$/.test(orderNo.trim())) {
+    return orderNo.trim();
+  }
+  const numericId = orderNo && /^\d+$/.test(orderNo.trim()) ? Number(orderNo.trim()) : id;
+  return `SO-${String(numericId).padStart(5, "0")}`;
+}
+
 const columns: Column<SalesOrderRecord>[] = [
   {
     header: "Order No",
     key: "orderNo",
     render: (record) => (
       <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.orderNo)}</span>
+        <span className="font-semibold leading-tight text-slate-900">{formatOrderNo(record.orderNo, record.id)}</span>
         <span className="text-[11px] text-slate-500">{formatValue(record.orderDate)}</span>
       </div>
     ),
@@ -23,7 +31,7 @@ const columns: Column<SalesOrderRecord>[] = [
   {
     header: "Customer",
     key: "customer",
-    render: (record) => <span className="text-slate-500">{formatValue(record.customer)}</span>,
+    render: (record) => <span className="font-medium text-slate-700">{formatValue(record.customer)}</span>,
   },
   {
     header: "Order Type",
@@ -44,7 +52,7 @@ const columns: Column<SalesOrderRecord>[] = [
   {
     header: "Warehouse",
     key: "warehouse",
-    render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
+    render: (record) => <span className="text-slate-600">{formatValue(record.warehouse)}</span>,
   },
   {
     header: "Status",

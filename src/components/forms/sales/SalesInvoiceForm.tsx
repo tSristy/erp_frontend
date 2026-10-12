@@ -4,9 +4,11 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
-import type { SalesInvoiceDetailFormData, SalesInvoiceFieldConfig, SalesInvoiceFormData, SalesInvoiceSelectOption } from "@/types/sales/sales-invoice";
-import { buildSalesInvoicePayload, createSalesInvoice, createSalesInvoiceDetail, emptySalesInvoiceFormData, fetchSalesInvoiceDependencyOptions, getSalesInvoice, postSalesInvoice, updateSalesInvoice } from "@/services/sales/sales-invoice-service";
+import type { DiscountDetailFormData, SalesInvoiceDetailFormData, SalesInvoiceFieldConfig, SalesInvoiceFormData, SalesInvoiceSelectOption } from "@/types/sales/sales-invoice";
+import { buildSalesInvoicePayload, createSalesInvoice, createSalesInvoiceDetail, emptySalesInvoiceFormData, fetchNextInvoiceNo, fetchSalesInvoiceDependencyOptions, getSalesInvoice, postSalesInvoice, updateSalesInvoice } from "@/services/sales/sales-invoice-service";
 import { getDelivery } from "@/services/sales/delivery-service";
+import { getSalesOrder } from "@/services/sales/sales-order-service";
+import { getProductById } from "@/services/inventory/product-service";
 import DiscountsManager from "./DiscountsManager";
 
 type SalesFormMode = "create" | "edit" | "view";
@@ -24,6 +26,25 @@ type SelectOptionsState = {
   inboundReturnDeliveries: SalesInvoiceSelectOption[];
   deliveryNoteDetails: SalesInvoiceSelectOption[];
 };
+
+function formatVariantOptions(variants: unknown[] = []): SalesInvoiceSelectOption[] {
+  return variants.map((v) => {
+    const record = (v || {}) as Record<string, unknown>;
+    const id = String(record.id ?? "");
+    const sku = String(record.sku ?? id);
+    const attributes = Array.isArray(record.attributeValues)
+      ? record.attributeValues
+          .map((a: unknown) => {
+            const attr = (a || {}) as Record<string, unknown>;
+            return attr.value || attr.attributeValue || "";
+          })
+          .filter(Boolean)
+          .join(" / ")
+      : "";
+    const label = [sku, attributes].filter(Boolean).join(" - ");
+    return { value: id, label: label || `Variant #${id}` };
+  });
+}
 
 const invoiceStatusOptions: SalesInvoiceSelectOption[] = [
   { value: "DRAFT", label: "Draft" },
@@ -177,10 +198,38 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<SalesInvoiceFormData>(emptySalesInvoiceFormData);
   const [selectOptions, setSelectOptions] = useState<SelectOptionsState>(emptySelectOptions);
+  const [variantsMap, setVariantsMap] = useState<Record<string, SalesInvoiceSelectOption[]>>({});
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
+
+  const loadVariantsForProducts = async (productIds: string[]) => {
+    const validIds = Array.from(new Set(productIds.filter(Boolean)));
+    if (validIds.length === 0) return;
+    try {
+      const results = await Promise.all(
+        validIds.map(async (productId) => {
+          try {
+            const prod = await getProductById(productId);
+            const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
+            return { productId, opts };
+          } catch {
+            return { productId, opts: [] };
+          }
+        }),
+      );
+      setVariantsMap((previous) => {
+        const next = { ...previous };
+        for (const { productId, opts } of results) {
+          next[productId] = opts;
+        }
+        return next;
+      });
+    } catch (err) {
+      console.error("Failed to load variants for products", productIds, err);
+    }
+  };
 
   const isCreditMemo = isCreditMemoType(String(formData.invoiceType));
   const canPostCreditMemo =
@@ -209,7 +258,13 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         required: true,
         colSpan: "full",
       },
-      { key: "invoiceNo", label: "Invoice No", type: "text", colSpan: "full" },
+      {
+        key: "invoiceNo",
+        label: "Invoice No",
+        type: "text",
+        colSpan: "full",
+        placeholder: "Leave empty to auto-generate (e.g. INV-00001)",
+      },
       { key: "invoiceDate", label: "Invoice Date", type: "date" },
       { key: "dueDate", label: "Due Date", type: "date" },
       {
@@ -327,8 +382,23 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
 
     async function loadSalesInvoice() {
       if ((!isEditMode && !isViewMode) || !id) {
-        setFormData({ ...emptySalesInvoiceFormData, details: [createSalesInvoiceDetail(1)] });
         setLoading(false);
+        try {
+          const nextNo = await fetchNextInvoiceNo();
+          if (!cancelled && nextNo) {
+            setFormData({
+              ...emptySalesInvoiceFormData,
+              invoiceNo: nextNo,
+              details: [createSalesInvoiceDetail(1)],
+            });
+            return;
+          }
+        } catch {
+          // ignore
+        }
+        if (!cancelled) {
+          setFormData({ ...emptySalesInvoiceFormData, details: [createSalesInvoiceDetail(1)] });
+        }
         return;
       }
 
@@ -356,6 +426,8 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           }
 
           setFormData(context.invoice);
+          const pids = context.invoice.details.map((d) => String(d.product)).filter(Boolean);
+          void loadVariantsForProducts(pids);
         }
       } catch (error) {
         console.error("Failed to load sales invoice:", error);
@@ -395,25 +467,64 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         return;
       }
 
+      let salesOrder: any = null;
+      if (delivery.salesOrder) {
+        try {
+          salesOrder = await getSalesOrder(String(delivery.salesOrder));
+        } catch (soError) {
+          console.warn("Could not load linked sales order:", soError);
+        }
+      }
+
+      const resolvedSalesChannel =
+        (delivery.salesChannel && delivery.salesChannel !== "B2C")
+          ? delivery.salesChannel
+          : (salesOrder?.salesChannel || delivery.salesChannel || "B2C");
+
       const sourceDetails = delivery.details.filter(isMeaningfulInvoiceDeliveryDetail);
       const deliveryDetails: SalesInvoiceDetailFormData[] = sourceDetails.map((detail, index) => {
         const deliveredQuantity = Number(detail.quantity ?? 0);
         const invoicedQuantity = Number(detail.invoicedQuantity ?? 0);
         const remainingQuantity = Math.max(deliveredQuantity - invoicedQuantity, 0);
         const invoiceQuantity = creditMemoMode
-          ? deliveredQuantity
-          : remainingQuantity || deliveredQuantity;
-        const unitPrice = Number(detail.unitCost ?? 0);
+            ? deliveredQuantity
+            : remainingQuantity || deliveredQuantity;
+        const soDetail = salesOrder?.details?.find(
+          (d: any) =>
+            (detail.salesOrderDetail && (String(d.apiId ?? "") === String(detail.salesOrderDetail) || String(d.id ?? "") === String(detail.salesOrderDetail))) ||
+            String(d.product ?? "") === String(detail.product ?? "")
+        );
+
+        const unitPrice =
+          soDetail?.unitPrice !== undefined && soDetail?.unitPrice !== null
+            ? Number(soDetail.unitPrice)
+            : Number((detail as any).unitPrice ?? detail.unitCost ?? 0);
+
+        const lineDiscounts: DiscountDetailFormData[] = Array.isArray(soDetail?.discounts)
+          ? soDetail.discounts.map((d: any, dIdx: number) => ({
+              id: Date.now() + index * 100 + dIdx,
+              discountName: String(d.discountName ?? d.name ?? ""),
+              discountAmount: Number(d.discountAmount ?? d.amount ?? 0),
+            }))
+          : [];
+        const totalLineDiscount = lineDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+        const lineTotal = Math.max(invoiceQuantity * unitPrice - totalLineDiscount, 0);
+
+        const variantId = String(detail.variantId || detail.variant || soDetail?.variantId || soDetail?.variant || "");
+        const variantSku = detail.variantSku || soDetail?.variantSku || "";
 
         return {
           id: Date.now() + index,
           deliveryNoteDetail: String(detail.apiId ?? ""),
           product: detail.product,
-          productName: detail.productName,
+          productName: detail.productName || soDetail?.productName,
+          variant: variantId,
+          variantId,
+          variantSku,
           quantity: invoiceQuantity,
           unitPrice,
-          discounts: [],
-          lineTotal: invoiceQuantity * unitPrice,
+          discounts: lineDiscounts,
+          lineTotal,
         };
       });
 
@@ -424,6 +535,9 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             : "Selected delivery note has no line details from the backend. Please check GET /api/v1/sales/deliveries/{id} returns details.",
         );
       }
+
+      const pids = Array.from(new Set(deliveryDetails.map((d) => String(d.product)).filter(Boolean)));
+      await loadVariantsForProducts(pids);
 
       const deliveryDetailOptions = sourceDetails
         .map((detail, index) => ({
@@ -448,17 +562,27 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       setFormData((previous) => {
         if (String(previous.deliveryNote || "") !== selectedDeliveryId) return previous;
 
+        const globalDiscounts: DiscountDetailFormData[] = Array.isArray(salesOrder?.discounts) && salesOrder.discounts.length > 0
+          ? salesOrder.discounts.map((d: any, dIdx: number) => ({
+              id: Date.now() + dIdx,
+              discountName: String(d.discountName ?? d.name ?? ""),
+              discountAmount: Number(d.discountAmount ?? d.amount ?? 0),
+            }))
+          : previous.discounts || [];
+
         const subTotal = deliveryDetails.reduce(
           (total, detail) => total + Number(detail.lineTotal ?? 0),
           0,
         );
-        const globalDiscount = previous.discounts?.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) || 0;
+        const globalDiscount = globalDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
 
         return {
           ...previous,
-          customer: delivery.customer || previous.customer,
-          warehouse: delivery.warehouse || previous.warehouse,
-          totalAmount: subTotal - globalDiscount,
+          salesChannel: resolvedSalesChannel,
+          customer: delivery.customer || salesOrder?.customer || previous.customer,
+          warehouse: delivery.warehouse || salesOrder?.warehouse || previous.warehouse,
+          discounts: globalDiscounts,
+          totalAmount: Math.max(subTotal - globalDiscount, 0),
           details: deliveryDetails.length
             ? deliveryDetails
             : [createSalesInvoiceDetail(Date.now())],
@@ -477,7 +601,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       setSuccessMessage("");
       setFormData((previous) => ({
         ...previous,
-        invoiceType: value,
+        invoiceType: String(value ?? "INVOICE"),
         status: isCreditMemoType(nextInvoiceType) ? "DRAFT" : previous.status,
         deliveryNote: "",
         customer: "",
@@ -496,7 +620,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           (total, detail) => total + Number(detail.lineTotal ?? 0),
           0,
         );
-        const globalDiscount = Array.isArray(value) ? value.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
+        const globalDiscount = Array.isArray(value) ? (value as any[]).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
         updated.totalAmount = subTotal - globalDiscount;
       }
       return updated;
@@ -532,6 +656,16 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
         const updated = { ...detail, [key]: value };
+        if (key === "product") {
+          const prodId = String(value ?? "");
+          if (prodId) {
+            void loadVariantsForProducts([prodId]);
+          }
+          return { ...updated, variant: "", variantId: "", variantSku: "" };
+        }
+        if (key === "variantId") {
+          return { ...updated, variant: String(value ?? ""), variantId: String(value ?? "") };
+        }
         if (key === "quantity" || key === "unitPrice" || key === "discounts") {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
@@ -762,6 +896,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
               }
               fields={lineFields}
               details={formData.details}
+              variantsMap={variantsMap}
               disabled={isViewMode || saving}
               allowLineManagement={!isCreditMemo}
               onAdd={addDetail}
@@ -848,6 +983,7 @@ function SalesDetailSection({
   description,
   fields,
   details,
+  variantsMap = {},
   disabled,
   allowLineManagement,
   onAdd,
@@ -858,6 +994,7 @@ function SalesDetailSection({
   description: string;
   fields: SalesInvoiceFieldConfig[];
   details: SalesInvoiceDetailFormData[];
+  variantsMap?: Record<string, SalesInvoiceSelectOption[]>;
   disabled: boolean;
   allowLineManagement: boolean;
   onAdd: () => void;
@@ -909,19 +1046,52 @@ function SalesDetailSection({
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {fields.map((field) => (
-                <SalesField
-                  key={field.key}
-                  field={field}
-                  value={detail[field.key as keyof SalesInvoiceDetailFormData]}
-                  disabled={disabled || Boolean(field.readOnly) || field.key === "lineTotal"}
-                  onChange={(value) =>
-                    onChange(
-                      detail.id,
-                      field.key as keyof SalesInvoiceDetailFormData,
-                      value as SalesInvoiceDetailFormData[keyof SalesInvoiceDetailFormData],
-                    )
-                  }
-                />
+                <React.Fragment key={field.key}>
+                  <SalesField
+                    field={field}
+                    value={detail[field.key as keyof SalesInvoiceDetailFormData]}
+                    disabled={disabled || Boolean(field.readOnly) || field.key === "lineTotal"}
+                    onChange={(value) =>
+                      onChange(
+                        detail.id,
+                        field.key as keyof SalesInvoiceDetailFormData,
+                        value as SalesInvoiceDetailFormData[keyof SalesInvoiceDetailFormData],
+                      )
+                    }
+                  />
+
+                  {field.key === "product" && (() => {
+                    const productVariants = variantsMap[String(detail.product)] || [];
+                    const currentVariant = String(detail.variantId || detail.variant || "");
+                    const shouldShow = productVariants.length > 0 || Boolean(currentVariant);
+                    if (!shouldShow) return null;
+
+                    const options = [...productVariants];
+                    if (currentVariant && !options.some((o) => String(o.value) === String(currentVariant))) {
+                      options.unshift({
+                        value: currentVariant,
+                        label: detail.variantSku ? `${detail.variantSku} (Variant #${currentVariant})` : `Variant #${currentVariant}`,
+                      });
+                    }
+
+                    return (
+                      <SalesField
+                        field={{
+                          key: "variantId",
+                          label: "Variant",
+                          type: "select",
+                          searchable: true,
+                          options,
+                        }}
+                        value={currentVariant}
+                        disabled={disabled || Boolean(field.readOnly)}
+                        onChange={(value) => {
+                          onChange(detail.id, "variantId", String(value));
+                        }}
+                      />
+                    );
+                  })()}
+                </React.Fragment>
               ))}
             </div>
 
@@ -967,6 +1137,7 @@ function SalesField({
             <SearchableSelect
               disabled={disabled}
               value={String(value ?? "")}
+              options={field.options}
               onChange={(event) => onChange(event.target.value)}
               className={`${inputClasses} appearance-none pr-10`}
             >

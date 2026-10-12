@@ -5,8 +5,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2, X } from "lucide-react";
 import type { DeliveryDetailFormData, DeliveryFieldConfig, DeliveryFormData, DeliverySelectOption } from "@/types/sales/delivery";
-import { buildDeliveryPayload, confirmDelivery, createDelivery, createDeliveryDetail, emptyDeliveryFormData, fetchDeliveryDependencyOptions, getDelivery, updateDelivery } from "@/services/sales/delivery-service";
+import { buildDeliveryPayload, confirmDelivery, createDelivery, createDeliveryDetail, emptyDeliveryFormData, fetchDeliveryDependencyOptions, fetchNextDeliveryNo, getDelivery, updateDelivery } from "@/services/sales/delivery-service";
 import { getSalesOrder } from "@/services/sales/sales-order-service";
+import { getProductById } from "@/services/inventory/product-service";
 
 type DeliveryNoteFormMode = "create" | "edit" | "view";
 
@@ -37,6 +38,32 @@ const deliveryTypeOptions: DeliverySelectOption[] = [
   { value: "OUTBOUND", label: "Outbound" },
   { value: "INBOUND_RETURN", label: "Inbound Return" },
 ];
+
+const salesChannelOptions: DeliverySelectOption[] = [
+  { value: "B2B", label: "B2B" },
+  { value: "B2C", label: "B2C" },
+  { value: "RETAIL", label: "Retail" },
+  { value: "ECOMMERCE", label: "E-Commerce" },
+];
+
+function formatVariantOptions(variants: unknown[] = []): DeliverySelectOption[] {
+  return variants.map((v) => {
+    const record = (v || {}) as Record<string, unknown>;
+    const id = String(record.id ?? "");
+    const sku = String(record.sku ?? id);
+    const attributes = Array.isArray(record.attributeValues)
+      ? record.attributeValues
+          .map((a: unknown) => {
+            const attr = (a || {}) as Record<string, unknown>;
+            return attr.value || attr.attributeValue || "";
+          })
+          .filter(Boolean)
+          .join(" / ")
+      : "";
+    const label = [sku, attributes].filter(Boolean).join(" - ");
+    return { value: id, label: label || `Variant #${id}` };
+  });
+}
 
 function isMeaningfulDeliveryOrderDetail(detail: { product?: string; quantity?: number; }) {
   return Boolean(detail.product && Number(detail.quantity ?? 0) > 0);
@@ -201,11 +228,44 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<DeliveryFormData>(emptyDeliveryFormData);
   const [selectOptions, setSelectOptions] = useState<SelectOptionsState>(emptySelectOptions);
+  const [variantsMap, setVariantsMap] = useState<Record<string, DeliverySelectOption[]>>({});
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const isInboundReturn = String(formData.deliveryType).toUpperCase() === "INBOUND_RETURN";
+
+  const loadVariantsForProducts = async (productIds: string[]) => {
+    const validIds = Array.from(new Set(productIds.filter(Boolean)));
+    if (validIds.length === 0) return;
+    try {
+      const results = await Promise.all(
+        validIds.map(async (productId) => {
+          try {
+            const prod = await getProductById(productId);
+            const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
+            return { productId, opts };
+          } catch {
+            return { productId, opts: [] };
+          }
+        })
+      );
+      setVariantsMap((prev) => {
+        const next = { ...prev };
+        for (const { productId, opts } of results) {
+          next[productId] = opts;
+        }
+        return next;
+      });
+    } catch (err) {
+      console.error("Failed to load variants for products", productIds, err);
+    }
+  };
+
+  const loadVariantsForProduct = (productId: string) => {
+    if (!productId) return;
+    void loadVariantsForProducts([productId]);
+  };
   const canConfirmInboundReturn =
     Boolean(id) &&
     (isEditMode || isViewMode) &&
@@ -231,8 +291,15 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         options: salesOrderOptions,
         colSpan: "full",
       },
-      { key: "deliveryNo", label: "Delivery No", type: "text", colSpan: "full" },
+      {
+        key: "deliveryNo",
+        label: "Delivery No",
+        type: "text",
+        colSpan: "full",
+        placeholder: "Leave empty to auto-generate (e.g. DN-00001)",
+      },
       { key: "deliveryDate", label: "Delivery Date", type: "date" },
+      { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
       { key: "status", label: "Status", type: "select", options: deliveryStatusOptions, readOnly: isInboundReturn },
       { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers, readOnly: isInboundReturn },
       { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses, readOnly: isInboundReturn },
@@ -306,8 +373,21 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
 
     async function loadDelivery() {
       if ((!isEditMode && !isViewMode) || !id) {
-        setFormData({ ...emptyDeliveryFormData, details: [createDeliveryDetail(1)] });
-        setLoading(false);
+        let nextNo = "";
+        try {
+          nextNo = await fetchNextDeliveryNo();
+        } catch (e) {
+          console.error("Failed to fetch next delivery number:", e);
+        }
+        if (!cancelled) {
+          setFormData({
+            ...emptyDeliveryFormData,
+            deliveryNo: nextNo,
+            deliveryDate: new Date().toISOString().split("T")[0],
+            details: [createDeliveryDetail(1)],
+          });
+          setLoading(false);
+        }
         return;
       }
 
@@ -324,6 +404,10 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         }
 
         if (!cancelled) {
+          if (!context.delivery.deliveryNo || /^\d+$/.test(context.delivery.deliveryNo.trim())) {
+            context.delivery.deliveryNo = `DN-${String(id).padStart(5, "0")}`;
+          }
+
           if (context.returnOrderOption) {
             setSelectOptions((previous) => {
               if (
@@ -345,6 +429,12 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           }
 
           setFormData(context.delivery);
+          if (context.delivery.details && context.delivery.details.length > 0) {
+            const pids = Array.from(
+              new Set(context.delivery.details.map((d) => String(d.product)).filter(Boolean)),
+            );
+            void loadVariantsForProducts(pids);
+          }
         }
       } catch (error) {
         console.error("Failed to load delivery:", error);
@@ -405,6 +495,9 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           salesOrderDetail: String(detail.apiId ?? ""),
           product: detail.product,
           productName: detail.productName || productOption?.label,
+          variant: String(detail.variantId || detail.variant || ""),
+          variantId: String(detail.variantId || detail.variant || ""),
+          variantSku: detail.variantSku || "",
           productSerialTracked: Boolean(detail.productSerialTracked || productOption?.serialTracked),
           sourceQuantity: orderedQuantity,
           quantity: deliveryQuantity,
@@ -420,6 +513,9 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           "Selected sales order has no line details from backend. Please check GET /api/sales-orders/{id} returns details.",
         );
       }
+
+      const pids = Array.from(new Set(orderDetails.map((d) => String(d.product)).filter(Boolean)));
+      void loadVariantsForProducts(pids);
 
       const orderDetailOptions = sourceDetails
         .map((detail, index) => ({
@@ -446,6 +542,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
 
         return {
           ...previous,
+          salesChannel: (salesOrder.salesChannel as any) || previous.salesChannel || "B2C",
           status: isSelectedInboundReturn ? "DRAFT" : previous.status,
           customer: salesOrder.customer || previous.customer,
           warehouse: salesOrder.warehouse || previous.warehouse,
@@ -505,12 +602,28 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
 
         if (key === "product") {
           const productOption = getProductOption(String(value ?? ""), selectOptions.products);
+          loadVariantsForProduct(String(value ?? ""));
           return {
             ...detail,
             [key]: value,
+            variant: "",
+            variantId: "",
+            variantSku: "",
             productName: productOption?.label || detail.productName,
             productSerialTracked: Boolean(productOption?.serialTracked),
             serialNumbers: getUniqueSerialNumbers(detail.serialNumbers),
+          };
+        }
+
+        if (key === "variantId" || key === "variant") {
+          const varId = String(value ?? "");
+          const pVariants = variantsMap[String(detail.product)] || [];
+          const matchedVar = pVariants.find((v) => v.value === varId);
+          return {
+            ...detail,
+            variant: varId,
+            variantId: varId,
+            variantSku: matchedVar?.label || detail.variantSku || "",
           };
         }
 
@@ -714,6 +827,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
             }
             fields={detailFields}
             details={formData.details}
+            variantsMap={variantsMap}
             productOptions={selectOptions.products}
             disabled={isViewMode || saving}
             allowLineManagement={!isInboundReturn}
@@ -790,6 +904,7 @@ function DeliveryDetailSection({
   description,
   fields,
   details,
+  variantsMap,
   disabled,
   onAdd,
   onRemove,
@@ -801,6 +916,7 @@ function DeliveryDetailSection({
   description: string;
   fields: DeliveryFieldConfig[];
   details: DeliveryDetailFormData[];
+  variantsMap: Record<string, DeliverySelectOption[]>;
   productOptions: DeliverySelectOption[];
   disabled: boolean;
   allowLineManagement: boolean;
@@ -855,19 +971,52 @@ function DeliveryDetailSection({
 
             <div className="grid grid-cols-1 gap-5 md:grid-cols-2">
               {fields.map((field) => (
-                <DeliveryField
-                  key={field.key}
-                  field={field}
-                  value={detail[field.key as keyof DeliveryDetailFormData]}
-                  disabled={disabled || Boolean(field.readOnly)}
-                  onChange={(value) =>
-                    onChange(
-                      detail.id,
-                      field.key as keyof DeliveryDetailFormData,
-                      value as DeliveryDetailFormData[keyof DeliveryDetailFormData],
-                    )
-                  }
-                />
+                <React.Fragment key={field.key}>
+                  <DeliveryField
+                    field={field}
+                    value={detail[field.key as keyof DeliveryDetailFormData]}
+                    disabled={disabled || Boolean(field.readOnly)}
+                    onChange={(value) =>
+                      onChange(
+                        detail.id,
+                        field.key as keyof DeliveryDetailFormData,
+                        value as DeliveryDetailFormData[keyof DeliveryDetailFormData],
+                      )
+                    }
+                  />
+
+                  {field.key === "product" && (() => {
+                    const productVariants = variantsMap[String(detail.product)] || [];
+                    const currentVariant = String(detail.variantId || detail.variant || "");
+                    const shouldShow = productVariants.length > 0 || Boolean(currentVariant);
+                    if (!shouldShow) return null;
+
+                    const options = [...productVariants];
+                    if (currentVariant && !options.some((o) => String(o.value) === String(currentVariant))) {
+                      options.unshift({
+                        value: currentVariant,
+                        label: detail.variantSku ? `${detail.variantSku} (Variant #${currentVariant})` : `Variant #${currentVariant}`,
+                      });
+                    }
+
+                    return (
+                      <DeliveryField
+                        field={{
+                          key: "variantId",
+                          label: "Variant",
+                          type: "select",
+                          searchable: true,
+                          options,
+                        }}
+                        value={currentVariant}
+                        disabled={disabled || Boolean(field.readOnly)}
+                        onChange={(value) => {
+                          onChange(detail.id, "variantId", String(value));
+                        }}
+                      />
+                    );
+                  })()}
+                </React.Fragment>
               ))}
 
               <SerialNumbersField
@@ -913,6 +1062,7 @@ function DeliveryField({
             <SearchableSelect
               disabled={disabled}
               value={String(value ?? "")}
+              options={field.options}
               onChange={(event) => onChange(event.target.value)}
               className={`${inputClasses} appearance-none pr-10`}
             >

@@ -191,6 +191,21 @@ function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
   ) as T;
 }
 
+function toDateInputValue(value: unknown): string {
+  if (!value) return "";
+  if (Array.isArray(value) && value.length >= 3) {
+    const y = String(value[0]).padStart(4, "0");
+    const m = String(value[1]).padStart(2, "0");
+    const d = String(value[2]).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  const str = String(value).trim();
+  if (str.includes("T")) {
+    return str.split("T")[0];
+  }
+  return str;
+}
+
 export function mapWarehouseRecord(record: unknown, index = 0): WarehouseRecord {
   const item = (record || {}) as UnknownRecord;
   const branch = item.branch ?? item.branchId ?? item.branchName;
@@ -219,16 +234,16 @@ export function mapWarehouseRecord(record: unknown, index = 0): WarehouseRecord 
     address: toStringValue(item.address ?? item.addressLine),
     latitude: toStringValue(item.latitude),
     longitude: toStringValue(item.longitude),
-    effectiveFrom: toStringValue(item.effectiveFrom ?? item.startDate),
-    effectiveTo: toStringValue(item.effectiveTo ?? item.endDate),
+    effectiveFrom: toDateInputValue(item.effectiveFrom ?? item.startDate),
+    effectiveTo: toDateInputValue(item.effectiveTo ?? item.endDate),
     remarks: toStringValue(item.remarks ?? item.notes),
     branch: readEntityLabel(branch),
     branchId: readEntityValue(branch, ["id"]),
-    inventoryAccount: readEntityLabel(item.inventoryAccount),
-    cogsAccount: readEntityLabel(item.cogsAccount),
-    salesRevenueAccount: readEntityLabel(item.salesRevenueAccount),
-    salesReturnAccount: readEntityLabel(item.salesReturnAccount),
-    wipAccount: readEntityLabel(item.wipAccount),
+    inventoryAccount: readEntityValue(item.inventoryAccount, ["id"]) || toStringValue(item.inventoryAccountId) || readEntityLabel(item.inventoryAccount),
+    cogsAccount: readEntityValue(item.cogsAccount, ["id"]) || toStringValue(item.cogsAccountId) || readEntityLabel(item.cogsAccount),
+    salesRevenueAccount: readEntityValue(item.salesRevenueAccount, ["id"]) || toStringValue(item.salesRevenueAccountId) || readEntityLabel(item.salesRevenueAccount),
+    salesReturnAccount: readEntityValue(item.salesReturnAccount, ["id"]) || toStringValue(item.salesReturnAccountId) || readEntityLabel(item.salesReturnAccount),
+    wipAccount: readEntityValue(item.wipAccount, ["id"]) || toStringValue(item.wipAccountId) || readEntityLabel(item.wipAccount),
   };
 }
 
@@ -298,11 +313,17 @@ export function buildWarehousePayload(formData: WarehouseFormData): WarehousePay
     effectiveTo: formData.effectiveTo || null,
     remarks: toNullableString(formData.remarks),
     branch: toEntityReference(formData.branch),
-    inventoryAccount: toNullableString(formData.inventoryAccount),
-    cogsAccount: toNullableString(formData.cogsAccount),
-    salesRevenueAccount: toNullableString(formData.salesRevenueAccount),
-    salesReturnAccount: toNullableString(formData.salesReturnAccount),
-    wipAccount: toNullableString(formData.wipAccount),
+    branchId: toNullableNumber(formData.branch),
+    inventoryAccountId: toNullableNumber(formData.inventoryAccount),
+    inventoryAccount: toEntityReference(formData.inventoryAccount),
+    cogsAccountId: toNullableNumber(formData.cogsAccount),
+    cogsAccount: toEntityReference(formData.cogsAccount),
+    salesRevenueAccountId: toNullableNumber(formData.salesRevenueAccount),
+    salesRevenueAccount: toEntityReference(formData.salesRevenueAccount),
+    salesReturnAccountId: toNullableNumber(formData.salesReturnAccount),
+    salesReturnAccount: toEntityReference(formData.salesReturnAccount),
+    wipAccountId: toNullableNumber(formData.wipAccount),
+    wipAccount: toEntityReference(formData.wipAccount),
   });
 }
 

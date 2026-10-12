@@ -1,4 +1,5 @@
 import { api } from "@/utils/api.service";
+import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
@@ -26,6 +27,7 @@ export const emptySalesQuotationFormData: SalesQuotationFormData = {
   quotationDate: "",
   validUntil: "",
   status: "DRAFT",
+  salesChannel: "B2C",
   customer: "",
   warehouse: "",
   totalAmount: 0,
@@ -111,8 +113,14 @@ function toNullableNumber(value: string | number | null | undefined) {
   return Number.isFinite(numericValue) ? numericValue : undefined;
 }
 
-function toEntityReference(value: string | number | null | undefined) {
-  const id = toNullableNumber(value);
+function toEntityReference(value: unknown) {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    const id = toNullableNumber(record.id as string | number | undefined);
+    return id ? { id } : undefined;
+  }
+  const id = toNullableNumber(value as string | number);
   return id ? { id } : undefined;
 }
 
@@ -130,13 +138,22 @@ function readEntityValue(value: unknown, keys: string[] = ["id", "code", "name"]
   return String(value);
 }
 
+function isNumeric(value: unknown): boolean {
+  if (value === null || value === undefined || value === "") return false;
+  return !isNaN(Number(value)) && !isNaN(parseFloat(String(value)));
+}
+
 function readEntityLabel(value: unknown, fallback = "") {
   if (value === null || value === undefined) return fallback;
   if (typeof value === "object") {
     const record = value as UnknownRecord;
-    return toStringValue(record.name ?? record.title ?? record.code ?? record.id, fallback);
+    const label = record.name ?? record.title ?? record.code;
+    if (label !== null && label !== undefined) return toStringValue(label, fallback);
+    return fallback;
   }
-  return String(value);
+  const str = String(value).trim();
+  if (isNumeric(str)) return fallback;
+  return str || fallback;
 }
 
 function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
@@ -184,29 +201,39 @@ function getValidUntil(item: UnknownRecord) {
 }
 
 export function createSalesQuotationDetail(id: number): SalesQuotationDetailFormData {
-  return { id, product: "", quantity: 0, orderedQuantity: 0, unitPrice: 0, discounts: [], lineTotal: 0 };
+  return { id, product: "", variant: "", variantId: "", quantity: 0, orderedQuantity: 0, unitPrice: 0, discounts: [], lineTotal: 0 };
 }
 
 export function mapSalesQuotationRecord(record: unknown, index = 0): SalesQuotationRecord {
   const item = (record || {}) as UnknownRecord;
-  const customer =
-    item.customer ??
-    item.businessPartner ??
-    item.client ??
-    item.customerId ??
-    item.businessPartnerId ??
-    item.clientId;
-  const warehouse = item.warehouse ?? item.warehouseId;
+  const customerId = readEntityValue(
+    item.customerId ?? item.businessPartnerId ?? item.customer ?? item.businessPartner,
+    ["id"]
+  );
+  const warehouseId = readEntityValue(item.warehouseId ?? item.warehouse, ["id"]);
+
+  const customerName = item.customerName ? toStringValue(item.customerName) : "";
+  const warehouseName = item.warehouseName ? toStringValue(item.warehouseName) : "";
+
+  const customerObj = (item.customer && typeof item.customer === "object") ? item.customer : undefined;
+  const warehouseObj = (item.warehouse && typeof item.warehouse === "object") ? item.warehouse : undefined;
+
+  const rawQuotationNo = getQuotationNumber(item);
+  const quotationNo = rawQuotationNo
+    ? toStringValue(rawQuotationNo)
+    : item.id
+      ? `SQ-${String(item.id).padStart(5, "0")}`
+      : "";
 
   return {
     id: toNumberValue(item.id, index + 1),
-    quotationNo: toStringValue(getQuotationNumber(item)),
+    quotationNo,
     quotationDate: toStringValue(getQuotationDate(item)),
     validUntil: toStringValue(getValidUntil(item)),
-    customer: readEntityLabel(customer),
-    customerId: readEntityValue(customer, ["id"]),
-    warehouse: readEntityLabel(warehouse),
-    warehouseId: readEntityValue(warehouse, ["id"]),
+    customer: customerName || readEntityLabel(customerObj) || readEntityLabel(item.customer),
+    customerId,
+    warehouse: warehouseName || readEntityLabel(warehouseObj) || readEntityLabel(item.warehouse),
+    warehouseId,
     status: toStringValue(item.status, "DRAFT"),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
   };
@@ -223,12 +250,19 @@ export function mapSalesQuotationToFormData(record: unknown): SalesQuotationForm
     item.clientId;
   const warehouse = item.warehouse ?? item.warehouseId;
   const details = readDetailsCollection(item, ["details", "quotationDetails", "salesQuotationDetails", "quotationLines", "lines", "items"]);
+  const rawQuotationNo = getQuotationNumber(item);
+  const quotationNo = rawQuotationNo
+    ? toStringValue(rawQuotationNo)
+    : item.id
+      ? `SQ-${String(item.id).padStart(5, "0")}`
+      : "";
 
   return {
-    quotationNo: toStringValue(getQuotationNumber(item)),
+    quotationNo,
     quotationDate: toStringValue(getQuotationDate(item)),
     validUntil: toStringValue(getValidUntil(item)),
     status: toStringValue(item.status, "DRAFT"),
+    salesChannel: toStringValue(item.salesChannel, "B2C"),
     customer: readEntityValue(customer, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
@@ -243,6 +277,11 @@ export function mapSalesQuotationToFormData(record: unknown): SalesQuotationForm
 function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuotationDetailFormData {
   const item = (record || {}) as UnknownRecord;
   const product = item.product ?? item.item ?? item.productId ?? item.itemId;
+  const variant = item.variant ?? item.variantId;
+  const variantId = readEntityValue(variant, ["id"]);
+  const variantSku = toStringValue(
+    item.variantSku ?? (variant && typeof variant === "object" ? (variant as UnknownRecord).sku : ""),
+  );
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.quotedQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const discounts = mapDiscountsToFormData(item);
@@ -254,6 +293,9 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
     apiId: toStringValue(item.id),
     product: readEntityValue(product, ["id"]),
     productName: readEntityLabel(product),
+    variant: variantId,
+    variantId: variantId,
+    variantSku,
     quantity,
     orderedQuantity: toNumberValue(item.orderedQuantity ?? item.orderedQty ?? item.convertedQty),
     unitPrice,
@@ -274,14 +316,18 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
         discountAmount: toNullableNumber(d.discountAmount),
       }));
 
-  const details = formData.details
+    const details = formData.details
     .map((detail) => {
       const productReference = toEntityReference(detail.product);
+      const variantReference = toEntityReference(detail.variantId || detail.variant);
+      const variantId = variantReference?.id;
 
       return cleanPayload({
         id: detail.apiId,
         product: productReference,
         productId: productReference?.id,
+        variant: variantReference,
+        variantId: variantId,
         quantity: toNullableNumber(detail.quantity),
         qty: toNullableNumber(detail.quantity),
         quotedQty: toNullableNumber(detail.quantity),
@@ -300,6 +346,7 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
     quotationDate: toNullableString(formData.quotationDate),
     validUntil: toNullableString(formData.validUntil),
     status: toNullableString(formData.status),
+    salesChannel: toNullableString(formData.salesChannel),
     customer: customerReference,
     customerId: customerReference?.id,
     warehouse: warehouseReference,
@@ -312,11 +359,13 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
 }
 
 export async function fetchSalesQuotations(params: FetchSalesQuotationParams = {}): Promise<SalesQuotationListResponse<SalesQuotationRecord>> {
-  const page = toApiPage(params.page);
-  const limit = params.limit ?? 10;
-  const search = params.search ?? "";
-
-  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search } });
+  const normalPage = Math.max(0, (params.page ?? 1) - 1);
+  const request = buildDedicatedSearchRequest(
+    BASE_PATH,
+    params,
+    normalPage,
+  );
+  const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch sales quotations"));
 
   const response = normalizeListResponse<unknown>(result.data);
@@ -356,10 +405,22 @@ export async function fetchSalesQuotationDependencyOptions(): Promise<{
   products: SalesQuotationSelectOption[];
 }> {
   const [customers, warehouses, products] = await Promise.all([
-    fetchBusinessPartnerOptions(),
+    fetchBusinessPartnerOptions("CUSTOMER"),
     fetchWarehouseOptions(),
     fetchProductOptions(),
   ]);
 
   return { customers, warehouses, products };
+}
+
+export async function fetchNextQuotationNo(): Promise<string> {
+  try {
+    const result = await api.get(`${BASE_PATH}/next-no`);
+    if (result.success && result.data && typeof result.data === "object" && "quotationNo" in (result.data as Record<string, unknown>)) {
+      return String((result.data as Record<string, unknown>).quotationNo || "");
+    }
+  } catch (err) {
+    console.error("Failed to fetch next quotation no:", err);
+  }
+  return "";
 }

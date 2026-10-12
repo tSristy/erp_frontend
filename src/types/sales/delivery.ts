@@ -38,6 +38,7 @@ export interface DeliveryRecord {
   customerId: string;
   warehouse: string;
   warehouseId: string;
+  salesChannel?: string;
   status: DeliveryStatus;
   deliveryType: DeliveryType;
 }
@@ -48,6 +49,9 @@ export interface DeliveryDetailFormData {
   salesOrderDetail: string;
   product: string;
   productName?: string;
+  variant?: string;
+  variantId?: string;
+  variantSku?: string;
   productSerialTracked: boolean;
   sourceQuantity: number;
   quantity: number;
@@ -64,6 +68,7 @@ export interface DeliveryFormData {
   salesOrder: string;
   customer: string;
   warehouse: string;
+  salesChannel: string;
   deliveryType: DeliveryType;
   remarks: string;
   details: DeliveryDetailFormData[];
@@ -81,6 +86,8 @@ export interface DeliveryDetailPayload {
   orderDetailId?: number;
   product?: DeliveryEntityReference;
   productId?: number;
+  variant?: DeliveryEntityReference;
+  variantId?: number;
   batch?: DeliveryEntityReference;
   batchId?: number;
   quantity?: number;
@@ -106,6 +113,7 @@ export interface DeliveryPayload {
   customerId?: number;
   warehouse?: DeliveryEntityReference;
   warehouseId?: number;
+  salesChannel?: string;
   deliveryType?: string;
   remarks?: string;
   details?: DeliveryDetailPayload[];

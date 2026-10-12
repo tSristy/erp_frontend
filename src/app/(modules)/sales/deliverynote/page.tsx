@@ -9,13 +9,21 @@ import ListToolbar, { applyListFilters, type ListFilterValues } from "@/componen
 import type { DeliveryRecord } from "@/types/sales/delivery";
 import { deleteDelivery, fetchDeliveries } from "@/services/sales/delivery-service";
 
+function formatDeliveryNo(deliveryNo: string | undefined, id: number): string {
+  if (deliveryNo && deliveryNo.trim() && !/^\d+$/.test(deliveryNo.trim())) {
+    return deliveryNo.trim();
+  }
+  const numericId = deliveryNo && /^\d+$/.test(deliveryNo.trim()) ? Number(deliveryNo.trim()) : id;
+  return `DN-${String(numericId).padStart(5, "0")}`;
+}
+
 const columns: Column<DeliveryRecord>[] = [
   {
     header: "Delivery No",
     key: "deliveryNo",
     render: (record) => (
       <div className="flex flex-col">
-        <span className="font-semibold leading-tight text-slate-900">{formatValue(record.deliveryNo)}</span>
+        <span className="font-semibold leading-tight text-slate-900">{formatDeliveryNo(record.deliveryNo, record.id)}</span>
         <span className="text-[11px] text-slate-500">{formatValue(record.deliveryDate)}</span>
       </div>
     ),
@@ -28,12 +36,12 @@ const columns: Column<DeliveryRecord>[] = [
   {
     header: "Customer",
     key: "customer",
-    render: (record) => <span className="text-slate-500">{formatValue(record.customer)}</span>,
+    render: (record) => <span className="font-medium text-slate-700">{formatValue(record.customer)}</span>,
   },
   {
     header: "Warehouse",
     key: "warehouse",
-    render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
+    render: (record) => <span className="text-slate-600">{formatValue(record.warehouse)}</span>,
   },
   {
     header: "Delivery Type",
@@ -169,7 +177,7 @@ export default function DeliveryNotePage() {
         }}
         searchPlaceholder="Search deliveries..."
         records={data}
-        filterLabels={["Status", "Customer"]}
+        filterLabels={["Status", "Customer", "Warehouse"]}
         filterValues={listFilters}
         onFilterChange={(values) => {
           setListFilters(values);

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CalendarDays, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type {
@@ -13,8 +13,11 @@ import {
   createFiscalPeriodRow,
   emptyFiscalYearFormData,
   financeSelectOptions,
-  findFiscalYearFormData,
 } from "@/services/finance/finance-service";
+import {
+  getFiscalYearFormDataById,
+  saveFiscalYear,
+} from "@/services/finance/fiscal-year.service";
 
 type FiscalYearFormProps = {
   mode?: FinanceFormMode;
@@ -28,8 +31,17 @@ const labelClasses =
   "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 export default function FiscalYearForm({ mode = "create", id = null }: FiscalYearFormProps) {
+  const router = useRouter();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
+
+  const [formData, setFormData] = useState<FiscalYearFormData>({
+    ...emptyFiscalYearFormData,
+    periods: [createFiscalPeriodRow(1)],
+  });
+  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Fiscal Year";
@@ -37,38 +49,40 @@ export default function FiscalYearForm({ mode = "create", id = null }: FiscalYea
     return "Create New Fiscal Year";
   }, [isEditMode, isViewMode]);
 
-  const initialFormData = useMemo(
-    () => (mode === "create" ? { ...emptyFiscalYearFormData, periods: [createFiscalPeriodRow(1)] } : findFiscalYearFormData(id)),
-    [id, mode],
-  );
+  useEffect(() => {
+    let cancelled = false;
 
-  return (
-    <FiscalYearManageForm
-      key={`${mode}:${id ?? "new"}`}
-      id={id}
-      pageTitle={pageTitle}
-      isViewMode={isViewMode}
-      isEditMode={isEditMode}
-      initialFormData={initialFormData}
-    />
-  );
-}
+    async function loadData() {
+      if (!id || (!isEditMode && !isViewMode)) {
+        setLoading(false);
+        return;
+      }
 
-function FiscalYearManageForm({
-  id,
-  pageTitle,
-  isViewMode,
-  isEditMode,
-  initialFormData,
-}: {
-  id: string | null;
-  pageTitle: string;
-  isViewMode: boolean;
-  isEditMode: boolean;
-  initialFormData: FiscalYearFormData;
-}) {
-  const router = useRouter();
-  const [formData, setFormData] = useState<FiscalYearFormData>(initialFormData);
+      try {
+        setLoading(true);
+        setErrorMessage("");
+        const record = await getFiscalYearFormDataById(id);
+        if (!cancelled) {
+          setFormData(record);
+        }
+      } catch (error) {
+        console.error("Failed to load fiscal year:", error);
+        if (!cancelled) {
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load fiscal year");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [id, isEditMode, isViewMode]);
 
   const updateForm = <K extends keyof FiscalYearFormData>(key: K, value: FiscalYearFormData[K]) => {
     setFormData((previous) => ({ ...previous, [key]: value }));
@@ -95,7 +109,7 @@ function FiscalYearManageForm({
     }));
   };
 
-  const handleSubmit = (event: React.FormEvent) => {
+  const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
     if (isViewMode) {
@@ -103,9 +117,34 @@ function FiscalYearManageForm({
       return;
     }
 
-    console.log(isEditMode ? "Updating fiscal year:" : "Creating fiscal year:", { id, ...formData });
-    router.push("/finance/fiscalyear");
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      await saveFiscalYear(formData, id);
+      router.push("/finance/fiscal-years");
+      router.refresh();
+    } catch (error) {
+      console.error(isEditMode ? "Failed to update fiscal year:" : "Failed to create fiscal year:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to save fiscal year.");
+    } finally {
+      setSaving(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-white p-10 font-sans">
+        <div className="py-5">
+          <div className="z-50 h-1 w-full overflow-hidden bg-gray-200">
+            <div className="h-full animate-linear-loading bg-blue-100" />
+          </div>
+          <div className="animate-pulse py-20 text-center text-sm text-slate-400">
+            Loading fiscal year...
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">
@@ -128,14 +167,21 @@ function FiscalYearManageForm({
           {!isViewMode && (
             <button
               type="submit"
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70"
             >
               <Save size={16} />
-              {isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">

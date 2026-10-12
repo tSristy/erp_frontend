@@ -39,15 +39,15 @@ export interface SalesOrderRecord {
   salesQuotation: string;
   salesQuotationId: string;
   totalAmount: number;
-  salesChannel: string;
-  salesPerson: string;
-  salesPersonId: string;
-  territoryManager: string;
-  territoryManagerId: string;
-  areaManager: string;
-  areaManagerId: string;
-  regionalManager: string;
-  regionalManagerId: string;
+  salesChannel?: string;
+  salesPerson?: string;
+  salesPersonId?: string;
+  territoryManager?: string;
+  territoryManagerId?: string;
+  areaManager?: string;
+  areaManagerId?: string;
+  regionalManager?: string;
+  regionalManagerId?: string;
 }
 
 export interface DiscountDetailFormData {
@@ -67,6 +67,9 @@ export interface SalesOrderDetailFormData {
   apiId?: number | string;
   product: string;
   productName?: string;
+  variant?: string;
+  variantId?: string;
+  variantSku?: string;
   productSerialTracked?: boolean;
   quantity: number;
   shippedQuantity: number;
@@ -104,6 +107,8 @@ export interface SalesOrderDetailPayload {
   id?: number | string;
   product?: SalesOrderEntityReference;
   productId?: number;
+  variant?: SalesOrderEntityReference;
+  variantId?: number;
   quantity?: number;
   qty?: number;
   orderedQty?: number;

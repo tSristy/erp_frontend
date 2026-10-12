@@ -24,7 +24,15 @@ const REPORT_CONFIGS: Record<string, any> = {
   "customer": { fetcher: fetchCustomerSalesReport },
   "product": { fetcher: fetchProductSalesReport },
   "warehouse": { fetcher: fetchWarehouseSalesReport },
-  "salesperson": { fetcher: fetchSalespersonReport },
+  "salesperson": {
+    fetcher: fetchSalespersonReport,
+    columns: [
+      { header: "Salesperson ID", key: "salespersonId" },
+      { header: "Salesperson Name", key: "salespersonName" },
+      { header: "Invoice Count", key: "invoiceCount" },
+      { header: "Total Revenue", key: "totalRevenue" },
+    ],
+  },
   "profitability": { fetcher: fetchProfitabilityReport },
 };
 
@@ -86,22 +94,36 @@ export default function SalesReportsPage() {
       if (activeReport) {
         const result = await activeReport.fetcher(filters.startDate, filters.endDate);
 
-        // Dynamically build columns based on the first row of data
-        if (result && result.length > 0) {
+        if (activeReport.columns) {
+          const configuredColumns = activeReport.columns.map((col: any) => ({
+            ...col,
+            render: col.render || ((row: any) => {
+              const val = row[col.key];
+              if (typeof val === 'number' && col.key.toLowerCase().includes('date') === false && col.key.toLowerCase().includes('id') === false) {
+                return <span className="font-medium text-slate-800">{val.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>;
+              }
+              if (col.key.toLowerCase().includes('date') && val) {
+                return <span className="text-slate-600">{new Date(val).toLocaleDateString()}</span>;
+              }
+              return <span className="text-slate-700">{val ?? '-'}</span>;
+            })
+          }));
+          setColumns(configuredColumns);
+        } else if (result && result.length > 0) {
           const firstRow = result[0];
           const dynamicColumns = Object.keys(firstRow).map(key => {
             return {
-              header: key.replace(/([A-Z])/g, ' $1').trim().replace(/^./, str => str.toUpperCase()), // Convert camelCase to Title Case
+              header: key.replace(/([A-Z])/g, ' $1').trim().replace(/^./, str => str.toUpperCase()),
               key: key,
               render: (row: any) => {
                 const val = row[key];
-                if (typeof val === 'number' && key.toLowerCase().includes('date') === false) {
+                if (typeof val === 'number' && key.toLowerCase().includes('date') === false && key.toLowerCase().includes('id') === false) {
                   return <span className="font-medium text-slate-800">{val.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>;
                 }
                 if (key.toLowerCase().includes('date') && val) {
                   return <span className="text-slate-600">{new Date(val).toLocaleDateString()}</span>;
                 }
-                return <span className="text-slate-700">{val || '-'}</span>;
+                return <span className="text-slate-700">{val ?? '-'}</span>;
               }
             };
           });

@@ -97,11 +97,17 @@ export interface WarehousePayload {
   effectiveTo?: string | null;
   remarks?: string;
   branch?: { id: number } | string;
-  inventoryAccount?: string;
-  cogsAccount?: string;
-  salesRevenueAccount?: string;
-  salesReturnAccount?: string;
-  wipAccount?: string;
+  branchId?: number;
+  inventoryAccountId?: number;
+  inventoryAccount?: { id: number } | string;
+  cogsAccountId?: number;
+  cogsAccount?: { id: number } | string;
+  salesRevenueAccountId?: number;
+  salesRevenueAccount?: { id: number } | string;
+  salesReturnAccountId?: number;
+  salesReturnAccount?: { id: number } | string;
+  wipAccountId?: number;
+  wipAccount?: { id: number } | string;
 }
 
 export type WarehouseListResponse = InventoryListResponse<WarehouseRecord>;

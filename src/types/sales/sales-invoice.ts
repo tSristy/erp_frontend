@@ -69,6 +69,9 @@ export interface SalesInvoiceDetailFormData {
   deliveryNoteDetail: string;
   product: string;
   productName?: string;
+  variant?: string;
+  variantId?: string;
+  variantSku?: string;
   quantity: number;
   unitPrice: number;
   discounts: DiscountDetailFormData[];
@@ -107,6 +110,9 @@ export interface SalesInvoiceDetailPayload {
   deliveryDetailId?: number;
   product?: SalesInvoiceEntityReference;
   productId?: number;
+  variant?: SalesInvoiceEntityReference;
+  variantId?: number;
+  variantSku?: string;
   quantity?: number;
   qty?: number;
   invoiceQty?: number;

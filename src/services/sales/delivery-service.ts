@@ -30,6 +30,7 @@ export const emptyDeliveryFormData: DeliveryFormData = {
   salesOrder: "",
   customer: "",
   warehouse: "",
+  salesChannel: "B2C",
   deliveryType: "OUTBOUND",
   remarks: "",
   details: [createDeliveryDetail(1)],
@@ -122,8 +123,14 @@ function toNullableNumber(value: string | number | null | undefined) {
   return Number.isFinite(numericValue) ? numericValue : undefined;
 }
 
-function toEntityReference(value: string | number | null | undefined) {
-  const id = toNullableNumber(value);
+function toEntityReference(value: unknown) {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (typeof value === "object") {
+    const record = value as UnknownRecord;
+    const id = toNullableNumber(record.id as string | number | undefined);
+    return id ? { id } : undefined;
+  }
+  const id = toNullableNumber(value as string | number);
   return id ? { id } : undefined;
 }
 
@@ -277,6 +284,10 @@ export function createDeliveryDetail(id: number): DeliveryDetailFormData {
     id,
     salesOrderDetail: "",
     product: "",
+    productName: "",
+    variant: "",
+    variantId: "",
+    variantSku: "",
     productSerialTracked: false,
     sourceQuantity: 0,
     quantity: 0,
@@ -287,26 +298,62 @@ export function createDeliveryDetail(id: number): DeliveryDetailFormData {
   };
 }
 
+function readEntityName(nameVal: unknown, objVal: unknown, idVal: unknown): string {
+  if (typeof nameVal === "string" && nameVal.trim()) return nameVal.trim();
+  if (objVal && typeof objVal === "object") {
+    const rec = objVal as UnknownRecord;
+    if (typeof rec.name === "string" && rec.name.trim()) return rec.name.trim();
+    if (typeof rec.title === "string" && rec.title.trim()) return rec.title.trim();
+  }
+  if (typeof objVal === "string" && isNaN(Number(objVal))) return objVal.trim();
+  return "";
+}
+
+export function formatDeliveryNo(deliveryNo: string | undefined, id: number): string {
+  if (deliveryNo && deliveryNo.trim() && !/^\d+$/.test(deliveryNo.trim())) {
+    return deliveryNo.trim();
+  }
+  const numericId = deliveryNo && /^\d+$/.test(deliveryNo.trim()) ? Number(deliveryNo.trim()) : id;
+  return `DN-${String(numericId).padStart(5, "0")}`;
+}
+
 export function mapDeliveryRecord(record: unknown, index = 0): DeliveryRecord {
   const item = (record || {}) as UnknownRecord;
+  const idNum = toNumberValue(item.id, index + 1);
   const salesOrder = readSalesOrderReference(item);
-  const customer =
-    item.customer ??
-    item.businessPartner ??
-    item.customerId ??
-    (salesOrder as UnknownRecord | undefined)?.customer;
-  const warehouse = item.warehouse ?? item.warehouseId ?? (salesOrder as UnknownRecord | undefined)?.warehouse;
+  const salesOrderNumber = toStringValue(
+    item.salesOrderNo ??
+      item.salesOrderNumber ??
+      item.orderNo ??
+      (salesOrder as UnknownRecord | undefined)?.orderNo ??
+      (salesOrder as UnknownRecord | undefined)?.orderNumber ??
+      readEntityLabel(salesOrder),
+  );
+
+  const customerName = readEntityName(
+    item.customerName,
+    item.customer ?? item.businessPartner ?? item.client ?? (salesOrder as UnknownRecord | undefined)?.customer,
+    item.customerId,
+  );
+  const warehouseName = readEntityName(
+    item.warehouseName,
+    item.warehouse ?? (salesOrder as UnknownRecord | undefined)?.warehouse,
+    item.warehouseId,
+  );
+
+  const rawDeliveryNo = toStringValue(getDeliveryNumber(item));
 
   return {
-    id: toNumberValue(item.id, index + 1),
-    deliveryNo: toStringValue(getDeliveryNumber(item)),
+    id: idNum,
+    deliveryNo: formatDeliveryNo(rawDeliveryNo, idNum),
     deliveryDate: toStringValue(getDeliveryDate(item)),
-    salesOrder: readEntityLabel(salesOrder),
-    salesOrderId: readEntityValue(salesOrder, ["id"]),
-    customer: readEntityLabel(customer),
-    customerId: readEntityValue(customer, ["id"]),
-    warehouse: readEntityLabel(warehouse),
-    warehouseId: readEntityValue(warehouse, ["id"]),
+    salesOrder: salesOrderNumber || (item.salesOrderId ? `Order #${item.salesOrderId}` : "—"),
+    salesOrderId: readEntityValue(salesOrder, ["id"]) || toStringValue(item.salesOrderId),
+    customer: customerName || (item.customerId ? `Customer #${item.customerId}` : "—"),
+    customerId: readEntityValue(item.customer ?? item.customerId, ["id"]),
+    warehouse: warehouseName || (item.warehouseId ? `Warehouse #${item.warehouseId}` : "—"),
+    warehouseId: readEntityValue(item.warehouse ?? item.warehouseId, ["id"]),
+    salesChannel: toStringValue(item.salesChannel, "B2C"),
     status: toStringValue(item.status, "DRAFT"),
     deliveryType: toStringValue(item.deliveryType ?? item.type, "OUTBOUND"),
   };
@@ -330,6 +377,7 @@ export function mapDeliveryToFormData(record: unknown): DeliveryFormData {
     salesOrder: readEntityValue(salesOrder, ["id"]),
     customer: readEntityValue(customer, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
+    salesChannel: toStringValue(item.salesChannel, "B2C"),
     deliveryType: toStringValue(item.deliveryType ?? item.type, "OUTBOUND"),
     remarks: toStringValue(item.remarks ?? item.notes),
     details: details.length ? details.map((detail, index) => mapDeliveryDetailToFormData(detail, index)) : [createDeliveryDetail(1)],
@@ -341,6 +389,11 @@ function mapDeliveryDetailToFormData(record: unknown, index = 0): DeliveryDetail
   const salesOrderDetail =
     item.salesOrderDetail ?? item.orderDetail ?? item.salesOrderDetailId ?? item.orderDetailId;
   const product = item.product ?? item.item ?? item.productId;
+  const variant = item.variant ?? item.variantId;
+  const variantId = readEntityValue(variant, ["id"]) || (item.variantId ? String(item.variantId) : "");
+  const variantSku = toStringValue(
+    item.variantSku ?? (variant && typeof variant === "object" ? (variant as UnknownRecord).sku : ""),
+  );
   const batch = item.batch ?? item.batchId;
 
   return {
@@ -349,6 +402,9 @@ function mapDeliveryDetailToFormData(record: unknown, index = 0): DeliveryDetail
     salesOrderDetail: readEntityValue(salesOrderDetail, ["id"]),
     product: readEntityValue(product, ["id"]),
     productName: readEntityLabel(product),
+    variant: variantId,
+    variantId: variantId,
+    variantSku,
     productSerialTracked: isProductSerialTracked(product),
     sourceQuantity: toNumberValue(item.sourceQuantity ?? item.salesOrderQuantity ?? item.orderQuantity),
     quantity: toNumberValue(item.quantity ?? item.qty ?? item.deliveredQty),
@@ -375,6 +431,8 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
     .map((detail) => {
       const salesOrderDetailReference = toBackendEntityReference(detail.salesOrderDetail);
       const productReference = toEntityReference(detail.product);
+      const variantId = toNullableNumber(detail.variantId || detail.variant);
+      const variantReference = toEntityReference(variantId);
       const batchReference = toEntityReference(detail.batch);
       const quantity = toNullableNumber(detail.quantity);
       const unitCost = toNullableNumber(detail.unitCost);
@@ -388,6 +446,8 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
         orderDetailId: salesOrderDetailReference?.id,
         product: productReference,
         productId: productReference?.id,
+        variant: variantReference,
+        variantId: variantId,
         batch: batchReference,
         batchId: batchReference?.id,
         quantity,
@@ -415,6 +475,7 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
     customerId: customerReference?.id,
     warehouse: warehouseReference,
     warehouseId: warehouseReference?.id,
+    salesChannel: toNullableString(formData.salesChannel),
     deliveryType: toNullableString(formData.deliveryType),
     remarks: toNullableString(formData.remarks),
     details,
@@ -424,16 +485,51 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
 export async function fetchDeliveries(params: FetchDeliveryParams = {}): Promise<DeliveryListResponse<DeliveryRecord>> {
   const page = toApiPage(params.page);
   const limit = params.limit ?? 10;
-  const search = params.search ?? "";
+  const search = (params.search ?? "").trim();
 
-  const result = await api.get(BASE_PATH, { params: { page, size: limit, limit, search } });
+  const result = await api.get(BASE_PATH, {
+    params: {
+      page,
+      size: limit,
+      limit,
+      search,
+      query: search,
+      q: search,
+    },
+  });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch deliveries"));
 
   const response = normalizeListResponse<unknown>(result.data);
+  const mappedData = response.data.map(mapDeliveryRecord);
+
+  // If backend returned unpaginated list and search was requested, filter client-side as fallback
+  if (search && Array.isArray(result.data)) {
+    const searchLower = search.toLowerCase();
+    const filtered = mappedData.filter((rec) =>
+      rec.deliveryNo.toLowerCase().includes(searchLower) ||
+      rec.customer.toLowerCase().includes(searchLower) ||
+      rec.warehouse.toLowerCase().includes(searchLower) ||
+      rec.salesOrder.toLowerCase().includes(searchLower) ||
+      String(rec.status).toLowerCase().includes(searchLower),
+    );
+    const startIndex = page * limit;
+    return {
+      data: filtered.slice(startIndex, startIndex + limit),
+      total: filtered.length,
+    };
+  }
+
   return {
-    data: response.data.map(mapDeliveryRecord),
+    data: mappedData,
     total: response.total,
   };
+}
+
+export async function fetchNextDeliveryNo(): Promise<string> {
+  const result = await api.get(`${BASE_PATH}/next-no`);
+  if (!result.success) return "";
+  const data = result.data as { deliveryNo?: string };
+  return data?.deliveryNo || "";
 }
 
 export async function getDelivery(id: string | number): Promise<DeliveryFormData> {

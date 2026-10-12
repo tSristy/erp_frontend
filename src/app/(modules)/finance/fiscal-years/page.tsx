@@ -7,7 +7,10 @@ import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import { Badge } from "@/components/ui/Badge";
 import type { FiscalYearData } from "@/types/finance/finance";
-import { fetchFiscalYears } from "@/services/finance/finance-service";
+import {
+  fetchFiscalYearsList,
+  deleteFiscalYearById,
+} from "@/services/finance/fiscal-year.service";
 
 const columns: Column<FiscalYearData>[] = [
   {
@@ -46,7 +49,7 @@ export default function FiscalyearPage() {
     async function loadRecords() {
       try {
         setLoading(true);
-        const result = await fetchFiscalYears({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+        const result = await fetchFiscalYearsList({ page: currentPage, limit: itemsPerPage, search: searchTerm });
 
         if (!cancelled) {
           setData(result.data);
@@ -81,6 +84,18 @@ export default function FiscalyearPage() {
 
     const modeQuery = mode === "view" ? "?mode=view" : "";
     router.push(`/finance/fiscal-years/${item.id}${modeQuery}`);
+  };
+
+  const handleDelete = async (record: FiscalYearData) => {
+    if (!confirm(`Are you sure you want to delete fiscal year ${record.yearCode}?`)) return;
+    try {
+      await deleteFiscalYearById(record.id);
+      setData((prev) => prev.filter((item) => item.id !== record.id));
+      setTotalItems((prev) => Math.max(0, prev - 1));
+    } catch (error) {
+      console.error("Failed to delete fiscal year:", error);
+      alert(error instanceof Error ? error.message : "Failed to delete fiscal year");
+    }
   };
 
   const filteredData = applyListFilters(data, listFilters);
@@ -140,7 +155,7 @@ export default function FiscalyearPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
+          onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToManage("view", record)}
         />
       )}

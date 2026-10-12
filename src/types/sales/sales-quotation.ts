@@ -38,15 +38,15 @@ export interface SalesQuotationRecord {
   warehouseId: string;
   status: SalesQuotationStatus;
   totalAmount: number;
-  salesChannel: string;
-  salesPerson: string;
-  salesPersonId: string;
-  territoryManager: string;
-  territoryManagerId: string;
-  areaManager: string;
-  areaManagerId: string;
-  regionalManager: string;
-  regionalManagerId: string;
+  salesChannel?: string;
+  salesPerson?: string;
+  salesPersonId?: string;
+  territoryManager?: string;
+  territoryManagerId?: string;
+  areaManager?: string;
+  areaManagerId?: string;
+  regionalManager?: string;
+  regionalManagerId?: string;
 }
 
 export interface DiscountDetailFormData {
@@ -66,6 +66,9 @@ export interface SalesQuotationDetailFormData {
   apiId?: number | string;
   product: string;
   productName?: string;
+  variant?: string;
+  variantId?: string;
+  variantSku?: string;
   quantity: number;
   orderedQuantity: number;
   unitPrice: number;
@@ -83,11 +86,11 @@ export interface SalesQuotationFormData {
   totalAmount: number;
   discounts: DiscountDetailFormData[];
   remarks: string;
-  salesChannel: string;
-  salesPerson: string;
-  territoryManager: string;
-  areaManager: string;
-  regionalManager: string;
+  salesChannel?: string;
+  salesPerson?: string;
+  territoryManager?: string;
+  areaManager?: string;
+  regionalManager?: string;
   details: SalesQuotationDetailFormData[];
 }
 
@@ -95,6 +98,8 @@ export interface SalesQuotationDetailPayload {
   id?: number | string;
   product?: SalesQuotationEntityReference;
   productId?: number;
+  variant?: SalesQuotationEntityReference;
+  variantId?: number;
   quantity?: number;
   qty?: number;
   quotedQty?: number;
