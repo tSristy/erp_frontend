@@ -138,9 +138,11 @@ export function mapTerritoryRecord(record: unknown): TerritoryRecord {
     name: toStringValue(item.name),
     salesType: toStringValue(item.salesType),
     territoryManagerId,
-    territoryManagerName: readRelationName(item.territoryManager),
+    territoryManagerName:
+      toStringValue(item.territoryManagerName) || readRelationName(item.territoryManager),
     areaId,
-    areaName: toStringValue(area?.name ?? area?.code),
+    areaName:
+      toStringValue(item.areaName) || toStringValue(area?.name ?? area?.code),
     active: toBooleanValue(item.active, true),
   };
 }

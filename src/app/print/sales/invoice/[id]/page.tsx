@@ -48,7 +48,7 @@ export default function SalesInvoicePrintPage() {
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Billed To</h3>
-          <p className="font-bold text-slate-800 text-lg">{data.customer || "Customer"}</p>
+          <p className="font-bold text-slate-800 text-lg">{data.customerName || data.customer || "Customer"}</p>
         </div>
         <div className="text-right">
           <div className="mb-2">

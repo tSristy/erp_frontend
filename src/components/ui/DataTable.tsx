@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from 'react';
-import { MoreVertical, Edit2, Eye, Trash2, ChevronLeft, ChevronRight, Printer } from 'lucide-react';
+import { MoreVertical, Edit2, Eye, Trash2, ChevronLeft, ChevronRight, Printer, FileText } from 'lucide-react';
 
 export interface Column<T> {
   header: string;
@@ -23,15 +23,16 @@ interface DataTableProps<T> {
   onDelete?: (item: T) => void;
   showDeleteIcon?: boolean;
   onPrint?: (item: T) => void;
+  onMushak?: (item: T) => void;
   onPost?: (item: T) => void;
 }
 
 export function DataTable<T extends { id: string | number }>({ 
-  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, onView, onDelete, showDeleteIcon = false, onPrint, onPost 
+  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, onView, onDelete, showDeleteIcon = false, onPrint, onMushak, onPost 
 }: DataTableProps<T>) {
   const [openMenuId, setOpenMenuId] = useState<string | number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const hasDropdownActions = Boolean(onView || (onDelete && !showDeleteIcon) || onPrint || onPost);
+  const hasDropdownActions = Boolean(onView || (onDelete && !showDeleteIcon) || onPrint || onMushak || onPost);
   const hasRowActions = Boolean(onEdit || (onDelete && showDeleteIcon) || hasDropdownActions);
 
   useEffect(() => {
@@ -92,6 +93,7 @@ export function DataTable<T extends { id: string | number }>({
                         {onView && <button onClick={() => onView(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><Eye size={14} className="text-slate-400" /> Details</button>}
                         {onPost && <button onClick={() => onPost(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><path d="M5 12l5 5l10 -10"></path></svg> Post</button>}
                         {onPrint && <button onClick={() => onPrint(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><Printer size={14} className="text-slate-400" /> Print</button>}
+                        {onMushak && <button onClick={() => onMushak(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><FileText size={14} className="text-slate-400" /> Mushak 6.3</button>}
                         {onDelete && !showDeleteIcon && <button onClick={() => onDelete(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2 hover:cursor-pointer"><Trash2 size={14} /> Delete</button>}
                       </div>
                     )}

@@ -3,7 +3,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2, Printer, FileText } from "lucide-react";
 import type { DiscountDetailFormData, SalesInvoiceDetailFormData, SalesInvoiceFieldConfig, SalesInvoiceFormData, SalesInvoiceSelectOption } from "@/types/sales/sales-invoice";
 import { buildSalesInvoicePayload, createSalesInvoice, createSalesInvoiceDetail, emptySalesInvoiceFormData, fetchNextInvoiceNo, fetchSalesInvoiceDependencyOptions, getSalesInvoice, postSalesInvoice, updateSalesInvoice } from "@/services/sales/sales-invoice-service";
 import { getDelivery } from "@/services/sales/delivery-service";
@@ -833,6 +833,30 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             <Undo2 size={16} />
             {isViewMode ? "Back" : "Discard"}
           </button>
+
+          {id && (
+            <>
+              <button
+                type="button"
+                onClick={() => window.open(`/print/sales/invoice/${id}`, '_blank')}
+                className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold uppercase text-slate-700 shadow-sm transition-all hover:bg-slate-50 hover:cursor-pointer"
+                title="Print Standard Sales Invoice"
+              >
+                <Printer size={15} />
+                Print Invoice
+              </button>
+
+              <button
+                type="button"
+                onClick={() => window.open(`/print/sales/mushak-6-3/${id}`, '_blank')}
+                className="flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-emerald-50 px-4 py-2 text-xs font-bold uppercase text-emerald-800 shadow-sm transition-all hover:bg-emerald-100 hover:cursor-pointer"
+                title="Print Mushak 6.3 (কর চালানপত্র)"
+              >
+                <FileText size={15} />
+                মূসক ৬.৩ (Mushak 6.3)
+              </button>
+            </>
+          )}
 
           {canPostCreditMemo && (
             <button

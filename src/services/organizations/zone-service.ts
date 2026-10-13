@@ -134,7 +134,8 @@ export function mapZoneRecord(record: unknown): ZoneRecord {
     code: toStringValue(item.code),
     name: toStringValue(item.name),
     regionalManagerId,
-    regionalManagerName: readRelationName(item.regionalManager),
+    regionalManagerName:
+      toStringValue(item.regionalManagerName) || readRelationName(item.regionalManager),
     active: toBooleanValue(item.active, true),
   };
 }

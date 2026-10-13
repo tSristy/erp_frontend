@@ -1,0 +1,429 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
+import { Printer, X, ArrowLeft, RefreshCw, FileText } from "lucide-react";
+import { getSalesInvoice } from "@/services/sales/sales-invoice-service";
+import { getCompanyById } from "@/services/organizations/company-service";
+import { getCurrentCompanyId } from "@/utils/company-context";
+import type { SalesInvoiceFormData } from "@/types/sales/sales-invoice";
+import type { CompanyFormData } from "@/types/organizations/company";
+
+// Helper function to format date
+const formatDate = (dateStr?: string) => {
+  if (!dateStr) return "—";
+  try {
+    const d = new Date(dateStr);
+    if (isNaN(d.getTime())) return dateStr;
+    return d.toLocaleDateString("en-GB", {
+      day: "2-digit",
+      month: "2-digit",
+      year: "numeric",
+    });
+  } catch {
+    return dateStr;
+  }
+};
+
+// Helper for number formatting
+const formatNumber = (num: number, decimals = 2) => {
+  return Number(num || 0).toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
+};
+
+// Number to Bengali / English words
+function numberToWords(amount: number): string {
+  const rounded = Math.round(amount);
+  if (rounded <= 0) return "Zero Taka Only";
+
+  const singleDigits = ["", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine"];
+  const teens = ["Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen", "Seventeen", "Eighteen", "Nineteen"];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+  function convertLessThanOneThousand(n: number): string {
+    let str = "";
+    if (n >= 100) {
+      str += singleDigits[Math.floor(n / 100)] + " Hundred ";
+      n %= 100;
+    }
+    if (n >= 20) {
+      str += tens[Math.floor(n / 10)] + " ";
+      n %= 10;
+    } else if (n >= 10) {
+      str += teens[n - 10] + " ";
+      n = 0;
+    }
+    if (n > 0) {
+      str += singleDigits[n] + " ";
+    }
+    return str.trim();
+  }
+
+  let crore = Math.floor(rounded / 10000000);
+  let remainder = rounded % 10000000;
+  let lakh = Math.floor(remainder / 100000);
+  remainder = remainder % 100000;
+  let thousand = Math.floor(remainder / 1000);
+  remainder = remainder % 1000;
+  let hundred = remainder;
+
+  let words = "";
+  if (crore > 0) words += convertLessThanOneThousand(crore) + " Crore ";
+  if (lakh > 0) words += convertLessThanOneThousand(lakh) + " Lakh ";
+  if (thousand > 0) words += convertLessThanOneThousand(thousand) + " Thousand ";
+  if (hundred > 0) words += convertLessThanOneThousand(hundred) + " ";
+
+  return words.trim() + " Taka Only";
+}
+
+export default function Mushak63PrintPage() {
+  const params = useParams();
+  const id = params.id as string;
+  const [data, setData] = useState<SalesInvoiceFormData | null>(null);
+  const [company, setCompany] = useState<CompanyFormData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [vatRate, setVatRate] = useState<number>(15);
+  const [isVatInclusive, setIsVatInclusive] = useState<boolean>(false);
+  const [vehicleNo, setVehicleNo] = useState<string>("—");
+  const [customerBin, setCustomerBin] = useState<string>("প্রযোজ্য নহে (N/A)");
+
+  useEffect(() => {
+    if (!id) return;
+
+    async function loadData() {
+      try {
+        setLoading(true);
+        const invoiceData = await getSalesInvoice(id);
+        setData(invoiceData);
+
+        const companyId = getCurrentCompanyId();
+        if (companyId) {
+          try {
+            const comp = await getCompanyById(companyId);
+            setCompany(comp);
+          } catch (e) {
+            console.warn("Could not load company details", e);
+          }
+        }
+      } catch (err) {
+        console.error("Error loading invoice for Mushak 6.3", err);
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadData();
+  }, [id]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 p-10 font-sans">
+        <div className="flex items-center gap-3 rounded-2xl bg-white p-6 shadow-md text-slate-700">
+          <RefreshCw className="h-5 w-5 animate-spin text-emerald-600" />
+          <span className="font-semibold text-sm">Generating Mushak 6.3 (কর চালানপত্র)...</span>
+        </div>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-100 p-10 font-sans">
+        <div className="rounded-2xl bg-white p-8 shadow-md text-center">
+          <p className="text-red-500 font-bold mb-4">Sales Invoice not found.</p>
+          <button
+            onClick={() => window.close()}
+            className="px-4 py-2 bg-slate-900 text-white rounded-lg text-xs font-semibold"
+          >
+            Close Window
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // Calculate row amounts
+  const items = data.details || [];
+  const calculatedRows = items.map((item, idx) => {
+    const qty = Number(item.quantity || 0);
+    const rawPrice = Number(item.unitPrice || 0);
+    const lineDiscount = (item.discounts || []).reduce((s, d) => s + Number(d.discountAmount || 0), 0);
+    const grossTotal = Math.max(0, qty * rawPrice - lineDiscount);
+
+    let baseValue = grossTotal;
+    let vatAmount = 0;
+    const rateDecimal = vatRate / 100;
+
+    if (isVatInclusive) {
+      vatAmount = rateDecimal > 0 ? grossTotal * (rateDecimal / (1 + rateDecimal)) : 0;
+      baseValue = grossTotal - vatAmount;
+    } else {
+      vatAmount = grossTotal * rateDecimal;
+    }
+
+    const sdRate = 0;
+    const sdAmount = 0;
+    const totalWithTaxes = baseValue + sdAmount + vatAmount;
+    const effectiveUnitPrice = qty > 0 ? baseValue / qty : rawPrice;
+
+    return {
+      sl: idx + 1,
+      name: item.productName || item.product || `Item #${idx + 1}`,
+      variant: item.variantSku || "",
+      uom: "Pcs (একক)",
+      quantity: qty,
+      unitPrice: effectiveUnitPrice,
+      totalPrice: baseValue,
+      sdRate: sdRate,
+      sdAmount: sdAmount,
+      vatRate: vatRate,
+      vatAmount: vatAmount,
+      totalWithTaxes: totalWithTaxes,
+    };
+  });
+
+  const totalBaseValue = calculatedRows.reduce((sum, r) => sum + r.totalPrice, 0);
+  const totalSdAmount = calculatedRows.reduce((sum, r) => sum + r.sdAmount, 0);
+  const totalVatAmount = calculatedRows.reduce((sum, r) => sum + r.vatAmount, 0);
+  const grandTotal = totalBaseValue + totalSdAmount + totalVatAmount;
+
+  const companyName = company?.name || "Enterprise ERP Ltd.";
+  const companyBin = company?.vatNumber || "001234567-0101";
+  const companyAddress = company?.address || [company?.city, company?.country].filter(Boolean).join(", ") || "Corporate Office, Tejgaon I/A, Dhaka-1208";
+  const customerName = data.customerName || data.customer || "General Customer";
+  const customerAddress = data.warehouseName ? `Delivery to: ${data.warehouseName}` : "Dhaka, Bangladesh";
+  const invoiceNo = data.invoiceNo || `SI-${id}`;
+  const invoiceDate = formatDate(data.invoiceDate);
+  const currentTime = "10:30 AM";
+
+  return (
+    <div className="min-h-screen bg-slate-100 print:bg-white flex justify-center py-8 print:py-0 font-sans text-slate-900">
+      {/* Floating Action Header (Hidden in Print) */}
+      <div className="fixed top-4 right-6 flex items-center gap-3 print:hidden z-50 bg-white/95 backdrop-blur-sm border border-slate-200 px-4 py-2.5 rounded-2xl shadow-xl">
+        <div className="flex items-center gap-2 border-r border-slate-200 pr-3">
+          <label className="text-xs font-bold text-slate-600">VAT Rate:</label>
+          <select
+            value={vatRate}
+            onChange={(e) => setVatRate(Number(e.target.value))}
+            className="text-xs font-semibold bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 outline-none focus:ring-1 focus:ring-emerald-500"
+          >
+            <option value={15}>15% (Standard NBR)</option>
+            <option value={10}>10%</option>
+            <option value={7.5}>7.5%</option>
+            <option value={5}>5%</option>
+            <option value={0}>0% (Exempt)</option>
+          </select>
+        </div>
+
+        <div className="flex items-center gap-2 border-r border-slate-200 pr-3">
+          <label className="text-xs font-medium text-slate-600 flex items-center gap-1.5 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={isVatInclusive}
+              onChange={(e) => setIsVatInclusive(e.target.checked)}
+              className="rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
+            />
+            <span className="text-xs">VAT Inclusive</span>
+          </label>
+        </div>
+
+        <a
+          href={`/print/sales/invoice/${id}`}
+          className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
+          title="Switch to Standard Invoice Print"
+        >
+          <FileText size={14} />
+          Standard Invoice
+        </a>
+
+        <button
+          onClick={() => window.print()}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl shadow-md transition-all hover:scale-105 flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+          title="Print Mushak 6.3 Document"
+        >
+          <Printer size={15} />
+          Print
+        </button>
+
+        <button
+          onClick={() => window.close()}
+          className="bg-slate-100 hover:bg-slate-200 text-slate-600 p-2 rounded-xl transition-all hover:scale-105 flex items-center justify-center cursor-pointer"
+          title="Close Window"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      {/* A4 Document Container */}
+      <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none p-10 print:p-4 relative flex flex-col text-slate-900 border border-slate-200 print:border-none text-[12px] leading-snug">
+        {/* NBR Official Header */}
+        <div className="text-center pb-2 mb-3 border-b border-slate-900">
+          <p className="font-semibold text-slate-800 text-[13px]">গণপ্রজাতন্ত্রী বাংলাদেশ সরকার</p>
+          <p className="text-[12px] font-medium text-slate-600">জাতীয় রাজস্ব বোর্ড</p>
+          <h1 className="text-lg font-black text-slate-900 mt-1 uppercase tracking-wider">কর চালানপত্র</h1>
+          <p className="text-[10px] text-slate-500 font-serif">[ বিধি ৪০ এর উপ-বিধি (১) এর দফা (গ) ও দফা (চ) দ্রষ্টব্য ]</p>
+          <div className="inline-block mt-1 px-3 py-0.5 border border-slate-900 font-black text-xs uppercase tracking-widest bg-slate-50">
+            মূসক-৬.৩ / MUSHAK-6.3
+          </div>
+        </div>
+
+        {/* Company and Buyer Information Box */}
+        <div className="grid grid-cols-2 gap-4 border border-slate-900 p-3 mb-3 bg-slate-50/40 rounded-sm">
+          {/* Left Column: Registered Person & Buyer */}
+          <div className="space-y-1.5 pr-2 border-r border-slate-300">
+            <div>
+              <span className="font-bold text-slate-700">নিবন্ধিত ব্যক্তির নাম: </span>
+              <span className="font-bold text-slate-950 uppercase">{companyName}</span>
+            </div>
+            <div>
+              <span className="font-bold text-slate-700">নিবন্ধিত ব্যক্তির বিআইএন (BIN): </span>
+              <span className="font-mono font-bold text-slate-900 tracking-wider">{companyBin}</span>
+            </div>
+            <div>
+              <span className="font-bold text-slate-700">চালানপত্র ইস্যুর ঠিকানা: </span>
+              <span className="text-slate-800">{companyAddress}</span>
+            </div>
+            <div className="pt-2 border-t border-slate-200">
+              <span className="font-bold text-slate-700">ক্রেতার নাম: </span>
+              <span className="font-bold text-slate-950 uppercase">{customerName}</span>
+            </div>
+            <div>
+              <span className="font-bold text-slate-700">ক্রেতার বিআইএন (BIN): </span>
+              <span className="font-mono text-slate-800">{customerBin}</span>
+            </div>
+            <div>
+              <span className="font-bold text-slate-700">ক্রেতার ঠিকানা: </span>
+              <span className="text-slate-800">{customerAddress}</span>
+            </div>
+          </div>
+
+          {/* Right Column: Invoice Details */}
+          <div className="space-y-1.5 pl-2">
+            <div>
+              <span className="font-bold text-slate-700">চালানপত্র নম্বর: </span>
+              <span className="font-mono font-black text-slate-950 text-[13px]">{invoiceNo}</span>
+            </div>
+            <div>
+              <span className="font-bold text-slate-700">ইস্যুর তারিখ: </span>
+              <span className="font-mono font-semibold text-slate-900">{invoiceDate}</span>
+            </div>
+            <div>
+              <span className="font-bold text-slate-700">ইস্যুর সময়: </span>
+              <span className="font-mono text-slate-800">{currentTime}</span>
+            </div>
+            <div className="pt-2 border-t border-slate-200">
+              <span className="font-bold text-slate-700">সরবরাহের গন্তব্যস্থল: </span>
+              <span className="text-slate-800">{data.warehouseName || customerAddress}</span>
+            </div>
+            {data.deliveryNoteNo && (
+              <div>
+                <span className="font-bold text-slate-700">চালান সূত্র / ডেলিভারি নোট: </span>
+                <span className="font-mono text-slate-800">{data.deliveryNoteNo}</span>
+              </div>
+            )}
+            <div>
+              <span className="font-bold text-slate-700">যানবাহন প্রকৃতি ও নম্বর: </span>
+              <span className="text-slate-800">{vehicleNo}</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Official 11-Column NBR Table */}
+        <div className="overflow-x-auto flex-1">
+          <table className="w-full border-collapse border border-slate-900 text-[11px] leading-tight">
+            <thead>
+              <tr className="bg-slate-100 text-slate-900 border-b border-slate-900 text-center font-bold">
+                <th className="border border-slate-900 p-1.5 w-7">ক্রমিক<br/>(১)</th>
+                <th className="border border-slate-900 p-1.5 text-left">পণ্য বা সেবার বর্ণনা (প্রযোজ্য ক্ষেত্রে ব্র্যান্ড নামসহ)<br/>(২)</th>
+                <th className="border border-slate-900 p-1.5 w-14">সরবরাহের একক<br/>(৩)</th>
+                <th className="border border-slate-900 p-1.5 w-12 text-right">পরিমাণ<br/>(৪)</th>
+                <th className="border border-slate-900 p-1.5 w-16 text-right">একক মূল্য¹<br/>(টাকায়) (৫)</th>
+                <th className="border border-slate-900 p-1.5 w-20 text-right">মোট মূল্য<br/>(টাকায়) (৬)</th>
+                <th className="border border-slate-900 p-1.5 w-12 text-right">সম্পূরক শুল্কের হার (৭)</th>
+                <th className="border border-slate-900 p-1.5 w-16 text-right">সম্পূরক শুল্কের পরিমাণ (টাকায়) (৮)</th>
+                <th className="border border-slate-900 p-1.5 w-12 text-right">মূসক হার<br/>(%) (৯)</th>
+                <th className="border border-slate-900 p-1.5 w-18 text-right">মূসক এর পরিমাণ<br/>(টাকায়) (১০)</th>
+                <th className="border border-slate-900 p-1.5 w-22 text-right">সকল প্রকার শুল্ক ও করসহ মূল্য (টাকায়) (১১)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {calculatedRows.map((row) => (
+                <tr key={row.sl} className="border-b border-slate-300 hover:bg-slate-50/50">
+                  <td className="border border-slate-900 p-1.5 text-center font-mono">{row.sl}</td>
+                  <td className="border border-slate-900 p-1.5 text-left font-medium text-slate-950">
+                    <div>{row.name}</div>
+                    {row.variant && <div className="text-[10px] text-slate-500 font-mono">SKU: {row.variant}</div>}
+                  </td>
+                  <td className="border border-slate-900 p-1.5 text-center text-slate-600">{row.uom}</td>
+                  <td className="border border-slate-900 p-1.5 text-right font-mono font-medium">{row.quantity}</td>
+                  <td className="border border-slate-900 p-1.5 text-right font-mono">{formatNumber(row.unitPrice)}</td>
+                  <td className="border border-slate-900 p-1.5 text-right font-mono font-semibold">{formatNumber(row.totalPrice)}</td>
+                  <td className="border border-slate-900 p-1.5 text-right font-mono text-slate-500">{row.sdRate}%</td>
+                  <td className="border border-slate-900 p-1.5 text-right font-mono text-slate-500">{formatNumber(row.sdAmount)}</td>
+                  <td className="border border-slate-900 p-1.5 text-right font-mono font-semibold text-emerald-800">{row.vatRate}%</td>
+                  <td className="border border-slate-900 p-1.5 text-right font-mono font-semibold text-emerald-900">{formatNumber(row.vatAmount)}</td>
+                  <td className="border border-slate-900 p-1.5 text-right font-mono font-bold text-slate-950">{formatNumber(row.totalWithTaxes)}</td>
+                </tr>
+              ))}
+
+              {/* Total Row */}
+              <tr className="bg-slate-100/80 font-black border-t-2 border-slate-900 text-[11px]">
+                <td colSpan={5} className="border border-slate-900 p-2 text-right uppercase tracking-wider">
+                  সর্বমোট (Total):
+                </td>
+                <td className="border border-slate-900 p-2 text-right font-mono font-bold text-slate-900">
+                  {formatNumber(totalBaseValue)}
+                </td>
+                <td className="border border-slate-900 p-2 text-center text-slate-400">—</td>
+                <td className="border border-slate-900 p-2 text-right font-mono text-slate-600">
+                  {formatNumber(totalSdAmount)}
+                </td>
+                <td className="border border-slate-900 p-2 text-center text-slate-400">—</td>
+                <td className="border border-slate-900 p-2 text-right font-mono font-bold text-emerald-900">
+                  {formatNumber(totalVatAmount)}
+                </td>
+                <td className="border border-slate-900 p-2 text-right font-mono font-black text-slate-950 text-[12px]">
+                  {formatNumber(grandTotal)}
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        {/* In Words & Notes */}
+        <div className="mt-4 p-2.5 border border-slate-300 bg-slate-50/50 rounded-sm">
+          <p className="font-semibold text-slate-800">
+            কথায় (In Words): <span className="font-bold text-slate-950 italic">{numberToWords(grandTotal)}</span>
+          </p>
+          <p className="text-[10px] text-slate-500 mt-1 font-serif">
+            ¹ একক মূল্য সম্পূরক শুল্ক ও মূসক ব্যতীত বা ভিত্তি মূল্য।
+          </p>
+        </div>
+
+        {/* Footer Disclaimers & Signatures */}
+        <div className="mt-14 pt-4 border-t border-slate-200">
+          <div className="flex justify-between items-end mb-6">
+            <div className="text-center w-56">
+              <div className="border-b border-slate-800 h-10 mb-1"></div>
+              <p className="font-bold text-slate-800 text-[11px]">গ্রহীতার স্বাক্ষর ও সিল</p>
+              <p className="text-[10px] text-slate-500">Receiver&apos;s Signature &amp; Seal</p>
+            </div>
+
+            <div className="text-center w-64">
+              <div className="border-b border-slate-800 h-10 mb-1"></div>
+              <p className="font-bold text-slate-900 text-[11px]">দায়িত্বপ্রাপ্ত ব্যক্তির স্বাক্ষর ও সিল</p>
+              <p className="text-[10px] text-slate-500">Authorized Officer&apos;s Signature &amp; Seal</p>
+              <p className="text-[9px] text-slate-400 mt-0.5">পদবী: ব্যবস্থাপক (হিসাব ও মূসক)</p>
+            </div>
+          </div>
+
+          <div className="text-center text-[10px] text-slate-500 border-t border-slate-200 pt-2 font-serif">
+            * বিশেষ দ্রষ্টব্য: উৎসে কর্তনযোগ্য সরবরাহের ক্ষেত্রে এই চালানপত্রটি উৎসে মূসক কর্তনের সনদপত্র হিসেবে বিবেচিত হইবে না।
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

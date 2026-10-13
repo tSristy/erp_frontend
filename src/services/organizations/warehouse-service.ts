@@ -348,8 +348,14 @@ export async function fetchWarehouses(params: FetchWarehouseParams = {}): Promis
   };
 }
 
+function getWarehouseEndpoint(id: string | number) {
+  const normalizedId = String(id).trim();
+  if (!normalizedId) throw new Error("A valid warehouse ID is required.");
+  return `${BASE_PATH}/${encodeURIComponent(normalizedId)}`;
+}
+
 export async function getWarehouseById(id: string | number): Promise<WarehouseFormData> {
-  const result = await api.get(`${BASE_PATH}/${id}`);
+  const result = await api.get(getWarehouseEndpoint(id));
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch warehouse"));
@@ -369,7 +375,7 @@ export async function createWarehouse(data: WarehousePayload) {
 }
 
 export async function updateWarehouse(id: string | number, data: WarehousePayload) {
-  const result = await api.put(`${BASE_PATH}/${id}`, data);
+  const result = await api.put(getWarehouseEndpoint(id), data);
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to update warehouse"));
@@ -379,7 +385,7 @@ export async function updateWarehouse(id: string | number, data: WarehousePayloa
 }
 
 export async function deleteWarehouse(id: string | number) {
-  const result = await api.delete(`${BASE_PATH}/${id}`);
+  const result = await api.delete(getWarehouseEndpoint(id));
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to delete warehouse"));

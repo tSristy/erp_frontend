@@ -84,8 +84,12 @@ export interface SalesInvoiceFormData {
   dueDate: string;
   status: SalesInvoiceStatus;
   deliveryNote: string;
+  deliveryNoteNo?: string;
   customer: string;
+  customerName?: string;
+  customerId?: string;
   warehouse: string;
+  warehouseName?: string;
   totalAmount: number;
   discounts: DiscountDetailFormData[];
   invoiceType: SalesInvoiceType;

@@ -356,14 +356,22 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
     (deliveryNote as UnknownRecord | undefined)?.warehouse;
   const details = readDetailsCollection(item, ["details", "invoiceDetails", "salesInvoiceDetails", "salesInvoiceLines", "invoiceLines", "lines", "items"]);
 
+  const customerLabel = toStringValue(item.customerName) || readEntityLabel(customer);
+  const warehouseLabel = toStringValue(item.warehouseName) || readEntityLabel(warehouse);
+  const deliveryNoteLabel = toStringValue(item.deliveryNoteNo) || readEntityLabel(deliveryNote);
+
   return {
     invoiceNo: formatInvoiceNo(getInvoiceNumber(item), item.id),
     invoiceDate: toStringValue(getInvoiceDate(item)),
     dueDate: toStringValue(item.dueDate),
     status: toStringValue(item.status, "DRAFT"),
     deliveryNote: readEntityValue(deliveryNote, ["id"]),
+    deliveryNoteNo: deliveryNoteLabel,
     customer: readEntityValue(customer, ["id"]),
+    customerName: customerLabel,
+    customerId: readEntityValue(customer, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
+    warehouseName: warehouseLabel,
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
     discounts: mapDiscountsToFormData(item),
     invoiceType: toStringValue(item.invoiceType ?? item.type, "INVOICE"),

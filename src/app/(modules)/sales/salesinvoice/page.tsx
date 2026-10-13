@@ -17,6 +17,31 @@ const columns: Column<SalesInvoiceRecord>[] = [
       <div className="flex flex-col">
         <span className="font-semibold leading-tight text-slate-900">{formatValue(formatInvoiceNo(record.invoiceNo, record.id))}</span>
         <span className="text-[11px] text-slate-500">{formatValue(record.invoiceDate)}</span>
+        <div className="flex items-center gap-2 mt-1">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.open(`/print/sales/invoice/${record.id}`, '_blank');
+            }}
+            className="text-[11px] text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+            title="Print Standard Invoice"
+          >
+            Print
+          </button>
+          <span className="text-slate-300 text-[10px]">|</span>
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              window.open(`/print/sales/mushak-6-3/${record.id}`, '_blank');
+            }}
+            className="text-[11px] font-semibold text-emerald-700 hover:text-emerald-900 hover:underline cursor-pointer"
+            title="Print Mushak 6.3 (কর চালানপত্র)"
+          >
+            মূসক ৬.৩
+          </button>
+        </div>
       </div>
     ),
   },
@@ -221,6 +246,7 @@ export default function InvoicePage() {
           onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => goToView(record.id)}
           onPrint={(record) => window.open(`/print/sales/invoice/${record.id}`, '_blank')}
+          onMushak={(record) => window.open(`/print/sales/mushak-6-3/${record.id}`, '_blank')}
           onPost={handlePost}
         />
       )}

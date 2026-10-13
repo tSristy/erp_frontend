@@ -136,9 +136,11 @@ export function mapAreaRecord(record: unknown): AreaRecord {
     code: toStringValue(item.code),
     name: toStringValue(item.name),
     areaManagerId,
-    areaManagerName: readRelationName(item.areaManager),
+    areaManagerName:
+      toStringValue(item.areaManagerName) || readRelationName(item.areaManager),
     zoneId,
-    zoneName: toStringValue(zone?.name ?? zone?.code),
+    zoneName:
+      toStringValue(item.zoneName) || toStringValue(zone?.name ?? zone?.code),
     active: toBooleanValue(item.active, true),
   };
 }
