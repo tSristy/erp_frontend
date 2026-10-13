@@ -1,13 +1,16 @@
 import BankAccountForm from "@/components/forms/finance/BankAccountForm";
 import type { FinanceFormMode } from "@/types/finance/finance";
 
-export default function EditBankAccountPage({ 
-  params, 
-  searchParams 
-}: { 
-  params: { id: string }, 
-  searchParams: { mode?: string } 
+export default async function BankAccountDetailsPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ mode?: string }>;
 }) {
-  const mode = (searchParams.mode as FinanceFormMode) || "edit";
-  return <BankAccountForm mode={mode} id={params.id} />;
+  const { id } = await params;
+  const { mode: requestedMode } = await searchParams;
+  const mode: FinanceFormMode = requestedMode === "view" ? "view" : "edit";
+
+  return <BankAccountForm mode={mode} id={id} />;
 }

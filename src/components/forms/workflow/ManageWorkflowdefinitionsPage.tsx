@@ -14,6 +14,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
   const mode = searchMode || props.mode || "create";
 
   const effectiveId = (props.id === "manage" || props.id === "new") ? null : props.id;
+  const isViewMode = mode === "view";
 
   const [formData, setFormData] = useState<WorkflowDefinitionFormData>({
     code: "",
@@ -30,7 +31,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
     rules: []
   });
 
-  const [loading, setLoading] = useState(mode === "edit");
+  const [loading, setLoading] = useState(mode === "edit" || mode === "view");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [activeTab, setActiveTab] = useState<"general" | "steps" | "rules">("general");
@@ -46,7 +47,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
       setRoles(rolesRes.data || []);
     }).catch(console.error);
 
-    if (mode === "edit" && effectiveId) {
+    if ((mode === "edit" || mode === "view") && effectiveId) {
       fetchWorkflowDefinition(effectiveId)
         .then(data => {
           setFormData(data);
@@ -134,6 +135,8 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
 
   // --- SAVE ---
   const handleSave = async () => {
+    if (isViewMode) return;
+
     if (!formData.code || !formData.name) {
       setError("Code and Name are required");
       return;
@@ -159,29 +162,34 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
   };
 
   if (loading) {
-    return <div className="flex h-screen items-center justify-center bg-slate-50"><Loader2 className="animate-spin text-indigo-600" size={32} /></div>;
+    return <div className="flex h-screen items-center justify-center bg-white"><Loader2 className="animate-spin text-accent-blue" size={32} /></div>;
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 p-10 font-sans">
-      <div className="mx-auto max-w-5xl rounded-2xl bg-white p-8 shadow-sm border border-slate-100">
-        <div className="mb-8 flex items-center justify-between">
+    <div className="min-h-screen bg-white px-10 pb-10 font-sans">
+      <div className="mx-auto max-w-6xl">
+        <div className="sticky top-0 z-10 mb-8 flex items-center justify-between bg-white py-10">
           <div className="flex items-center gap-4">
             <button onClick={() => router.back()} className="rounded-full p-2 hover:bg-slate-100 text-slate-500 transition-colors">
               <ArrowLeft size={20} />
             </button>
-            <h1 className="text-xl font-bold tracking-tight text-slate-900">
-              {mode === "create" ? "Create Workflow" : "Edit Workflow"}
-            </h1>
+            <div>
+              <h1 className="text-xl font-semibold tracking-tight text-slate-900">
+                {mode === "create" ? "Create Workflow Definition" : isViewMode ? "View Workflow Definition" : "Edit Workflow Definition"}
+              </h1>
+              <p className="mt-1 text-xs font-medium text-slate-500">Workflow Management · Definition Setup</p>
+            </div>
           </div>
-          <button
-            onClick={handleSave}
-            disabled={isSubmitting}
-            className="flex items-center gap-2 rounded-xl bg-indigo-600 px-6 py-2.5 text-sm font-bold text-white transition-all hover:bg-indigo-700 shadow-md shadow-indigo-600/10 disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {isSubmitting ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
-            {isSubmitting ? "Saving..." : "Save"}
-          </button>
+          {!isViewMode && (
+            <button
+              onClick={handleSave}
+              disabled={isSubmitting}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSubmitting ? <Loader2 className="animate-spin" size={16} /> : <Save size={16} />}
+              {isSubmitting ? "Saving..." : "Save now"}
+            </button>
+          )}
         </div>
 
         {error && (
@@ -197,7 +205,7 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                 key={tab}
                 onClick={() => setActiveTab(tab as any)}
                 className={`whitespace-nowrap border-b-2 py-4 px-1 text-sm font-medium ${activeTab === tab
-                  ? "border-indigo-500 text-indigo-600"
+                  ? "border-accent-blue text-accent-blue"
                   : "border-transparent text-slate-500 hover:border-slate-300 hover:text-slate-700"
                   }`}
               >
@@ -213,10 +221,11 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Code</label>
               <input
                 type="text"
+                disabled={isViewMode}
                 name="code"
                 value={formData.code || ''}
                 onChange={handleChange}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
                 placeholder="e.g. PO_APPROVAL"
               />
             </div>
@@ -224,10 +233,11 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Name</label>
               <input
                 type="text"
+                disabled={isViewMode}
                 name="name"
                 value={formData.name || ''}
                 onChange={handleChange}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
                 placeholder="e.g. Purchase Order Approval"
               />
             </div>
@@ -235,10 +245,11 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Module</label>
               <input
                 type="text"
+                disabled={isViewMode}
                 name="module"
                 value={formData.module || ''}
                 onChange={handleChange}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
                 placeholder="e.g. Procurement"
               />
             </div>
@@ -246,29 +257,30 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
               <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Entity Name</label>
               <input
                 type="text"
+                disabled={isViewMode}
                 name="entityName"
                 value={formData.entityName || ''}
                 onChange={handleChange}
-                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-indigo-400 focus:ring-4 focus:ring-indigo-400/10"
+                className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
                 placeholder="e.g. PurchaseOrder"
               />
             </div>
 
             <div className="col-span-1 md:col-span-2 lg:col-span-3 grid grid-cols-2 md:grid-cols-4 gap-4 mt-4">
               <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
-                <input type="checkbox" name="active" checked={formData.active} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
+                <input type="checkbox" disabled={isViewMode} name="active" checked={formData.active} onChange={handleChange} className="w-5 h-5 rounded text-accent-blue focus:ring-accent-blue" />
                 <span className="text-sm font-semibold text-slate-700">Active</span>
               </label>
               <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
-                <input type="checkbox" name="autoApprove" checked={formData.autoApprove} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
+                <input type="checkbox" disabled={isViewMode} name="autoApprove" checked={formData.autoApprove} onChange={handleChange} className="w-5 h-5 rounded text-accent-blue focus:ring-accent-blue" />
                 <span className="text-sm font-semibold text-slate-700">Auto Approve</span>
               </label>
               <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
-                <input type="checkbox" name="allowReject" checked={formData.allowReject} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
+                <input type="checkbox" disabled={isViewMode} name="allowReject" checked={formData.allowReject} onChange={handleChange} className="w-5 h-5 rounded text-accent-blue focus:ring-accent-blue" />
                 <span className="text-sm font-semibold text-slate-700">Allow Reject</span>
               </label>
               <label className="flex items-center gap-3 p-4 rounded-xl border border-slate-200 bg-slate-50/50 cursor-pointer hover:bg-slate-50 transition-colors">
-                <input type="checkbox" name="allowSendBack" checked={formData.allowSendBack} onChange={handleChange} className="w-5 h-5 rounded text-indigo-600 focus:ring-indigo-500" />
+                <input type="checkbox" disabled={isViewMode} name="allowSendBack" checked={formData.allowSendBack} onChange={handleChange} className="w-5 h-5 rounded text-accent-blue focus:ring-accent-blue" />
                 <span className="text-sm font-semibold text-slate-700">Allow Send Back</span>
               </label>
             </div>
@@ -277,11 +289,13 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
 
         {activeTab === "steps" && (
           <div>
-            <div className="flex justify-end mb-4">
-              <button onClick={handleAddStep} className="flex items-center gap-2 text-sm font-bold text-indigo-600 hover:text-indigo-800 transition-colors">
+            {!isViewMode && (
+              <div className="mb-4 flex justify-end">
+              <button type="button" onClick={handleAddStep} className="flex items-center gap-2 text-sm font-bold text-accent-blue hover:text-blue-700 transition-colors">
                 <Plus size={16} /> Add Step
               </button>
-            </div>
+              </div>
+            )}
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-sm whitespace-nowrap">
                 <thead className="bg-slate-50 text-slate-500">
@@ -302,13 +316,13 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                   ) : formData.steps.map((row, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3">
-                        <input type="number" value={row.stepNo || ''} onChange={(e) => handleStepChange(idx, 'stepNo', parseInt(e.target.value))} className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        <input disabled={isViewMode} type="number" value={row.stepNo || ''} onChange={(e) => handleStepChange(idx, 'stepNo', parseInt(e.target.value))} className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
-                        <input type="text" value={row.name || ''} onChange={(e) => handleStepChange(idx, 'name', e.target.value)} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        <input disabled={isViewMode} type="text" value={row.name || ''} onChange={(e) => handleStepChange(idx, 'name', e.target.value)} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
-                        <select value={row.approvalType || ''} onChange={(e) => handleStepChange(idx, 'approvalType', e.target.value)} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                        <select disabled={isViewMode} value={row.approvalType || ''} onChange={(e) => handleStepChange(idx, 'approvalType', e.target.value)} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
                           <option value="ROLE">Role</option>
                           <option value="USER">User</option>
                           <option value="DYNAMIC">Dynamic</option>
@@ -316,13 +330,13 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                       </td>
                       <td className="px-4 py-3">
                         {row.approvalType === 'ROLE' && (
-                          <SearchableSelect value={row.roleId || ''} onChange={(e) => handleStepChange(idx, 'roleId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                          <SearchableSelect disabled={isViewMode} value={row.roleId || ''} onChange={(e) => handleStepChange(idx, 'roleId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
                             <option value="">Select Role</option>
                             {roles.map(r => <option key={r.id} value={r.id}>{r.name || r.code || r.roleName || `Role ${r.id}`}</option>)}
                           </SearchableSelect>
                         )}
                         {row.approvalType === 'USER' && (
-                          <SearchableSelect value={row.userId || ''} onChange={(e) => handleStepChange(idx, 'userId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                          <SearchableSelect disabled={isViewMode} value={row.userId || ''} onChange={(e) => handleStepChange(idx, 'userId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
                             <option value="">Select User</option>
                             {users.map(u => <option key={u.id} value={u.id}>{u.name || u.username || u.email || `User ${u.id}`}</option>)}
                           </SearchableSelect>
@@ -330,10 +344,10 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                         {row.approvalType === 'DYNAMIC' && <span className="text-slate-400 italic">Determined at runtime</span>}
                       </td>
                       <td className="px-4 py-3 text-center">
-                        <input type="checkbox" checked={row.finalStep} onChange={(e) => handleStepChange(idx, 'finalStep', e.target.checked)} className="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+                        <input disabled={isViewMode} type="checkbox" checked={row.finalStep} onChange={(e) => handleStepChange(idx, 'finalStep', e.target.checked)} className="w-4 h-4 rounded text-accent-blue focus:ring-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => handleRemoveStep(idx)} className="erp-delete-icon-button"><Trash2 size={16} /></button>
+                        <button type="button" disabled={isViewMode} onClick={() => handleRemoveStep(idx)} className="erp-delete-icon-button disabled:hidden"><Trash2 size={16} /></button>
                       </td>
                     </tr>
                   ))}
@@ -345,11 +359,13 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
 
         {activeTab === "rules" && (
           <div>
-            <div className="flex justify-end mb-4">
-              <button onClick={handleAddRule} className="flex items-center gap-2 text-sm font-bold text-indigo-600 hover:text-indigo-800 transition-colors">
+            {!isViewMode && (
+              <div className="mb-4 flex justify-end">
+              <button type="button" onClick={handleAddRule} className="flex items-center gap-2 text-sm font-bold text-accent-blue hover:text-blue-700 transition-colors">
                 <Plus size={16} /> Add Rule
               </button>
-            </div>
+              </div>
+            )}
             <div className="overflow-x-auto rounded-xl border border-slate-200">
               <table className="w-full text-left text-sm whitespace-nowrap">
                 <thead className="bg-slate-50 text-slate-500">
@@ -370,10 +386,10 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                   ) : formData.rules.map((row, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3">
-                        <input type="number" value={row.priority} onChange={(e) => handleRuleChange(idx, 'priority', parseInt(e.target.value))} className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        <input disabled={isViewMode} type="number" value={row.priority} onChange={(e) => handleRuleChange(idx, 'priority', parseInt(e.target.value))} className="w-20 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
-                        <select value={row.stepId || ""} onChange={(e) => handleRuleChange(idx, 'stepId', parseInt(e.target.value))} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                        <select disabled={isViewMode} value={row.stepId || ""} onChange={(e) => handleRuleChange(idx, 'stepId', parseInt(e.target.value))} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
                           <option value="">Select Step...</option>
                           {formData.steps.map(s => (
                             <option key={s.stepNo} value={s.stepNo}>Step {s.stepNo} - {s.name}</option>
@@ -381,10 +397,10 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                         </select>
                       </td>
                       <td className="px-4 py-3">
-                        <input type="text" value={row.fieldName} onChange={(e) => handleRuleChange(idx, 'fieldName', e.target.value)} placeholder="e.g. amount" className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        <input disabled={isViewMode} type="text" value={row.fieldName} onChange={(e) => handleRuleChange(idx, 'fieldName', e.target.value)} placeholder="e.g. amount" className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
-                        <select value={row.operator} onChange={(e) => handleRuleChange(idx, 'operator', e.target.value)} className="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400">
+                        <select disabled={isViewMode} value={row.operator} onChange={(e) => handleRuleChange(idx, 'operator', e.target.value)} className="w-24 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
                           <option value=">">&gt;</option>
                           <option value="<">&lt;</option>
                           <option value=">=">&gt;=</option>
@@ -394,10 +410,10 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                         </select>
                       </td>
                       <td className="px-4 py-3">
-                        <input type="text" value={row.value1} onChange={(e) => handleRuleChange(idx, 'value1', e.target.value)} placeholder="e.g. 50000" className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-indigo-400" />
+                        <input disabled={isViewMode} type="text" value={row.value1} onChange={(e) => handleRuleChange(idx, 'value1', e.target.value)} placeholder="e.g. 50000" className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
-                        <button onClick={() => handleRemoveRule(idx)} className="erp-delete-icon-button"><Trash2 size={16} /></button>
+                        <button type="button" disabled={isViewMode} onClick={() => handleRemoveRule(idx)} className="erp-delete-icon-button disabled:hidden"><Trash2 size={16} /></button>
                       </td>
                     </tr>
                   ))}

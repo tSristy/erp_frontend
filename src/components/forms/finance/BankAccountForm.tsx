@@ -31,6 +31,8 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
 
   const [accounts, setAccounts] = useState<AccountRecord[]>([]);
   const [loading, setLoading] = useState(mode === "edit" || mode === "view");
+  const [saving, setSaving] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
 
   useEffect(() => {
     async function loadInitialData() {
@@ -47,6 +49,9 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
         }
       } catch (error) {
         console.error("Failed to fetch initial data:", error);
+        setErrorMessage(
+          error instanceof Error ? error.message : "Failed to load bank account.",
+        );
       } finally {
         setLoading(false);
       }
@@ -57,16 +62,27 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
   const titlePrefix = mode === "edit" ? "Edit" : mode === "view" ? "View" : "Create New";
 
   const saveRecord = async () => {
-    if (isView) return;
+    if (isView || saving) return;
+
     try {
+      setSaving(true);
+      setErrorMessage("");
+
       if (mode === "edit" && id) {
         await updateBankAccount(id, formData);
       } else {
         await createBankAccount(formData);
       }
+
       router.push("/finance/bank-account");
+      router.refresh();
     } catch (error) {
       console.error("Error saving bank account:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to save bank account.",
+      );
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -99,19 +115,26 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
             onClick={() => router.back()}
             className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50 hover:cursor-pointer"
           >
-            <Undo2 size={16} /> Discard
+            <Undo2 size={16} /> {isView ? "Back" : "Discard"}
           </button>
           {!isView && (
             <button
               type="button"
               onClick={saveRecord}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              <Save size={16} /> Save now
+              <Save size={16} /> {saving ? "Saving..." : "Save now"}
             </button>
           )}
         </div>
       </div>
+
+      {errorMessage && (
+        <div className="mx-auto mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
       <form onSubmit={handleSubmit} className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">
