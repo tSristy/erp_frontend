@@ -214,6 +214,9 @@ export function createSalesOrderDetail(id: number): SalesOrderDetailFormData {
     returnedQuantity: 0,
     unitPrice: 0,
     discounts: [],
+    vatRate: 15,
+    isVatInclusive: false,
+    vatTotal: 0,
     lineTotal: 0,
   };
 }
@@ -273,6 +276,8 @@ export function mapSalesOrderToFormData(record: unknown): SalesOrderFormData {
     customer: readEntityValue(customer, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
     salesQuotation: readEntityValue(salesQuotation, ["id"]),
+    subTotal: toNumberValue(item.subTotal),
+    vatTotal: toNumberValue(item.vatTotal),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
     discounts: mapDiscountsToFormData(item),
     orderType: toStringValue(item.orderType ?? item.type, "STANDARD"),
@@ -307,6 +312,9 @@ function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDe
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const discounts = mapDiscountsToFormData(item);
   const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
+  const vatRate = toNumberValue(item.vatRate ?? item.taxRate, 15);
+  const isVatInclusive = Boolean(item.isVatInclusive);
+  const vatTotal = toNumberValue(item.vatTotal ?? item.taxTotal ?? item.vatAmount, 0);
   const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, (quantity * unitPrice) - totalDiscount);
   const variant = item.variant ?? item.variantId;
   const variantId = readEntityValue(variant, ["id"]) || (item.variantId ? String(item.variantId) : "");
@@ -328,6 +336,9 @@ function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDe
     returnedQuantity: toNumberValue(item.returnedQuantity ?? item.returnedQty),
     unitPrice,
     discounts,
+    vatRate,
+    isVatInclusive,
+    vatTotal,
     lineTotal,
   };
 }
@@ -369,6 +380,9 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
         returnedQty: isReturnOrder ? undefined : toNullableNumber(detail.returnedQuantity),
         unitPrice: toNullableNumber(detail.unitPrice),
         discounts: buildDiscountsPayload(detail.discounts),
+        vatRate: toNullableNumber(detail.vatRate),
+        isVatInclusive: Boolean(detail.isVatInclusive),
+        vatTotal: toNullableNumber(detail.vatTotal),
         lineTotal: toNullableNumber(detail.lineTotal),
         totalPrice: toNullableNumber(detail.lineTotal),
       });
@@ -386,6 +400,8 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
     quotation: salesQuotationReference,
     salesQuotationId: salesQuotationReference?.id,
     quotationId: salesQuotationReference?.id,
+    subTotal: toNullableNumber(formData.subTotal),
+    vatTotal: toNullableNumber(formData.vatTotal),
     totalAmount: toNullableNumber(formData.totalAmount),
     discounts: buildDiscountsPayload(formData.discounts),
     orderType: toNullableString(formData.orderType),

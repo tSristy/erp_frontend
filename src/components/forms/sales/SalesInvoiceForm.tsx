@@ -9,6 +9,7 @@ import { buildSalesInvoicePayload, createSalesInvoice, createSalesInvoiceDetail,
 import { getDelivery } from "@/services/sales/delivery-service";
 import { getSalesOrder } from "@/services/sales/sales-order-service";
 import { getProductById } from "@/services/inventory/product-service";
+import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
 import DiscountsManager from "./DiscountsManager";
 
 type SalesFormMode = "create" | "edit" | "view";
@@ -303,8 +304,20 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         readOnly: isCreditMemo,
       },
       {
+        key: "subTotal",
+        label: isCreditMemo ? "Credit Sub Total (Excl. VAT)" : "Sub Total (Excl. VAT)",
+        type: "number",
+        readOnly: true,
+      },
+      {
+        key: "vatTotal",
+        label: isCreditMemo ? "Credit Total VAT" : "Total VAT",
+        type: "number",
+        readOnly: true,
+      },
+      {
         key: "totalAmount",
-        label: isCreditMemo ? "Credit Amount" : "Total Amount",
+        label: isCreditMemo ? "Credit Amount" : "Grand Total",
         type: "number",
         readOnly: true,
       },
@@ -340,6 +353,24 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       type: "number",
       readOnly: isCreditMemo,
     },
+    {
+      key: "vatRate",
+      label: "VAT Rate (%)",
+      type: "number",
+      placeholder: "e.g. 15",
+      readOnly: isCreditMemo,
+    },
+    {
+      key: "isVatInclusive",
+      label: "VAT Inclusive",
+      type: "select",
+      options: [
+        { value: "false", label: "No (Exclusive - Added on Top)" },
+        { value: "true", label: "Yes (Inclusive - Inside Price)" },
+      ],
+      readOnly: isCreditMemo,
+    },
+    { key: "vatTotal", label: "VAT Amount", type: "number", readOnly: true },
     { key: "lineTotal", label: isCreditMemo ? "Credit Line Total" : "Line Total", type: "number", readOnly: true },
   ], [isCreditMemo, selectOptions.products]);
 
@@ -508,7 +539,14 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             }))
           : [];
         const totalLineDiscount = lineDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
-        const lineTotal = Math.max(invoiceQuantity * unitPrice - totalLineDiscount, 0);
+        const soVatRate = soDetail?.vatRate !== undefined && soDetail?.vatRate !== null ? Number(soDetail.vatRate) : undefined;
+        const soVatInclusive = soDetail?.isVatInclusive !== undefined && soDetail?.isVatInclusive !== null ? Boolean(soDetail.isVatInclusive) : undefined;
+        const vatRate = soVatRate !== undefined ? soVatRate : (Number((detail as any).vatRate ?? 0) || 0);
+        const isVatInclusive = soVatInclusive !== undefined ? soVatInclusive : Boolean((detail as any).isVatInclusive);
+
+        const vatResult = calculateLineVat(invoiceQuantity, unitPrice, totalLineDiscount, vatRate, isVatInclusive);
+        const lineTotal = vatResult.lineTotal;
+        const vatTotal = soDetail?.vatTotal !== undefined && soDetail?.vatTotal !== null ? Number(soDetail.vatTotal) : vatResult.vatTotal;
 
         const variantId = String(detail.variantId || detail.variant || soDetail?.variantId || soDetail?.variant || "");
         const variantSku = detail.variantSku || soDetail?.variantSku || "";
@@ -523,6 +561,9 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           variantSku,
           quantity: invoiceQuantity,
           unitPrice,
+          vatRate,
+          isVatInclusive,
+          vatTotal,
           discounts: lineDiscounts,
           lineTotal,
         };
@@ -570,11 +611,10 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             }))
           : previous.discounts || [];
 
-        const subTotal = deliveryDetails.reduce(
-          (total, detail) => total + Number(detail.lineTotal ?? 0),
-          0,
-        );
-        const globalDiscount = globalDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+        const details = deliveryDetails.length
+          ? deliveryDetails
+          : [createSalesInvoiceDetail(Date.now())];
+        const docTotals = calculateDocumentTotals(details, globalDiscounts);
 
         return {
           ...previous,
@@ -582,10 +622,10 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           customer: delivery.customer || salesOrder?.customer || previous.customer,
           warehouse: delivery.warehouse || salesOrder?.warehouse || previous.warehouse,
           discounts: globalDiscounts,
-          totalAmount: Math.max(subTotal - globalDiscount, 0),
-          details: deliveryDetails.length
-            ? deliveryDetails
-            : [createSalesInvoiceDetail(Date.now())],
+          subTotal: docTotals.subTotal,
+          vatTotal: docTotals.vatTotal,
+          totalAmount: docTotals.totalAmount,
+          details,
         };
       });
     } catch (error) {
@@ -606,6 +646,8 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         deliveryNote: "",
         customer: "",
         warehouse: "",
+        subTotal: 0,
+        vatTotal: 0,
         totalAmount: 0,
         discounts: [],
         details: [createSalesInvoiceDetail(Date.now())],
@@ -616,12 +658,11 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     setFormData((previous) => {
       const updated = { ...previous, [key]: value };
       if (key === "discounts") {
-        const subTotal = updated.details.reduce(
-          (total, detail) => total + Number(detail.lineTotal ?? 0),
-          0,
-        );
-        const globalDiscount = Array.isArray(value) ? (value as any[]).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
-        updated.totalAmount = subTotal - globalDiscount;
+        const discounts = Array.isArray(value) ? value : [];
+        const docTotals = calculateDocumentTotals(updated.details, discounts as any);
+        updated.subTotal = docTotals.subTotal;
+        updated.vatTotal = docTotals.vatTotal;
+        updated.totalAmount = docTotals.totalAmount;
       }
       return updated;
     });
@@ -633,6 +674,8 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           ...previous,
           customer: "",
           warehouse: "",
+          subTotal: 0,
+          vatTotal: 0,
           totalAmount: 0,
           details: [createSalesInvoiceDetail(Date.now())],
         }));
@@ -648,8 +691,25 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     key: K,
     value: SalesInvoiceDetailFormData[K],
   ) => {
-    if (isCreditMemo && ["product", "quantity", "unitPrice", "discounts", "lineTotal"].includes(String(key))) {
+    if (isCreditMemo && ["product", "quantity", "unitPrice", "vatRate", "isVatInclusive", "discounts", "lineTotal"].includes(String(key))) {
       return;
+    }
+
+    if (key === "product") {
+      const prodId = String(value ?? "");
+      if (prodId) {
+        void loadVariantsForProducts([prodId]);
+        void getProductById(prodId)
+          .then((prod) => {
+            if (prod?.vatRate) {
+              const rate = Number(prod.vatRate);
+              if (!isNaN(rate) && rate >= 0) {
+                updateDetail(detailId, "vatRate", rate);
+              }
+            }
+          })
+          .catch(() => {});
+      }
     }
 
     setFormData((previous) => {
@@ -657,32 +717,45 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         if (detail.id !== detailId) return detail;
         const updated = { ...detail, [key]: value };
         if (key === "product") {
-          const prodId = String(value ?? "");
-          if (prodId) {
-            void loadVariantsForProducts([prodId]);
-          }
           return { ...updated, variant: "", variantId: "", variantSku: "" };
         }
         if (key === "variantId") {
           return { ...updated, variant: String(value ?? ""), variantId: String(value ?? "") };
         }
-        if (key === "quantity" || key === "unitPrice" || key === "discounts") {
+        if (
+          key === "quantity" ||
+          key === "unitPrice" ||
+          key === "discounts" ||
+          key === "vatRate" ||
+          key === "isVatInclusive"
+        ) {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
-          const lineDiscount = updated.discounts?.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) || 0;
-          return { ...updated, lineTotal: (quantity * unitPrice) - lineDiscount };
+          const lineDiscount = (updated.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+          const vatRate = Number(updated.vatRate ?? 0);
+          const isVatInclusive = String(updated.isVatInclusive) === "true" || updated.isVatInclusive === true;
+
+          const vatResult = calculateLineVat(quantity, unitPrice, lineDiscount, vatRate, isVatInclusive);
+          return {
+            ...updated,
+            vatRate,
+            isVatInclusive,
+            vatTotal: vatResult.vatTotal,
+            lineTotal: vatResult.lineTotal,
+          };
         }
         return updated;
       });
 
-      const subTotal = details.reduce(
-        (total, detail) => total + Number(detail.lineTotal ?? 0),
-        0,
-      );
-      const globalDiscount = previous.discounts?.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) || 0;
-      const totalAmount = subTotal - globalDiscount;
+      const docTotals = calculateDocumentTotals(details, previous.discounts);
 
-      return { ...previous, details, totalAmount };
+      return {
+        ...previous,
+        details,
+        subTotal: docTotals.subTotal,
+        vatTotal: docTotals.vatTotal,
+        totalAmount: docTotals.totalAmount,
+      };
     });
   };
 
@@ -699,17 +772,14 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
       const safeDetails = details.length > 0 ? details : [createSalesInvoiceDetail(1)];
-      const subTotal = safeDetails.reduce(
-        (total, detail) => total + Number(detail.lineTotal ?? 0),
-        0,
-      );
-      const globalDiscount = previous.discounts?.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) || 0;
-      const totalAmount = subTotal - globalDiscount;
+      const docTotals = calculateDocumentTotals(safeDetails, previous.discounts);
 
       return {
         ...previous,
         details: safeDetails,
-        totalAmount,
+        subTotal: docTotals.subTotal,
+        vatTotal: docTotals.vatTotal,
+        totalAmount: docTotals.totalAmount,
       };
     });
   };
@@ -947,9 +1017,17 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
                   onChange={(discounts) => updateForm("discounts", discounts)}
                 />
               </div>
-              <div className="border-t border-slate-200 pt-4 mt-2">
+              <div className="border-t border-slate-200 pt-4 mt-2 space-y-2">
                 <SummaryRow
-                  label={isCreditMemo ? "Credit Amount" : "Total"}
+                  label={isCreditMemo ? "Credit Sub Total (Excl. VAT)" : "Sub Total (Excl. VAT)"}
+                  value={formatCurrency(Number(formData.subTotal ?? 0))}
+                />
+                <SummaryRow
+                  label={isCreditMemo ? "Credit Total VAT" : "Total VAT"}
+                  value={formatCurrency(Number(formData.vatTotal ?? 0))}
+                />
+                <SummaryRow
+                  label={isCreditMemo ? "Credit Amount" : "Grand Total"}
                   value={formatCurrency(Number(formData.totalAmount ?? 0))}
                   strong
                 />

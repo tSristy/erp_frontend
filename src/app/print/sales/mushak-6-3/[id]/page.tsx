@@ -5,9 +5,11 @@ import { useParams } from "next/navigation";
 import { Printer, X, ArrowLeft, RefreshCw, FileText } from "lucide-react";
 import { getSalesInvoice } from "@/services/sales/sales-invoice-service";
 import { getCompanyById } from "@/services/organizations/company-service";
+import { getWarehouseById } from "@/services/organizations/warehouse-service";
 import { getCurrentCompanyId } from "@/utils/company-context";
 import type { SalesInvoiceFormData } from "@/types/sales/sales-invoice";
 import type { CompanyFormData } from "@/types/organizations/company";
+import type { WarehouseFormData } from "@/types/organizations/warehouse";
 
 // Helper function to format date
 const formatDate = (dateStr?: string) => {
@@ -83,6 +85,7 @@ export default function Mushak63PrintPage() {
   const id = params.id as string;
   const [data, setData] = useState<SalesInvoiceFormData | null>(null);
   const [company, setCompany] = useState<CompanyFormData | null>(null);
+  const [warehouse, setWarehouse] = useState<WarehouseFormData | null>(null);
   const [loading, setLoading] = useState(true);
   const [vatRate, setVatRate] = useState<number>(15);
   const [isVatInclusive, setIsVatInclusive] = useState<boolean>(false);
@@ -97,6 +100,25 @@ export default function Mushak63PrintPage() {
         setLoading(true);
         const invoiceData = await getSalesInvoice(id);
         setData(invoiceData);
+        if (invoiceData.details && invoiceData.details.length > 0) {
+          const firstWithVat = invoiceData.details.find((d) => d.vatRate !== undefined && d.vatRate !== null);
+          if (firstWithVat && firstWithVat.vatRate !== undefined) {
+            setVatRate(Number(firstWithVat.vatRate));
+          }
+          const firstWithInc = invoiceData.details.find((d) => d.isVatInclusive !== undefined && d.isVatInclusive !== null);
+          if (firstWithInc && firstWithInc.isVatInclusive !== undefined) {
+            setIsVatInclusive(Boolean(firstWithInc.isVatInclusive));
+          }
+        }
+
+        if (invoiceData.warehouse) {
+          try {
+            const wh = await getWarehouseById(invoiceData.warehouse);
+            setWarehouse(wh);
+          } catch (whErr) {
+            console.warn("Could not load warehouse details", whErr);
+          }
+        }
 
         const companyId = getCurrentCompanyId();
         if (companyId) {
@@ -152,15 +174,25 @@ export default function Mushak63PrintPage() {
     const lineDiscount = (item.discounts || []).reduce((s, d) => s + Number(d.discountAmount || 0), 0);
     const grossTotal = Math.max(0, qty * rawPrice - lineDiscount);
 
+    const itemVatRate = item.vatRate !== undefined && item.vatRate !== null ? Number(item.vatRate) : vatRate;
+    const itemIsVatInclusive = item.isVatInclusive !== undefined && item.isVatInclusive !== null ? Boolean(item.isVatInclusive) : isVatInclusive;
+
     let baseValue = grossTotal;
     let vatAmount = 0;
-    const rateDecimal = vatRate / 100;
+    const rateDecimal = itemVatRate / 100;
 
-    if (isVatInclusive) {
+    if (itemIsVatInclusive) {
       vatAmount = rateDecimal > 0 ? grossTotal * (rateDecimal / (1 + rateDecimal)) : 0;
       baseValue = grossTotal - vatAmount;
     } else {
       vatAmount = grossTotal * rateDecimal;
+    }
+
+    if (item.vatTotal !== undefined && item.vatTotal !== null && Number(item.vatTotal) > 0) {
+      vatAmount = Number(item.vatTotal);
+      if (itemIsVatInclusive) {
+        baseValue = grossTotal - vatAmount;
+      }
     }
 
     const sdRate = 0;
@@ -178,7 +210,7 @@ export default function Mushak63PrintPage() {
       totalPrice: baseValue,
       sdRate: sdRate,
       sdAmount: sdAmount,
-      vatRate: vatRate,
+      vatRate: itemVatRate,
       vatAmount: vatAmount,
       totalWithTaxes: totalWithTaxes,
     };
@@ -190,8 +222,18 @@ export default function Mushak63PrintPage() {
   const grandTotal = totalBaseValue + totalSdAmount + totalVatAmount;
 
   const companyName = company?.name || "Enterprise ERP Ltd.";
-  const companyBin = company?.vatNumber || "001234567-0101";
-  const companyAddress = company?.address || [company?.city, company?.country].filter(Boolean).join(", ") || "Corporate Office, Tejgaon I/A, Dhaka-1208";
+  // Prioritize Warehouse VAT/BIN number and issue address over Company central defaults
+  const sellerBin =
+    warehouse?.vatNumber ||
+    data.warehouseVatNumber ||
+    company?.vatNumber ||
+    "001234567-0101";
+  const sellerAddress =
+    warehouse?.address ||
+    data.warehouseAddress ||
+    company?.address ||
+    [company?.city, company?.country].filter(Boolean).join(", ") ||
+    "Corporate Office, Tejgaon I/A, Dhaka-1208";
   const customerName = data.customerName || data.customer || "General Customer";
   const customerAddress = data.warehouseName ? `Delivery to: ${data.warehouseName}` : "Dhaka, Bangladesh";
   const invoiceNo = data.invoiceNo || `SI-${id}`;
@@ -279,11 +321,11 @@ export default function Mushak63PrintPage() {
             </div>
             <div>
               <span className="font-bold text-slate-700">নিবন্ধিত ব্যক্তির বিআইএন (BIN): </span>
-              <span className="font-mono font-bold text-slate-900 tracking-wider">{companyBin}</span>
+              <span className="font-mono font-bold text-slate-900 tracking-wider">{sellerBin}</span>
             </div>
             <div>
               <span className="font-bold text-slate-700">চালানপত্র ইস্যুর ঠিকানা: </span>
-              <span className="text-slate-800">{companyAddress}</span>
+              <span className="text-slate-800">{sellerAddress}</span>
             </div>
             <div className="pt-2 border-t border-slate-200">
               <span className="font-bold text-slate-700">ক্রেতার নাম: </span>

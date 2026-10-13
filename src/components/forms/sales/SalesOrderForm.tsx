@@ -8,6 +8,7 @@ import type { SalesOrderDetailFormData, SalesOrderFieldConfig, SalesOrderFormDat
 import { buildSalesOrderPayload, confirmSalesOrder, createSalesOrder, createSalesOrderDetail, emptySalesOrderFormData, fetchNextOrderNo, fetchSalesOrderDependencyOptions, getSalesOrder, updateSalesOrder } from "@/services/sales/sales-order-service";
 import { getSalesQuotation } from "@/services/sales/sales-quotation-service";
 import { getProductById } from "@/services/inventory/product-service";
+import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
 import DiscountsManager from "./DiscountsManager";
 
 function formatVariantOptions(variants: any[]): SalesOrderSelectOption[] {
@@ -200,7 +201,9 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     );
 
     fields.push(
-      { key: "totalAmount", label: isReturnOrder ? "Return Total" : "Total Amount", type: "number", readOnly: true },
+      { key: "subTotal", label: isReturnOrder ? "Return Sub Total (Excl. VAT)" : "Sub Total (Excl. VAT)", type: "number", readOnly: true },
+      { key: "vatTotal", label: isReturnOrder ? "Return Total VAT" : "Total VAT", type: "number", readOnly: true },
+      { key: "totalAmount", label: isReturnOrder ? "Return Total" : "Grand Total", type: "number", readOnly: true },
       { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
     );
 
@@ -221,6 +224,18 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         { key: "shippedQuantity", label: "Shipped Quantity", type: "number", readOnly: true },
         { key: "returnedQuantity", label: "Previously Returned", type: "number", readOnly: true },
         { key: "unitPrice", label: "Unit Price", type: "number" },
+        { key: "vatRate", label: "VAT Rate (%)", type: "number", placeholder: "e.g. 15", readOnly: true },
+        {
+          key: "isVatInclusive",
+          label: "VAT Inclusive",
+          type: "select",
+          options: [
+            { value: "false", label: "No (Exclusive - Added on Top)" },
+            { value: "true", label: "Yes (Inclusive - Inside Price)" },
+          ],
+          readOnly: true,
+        },
+        { key: "vatTotal", label: "VAT Amount", type: "number", readOnly: true },
         { key: "lineTotal", label: "Return Line Total", type: "number", readOnly: true },
       ];
     }
@@ -231,6 +246,17 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       { key: "shippedQuantity", label: "Shipped Quantity", type: "number", readOnly: true },
       { key: "returnedQuantity", label: "Returned Quantity", type: "number", readOnly: true },
       { key: "unitPrice", label: "Unit Price", type: "number" },
+      { key: "vatRate", label: "VAT Rate (%)", type: "number", placeholder: "e.g. 15" },
+      {
+        key: "isVatInclusive",
+        label: "VAT Inclusive",
+        type: "select",
+        options: [
+          { value: "false", label: "No (Exclusive - Added on Top)" },
+          { value: "true", label: "Yes (Inclusive - Inside Price)" },
+        ],
+      },
+      { key: "vatTotal", label: "VAT Amount", type: "number", readOnly: true },
       { key: "lineTotal", label: "Line Total", type: "number", readOnly: true },
     ];
   }, [isReturnOrder, selectOptions.products]);
@@ -317,21 +343,34 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     try {
       const quotation = await getSalesQuotation(selectedQuotationId);
       const sourceDetails = quotation.details.filter(isMeaningfulSalesOrderDetail);
-      const quotationDetails = sourceDetails.map((detail, index) => ({
-        id: Date.now() + index,
-        product: detail.product,
-        productName: detail.productName,
-        variant: String(detail.variantId || detail.variant || ""),
-        variantId: String(detail.variantId || detail.variant || ""),
-        variantSku: detail.variantSku || "",
-        productSerialTracked: (detail as unknown as { productSerialTracked?: boolean }).productSerialTracked,
-        quantity: Number(detail.quantity ?? 0),
-        shippedQuantity: 0,
-        returnedQuantity: 0,
-        unitPrice: Number(detail.unitPrice ?? 0),
-        discounts: detail.discounts || [],
-        lineTotal: Number(detail.lineTotal ?? 0) || (Number(detail.quantity ?? 0) * Number(detail.unitPrice ?? 0) - (detail.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0)),
-      }));
+      const quotationDetails = sourceDetails.map((detail, index) => {
+        const qty = Number(detail.quantity ?? 0);
+        const price = Number(detail.unitPrice ?? 0);
+        const lineDiscounts = detail.discounts || [];
+        const discountAmt = lineDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+        const vatRate = Number(detail.vatRate ?? 0);
+        const isVatInclusive = String(detail.isVatInclusive) === "true" || detail.isVatInclusive === true;
+        const vatResult = calculateLineVat(qty, price, discountAmt, vatRate, isVatInclusive);
+
+        return {
+          id: Date.now() + index,
+          product: detail.product,
+          productName: detail.productName,
+          variant: String(detail.variantId || detail.variant || ""),
+          variantId: String(detail.variantId || detail.variant || ""),
+          variantSku: detail.variantSku || "",
+          productSerialTracked: (detail as unknown as { productSerialTracked?: boolean }).productSerialTracked,
+          quantity: qty,
+          shippedQuantity: 0,
+          returnedQuantity: 0,
+          unitPrice: price,
+          vatRate,
+          isVatInclusive,
+          vatTotal: detail.vatTotal !== undefined && detail.vatTotal !== null ? Number(detail.vatTotal) : vatResult.vatTotal,
+          discounts: lineDiscounts,
+          lineTotal: detail.lineTotal !== undefined && detail.lineTotal !== null ? Number(detail.lineTotal) : vatResult.lineTotal,
+        };
+      });
 
       if (!quotationDetails.length) {
         setErrorMessage(
@@ -348,10 +387,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         if (String(previous.salesQuotation || "") !== selectedQuotationId) return previous;
 
         const details = quotationDetails.length ? quotationDetails : [createSalesOrderDetail(Date.now())];
-        const totalAmount = details.reduce(
-          (total, detail) => total + Number(detail.lineTotal ?? 0),
-          0,
-        );
+        const docTotals = calculateDocumentTotals(details, quotation.discounts || previous.discounts || []);
 
         return {
           ...previous,
@@ -359,7 +395,9 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           customer: quotation.customer || previous.customer,
           warehouse: quotation.warehouse || previous.warehouse,
           discounts: quotation.discounts || [],
-          totalAmount: totalAmount || Number(quotation.totalAmount ?? previous.totalAmount ?? 0),
+          subTotal: docTotals.subTotal,
+          vatTotal: docTotals.vatTotal,
+          totalAmount: docTotals.totalAmount,
           details,
         };
       });
@@ -394,19 +432,29 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         }
 
         const details = referenceDetails.length
-          ? referenceDetails.map((detail, index) => ({
-            id: Date.now() + index,
-            apiId: undefined,
-            product: detail.product,
-            productName: detail.productName,
-            productSerialTracked: detail.productSerialTracked,
-            quantity: 0,
-            shippedQuantity: Number(detail.shippedQuantity ?? 0),
-            returnedQuantity: Number(detail.returnedQuantity ?? 0),
-            unitPrice: Number(detail.unitPrice ?? 0),
-            discounts: [],
-            lineTotal: 0,
-          }))
+          ? referenceDetails.map((detail, index) => {
+            const vatRate = Number(detail.vatRate ?? 0);
+            const isVatInclusive = String(detail.isVatInclusive) === "true" || detail.isVatInclusive === true;
+            return {
+              id: Date.now() + index,
+              apiId: undefined,
+              product: detail.product,
+              productName: detail.productName,
+              variant: detail.variant || detail.variantId || "",
+              variantId: detail.variantId || detail.variant || "",
+              variantSku: detail.variantSku || "",
+              productSerialTracked: detail.productSerialTracked,
+              quantity: 0,
+              shippedQuantity: Number(detail.shippedQuantity ?? 0),
+              returnedQuantity: Number(detail.returnedQuantity ?? 0),
+              unitPrice: Number(detail.unitPrice ?? 0),
+              vatRate,
+              isVatInclusive,
+              vatTotal: 0,
+              discounts: [],
+              lineTotal: 0,
+            };
+          })
           : [createSalesOrderDetail(Date.now())];
 
         return {
@@ -415,6 +463,8 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           customer: referenceOrder.customer,
           warehouse: referenceOrder.warehouse,
           salesQuotation: "",
+          subTotal: 0,
+          vatTotal: 0,
           totalAmount: 0,
           discounts: [],
           details,
@@ -468,12 +518,11 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     setFormData((previous) => {
       const updated = { ...previous, [key]: value };
       if (key === "discounts") {
-        const subTotal = updated.details.reduce(
-          (total, detail) => total + Number(detail.lineTotal ?? 0),
-          0,
-        );
-        const globalDiscount = Array.isArray(value) ? (value as Array<{ discountAmount?: number | string }>).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
-        updated.totalAmount = subTotal - globalDiscount;
+        const discounts = Array.isArray(value) ? value : [];
+        const docTotals = calculateDocumentTotals(updated.details, discounts as any);
+        updated.subTotal = docTotals.subTotal;
+        updated.vatTotal = docTotals.vatTotal;
+        updated.totalAmount = docTotals.totalAmount;
       }
       return updated;
     });
@@ -494,6 +543,16 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       const productId = String(value);
       if (productId) {
         void loadVariantsForProduct(productId);
+        void getProductById(productId)
+          .then((prod) => {
+            if (prod?.vatRate) {
+              const rate = Number(prod.vatRate);
+              if (!isNaN(rate) && rate >= 0) {
+                updateDetail(detailId, "vatRate", rate);
+              }
+            }
+          })
+          .catch(() => {});
       }
     }
 
@@ -511,23 +570,40 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           updated.variantId = String(value);
         }
 
-        if (key === "quantity" || key === "unitPrice" || key === "discounts") {
+        if (
+          key === "quantity" ||
+          key === "unitPrice" ||
+          key === "discounts" ||
+          key === "vatRate" ||
+          key === "isVatInclusive"
+        ) {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
-          const lineDiscount = updated.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
-          return { ...updated, lineTotal: (quantity * unitPrice) - lineDiscount };
+          const lineDiscount = (updated.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+          const vatRate = Number(updated.vatRate ?? 0);
+          const isVatInclusive = String(updated.isVatInclusive) === "true" || updated.isVatInclusive === true;
+
+          const vatResult = calculateLineVat(quantity, unitPrice, lineDiscount, vatRate, isVatInclusive);
+          return {
+            ...updated,
+            vatRate,
+            isVatInclusive,
+            vatTotal: vatResult.vatTotal,
+            lineTotal: vatResult.lineTotal,
+          };
         }
         return updated;
       });
 
-      const subTotal = details.reduce(
-        (total, detail) => total + Number(detail.lineTotal ?? 0),
-        0,
-      );
-      const globalDiscount = previous.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
-      const totalAmount = subTotal - globalDiscount;
+      const docTotals = calculateDocumentTotals(details, previous.discounts);
 
-      return { ...previous, details, totalAmount };
+      return {
+        ...previous,
+        details,
+        subTotal: docTotals.subTotal,
+        vatTotal: docTotals.vatTotal,
+        totalAmount: docTotals.totalAmount,
+      };
     });
   };
 
@@ -542,14 +618,15 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
       const safeDetails = details.length > 0 ? details : [createSalesOrderDetail(1)];
-      const subTotal = safeDetails.reduce(
-        (total, detail) => total + Number(detail.lineTotal ?? 0),
-        0,
-      );
-      const globalDiscount = previous.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
-      const totalAmount = subTotal - globalDiscount;
+      const docTotals = calculateDocumentTotals(safeDetails, previous.discounts);
 
-      return { ...previous, details: safeDetails, totalAmount };
+      return {
+        ...previous,
+        details: safeDetails,
+        subTotal: docTotals.subTotal,
+        vatTotal: docTotals.vatTotal,
+        totalAmount: docTotals.totalAmount,
+      };
     });
   };
 
@@ -789,7 +866,15 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
                 />
               </div>
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
-                <span className="font-bold uppercase text-slate-500">{isReturnOrder ? "Return Total" : "Total"}</span>
+                <span className="font-bold uppercase text-slate-500">Sub Total (Excl. VAT)</span>
+                <span className="font-black text-slate-900">{formatCurrency(Number(formData.subTotal ?? 0))}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                <span className="font-bold uppercase text-slate-500">Total VAT</span>
+                <span className="font-black text-slate-900">{formatCurrency(Number(formData.vatTotal ?? 0))}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
+                <span className="font-bold uppercase text-slate-500">{isReturnOrder ? "Return Total" : "Grand Total"}</span>
                 <span className="font-black text-slate-900">{formatCurrency(Number(formData.totalAmount ?? 0))}</span>
               </div>
             </div>

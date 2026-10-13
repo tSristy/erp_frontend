@@ -294,6 +294,9 @@ export function createSalesInvoiceDetail(id: number): SalesInvoiceDetailFormData
     quantity: 0,
     unitPrice: 0,
     discounts: [],
+    vatRate: 15,
+    isVatInclusive: false,
+    vatTotal: 0,
     lineTotal: 0,
   };
 }
@@ -372,6 +375,10 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
     customerId: readEntityValue(customer, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
     warehouseName: warehouseLabel,
+    warehouseVatNumber: toStringValue((warehouse as UnknownRecord)?.vatNumber ?? item.warehouseVatNumber),
+    warehouseAddress: toStringValue((warehouse as UnknownRecord)?.address ?? item.warehouseAddress),
+    subTotal: toNumberValue(item.subTotal),
+    vatTotal: toNumberValue(item.vatTotal),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
     discounts: mapDiscountsToFormData(item),
     invoiceType: toStringValue(item.invoiceType ?? item.type, "INVOICE"),
@@ -400,6 +407,9 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const discounts = mapDiscountsToFormData(item);
   const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
+  const vatRate = toNumberValue(item.vatRate ?? item.taxRate, 15);
+  const isVatInclusive = Boolean(item.isVatInclusive);
+  const vatTotal = toNumberValue(item.vatTotal ?? item.taxTotal ?? item.vatAmount, 0);
   const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, (quantity * unitPrice) - totalDiscount);
 
   return {
@@ -414,6 +424,9 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
     quantity,
     unitPrice,
     discounts,
+    vatRate,
+    isVatInclusive,
+    vatTotal,
     lineTotal,
   };
 }
@@ -461,6 +474,9 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
         unitPrice: toNullableNumber(detail.unitPrice),
         price: toNullableNumber(detail.unitPrice),
         discounts: buildDiscountsPayload(detail.discounts),
+        vatRate: toNullableNumber(detail.vatRate),
+        isVatInclusive: Boolean(detail.isVatInclusive),
+        vatTotal: toNullableNumber(detail.vatTotal),
         lineTotal: toNullableNumber(detail.lineTotal),
         totalPrice: toNullableNumber(detail.lineTotal),
         amount: toNullableNumber(detail.lineTotal),
@@ -490,6 +506,8 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
     areaManagerId: toBackendEntityReference(formData.areaManager)?.id,
     regionalManager: toBackendEntityReference(formData.regionalManager),
     regionalManagerId: toBackendEntityReference(formData.regionalManager)?.id,
+    subTotal: toNullableNumber(formData.subTotal),
+    vatTotal: toNullableNumber(formData.vatTotal),
     totalAmount: toNullableNumber(formData.totalAmount),
     discounts: buildDiscountsPayload(formData.discounts),
     invoiceType: toNullableString(formData.invoiceType),

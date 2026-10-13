@@ -9,7 +9,7 @@ export interface InventorySelectOption {
   meta?: string;
   vendorId?: string;
   purchaseOrderId?: string;
-  totalAmount?: string;
+  totalAmount?: string | number;
 }
 
 export type InventoryFieldType =

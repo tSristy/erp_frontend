@@ -18,6 +18,7 @@ export interface WarehouseRecord {
   contactPerson: string;
   email: string;
   phone: string;
+  vatNumber: string;
   country: string;
   city: string;
   zipCode: string;
@@ -53,6 +54,7 @@ export interface WarehouseFormData {
   contactPerson: string;
   email: string;
   phone: string;
+  vatNumber: string;
   country: string;
   city: string;
   zipCode: string;
@@ -87,6 +89,7 @@ export interface WarehousePayload {
   contactPerson?: string;
   email?: string;
   phone?: string;
+  vatNumber?: string;
   country?: string;
   city?: string;
   zipCode?: string;

@@ -201,7 +201,7 @@ function getValidUntil(item: UnknownRecord) {
 }
 
 export function createSalesQuotationDetail(id: number): SalesQuotationDetailFormData {
-  return { id, product: "", variant: "", variantId: "", quantity: 0, orderedQuantity: 0, unitPrice: 0, discounts: [], lineTotal: 0 };
+  return { id, product: "", variant: "", variantId: "", quantity: 0, orderedQuantity: 0, unitPrice: 0, discounts: [], vatRate: 15, isVatInclusive: false, vatTotal: 0, lineTotal: 0 };
 }
 
 export function mapSalesQuotationRecord(record: unknown, index = 0): SalesQuotationRecord {
@@ -265,6 +265,8 @@ export function mapSalesQuotationToFormData(record: unknown): SalesQuotationForm
     salesChannel: toStringValue(item.salesChannel, "B2C"),
     customer: readEntityValue(customer, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
+    subTotal: toNumberValue(item.subTotal),
+    vatTotal: toNumberValue(item.vatTotal),
     totalAmount: toNumberValue(item.totalAmount ?? item.grandTotal ?? item.netAmount),
     discounts: mapDiscountsToFormData(item),
     remarks: toStringValue(item.remarks ?? item.notes),
@@ -286,6 +288,9 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const discounts = mapDiscountsToFormData(item);
   const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
+  const vatRate = toNumberValue(item.vatRate ?? item.taxRate, 15);
+  const isVatInclusive = Boolean(item.isVatInclusive);
+  const vatTotal = toNumberValue(item.vatTotal ?? item.taxTotal ?? item.vatAmount, 0);
   const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, (quantity * unitPrice) - totalDiscount);
 
   return {
@@ -300,6 +305,9 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
     orderedQuantity: toNumberValue(item.orderedQuantity ?? item.orderedQty ?? item.convertedQty),
     unitPrice,
     discounts,
+    vatRate,
+    isVatInclusive,
+    vatTotal,
     lineTotal,
   };
 }
@@ -335,6 +343,9 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
         orderedQty: toNullableNumber(detail.orderedQuantity),
         unitPrice: toNullableNumber(detail.unitPrice),
         discounts: buildDiscountsPayload(detail.discounts),
+        vatRate: toNullableNumber(detail.vatRate),
+        isVatInclusive: Boolean(detail.isVatInclusive),
+        vatTotal: toNullableNumber(detail.vatTotal),
         lineTotal: toNullableNumber(detail.lineTotal),
         totalPrice: toNullableNumber(detail.lineTotal),
       });
@@ -351,6 +362,8 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
     customerId: customerReference?.id,
     warehouse: warehouseReference,
     warehouseId: warehouseReference?.id,
+    subTotal: toNullableNumber(formData.subTotal),
+    vatTotal: toNullableNumber(formData.vatTotal),
     totalAmount: toNullableNumber(formData.totalAmount),
     discounts: buildDiscountsPayload(formData.discounts),
     remarks: toNullableString(formData.remarks),

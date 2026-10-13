@@ -19,6 +19,7 @@ export interface ProductRecord {
   active: boolean;
   price?: string | number;
   costPrice?: string | number;
+  vatRate?: string | number;
   warehouse?: string;
   warehouseId?: string | number | null;
 }
@@ -95,6 +96,7 @@ export interface ProductFormData {
   inventoryAccount: string;
   cogsAccount: string;
   salesAccount: string;
+  vatRate?: number | string;
 
   prices: ProductPriceFormData[];
   suppliers: ProductSupplierFormData[];

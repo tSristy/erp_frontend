@@ -7,6 +7,7 @@ import { ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type { SalesQuotationDetailFormData, SalesQuotationFieldConfig, SalesQuotationFormData, SalesQuotationSelectOption } from "@/types/sales/sales-quotation";
 import { buildSalesQuotationPayload, createSalesQuotation, createSalesQuotationDetail, emptySalesQuotationFormData, fetchNextQuotationNo, fetchSalesQuotationDependencyOptions, getSalesQuotation, updateSalesQuotation } from "@/services/sales/sales-quotation-service";
 import { getProductById } from "@/services/inventory/product-service";
+import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
 
 import DiscountsManager from "./DiscountsManager";
 
@@ -138,7 +139,9 @@ export default function SalesQuotationForm({
     { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
     { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers },
     { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
-    { key: "totalAmount", label: "Total Amount", type: "number", readOnly: true },
+    { key: "subTotal", label: "Sub Total (Excl. VAT)", type: "number", readOnly: true },
+    { key: "vatTotal", label: "Total VAT", type: "number", readOnly: true },
+    { key: "totalAmount", label: "Grand Total", type: "number", readOnly: true },
     { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
   ], [selectOptions.customers, selectOptions.warehouses]);
 
@@ -147,6 +150,17 @@ export default function SalesQuotationForm({
     { key: "quantity", label: "Quantity", type: "number" },
     { key: "orderedQuantity", label: "Ordered Quantity", type: "number", readOnly: true },
     { key: "unitPrice", label: "Unit Price", type: "number" },
+    { key: "vatRate", label: "VAT Rate (%)", type: "number", placeholder: "e.g. 15" },
+    {
+      key: "isVatInclusive",
+      label: "VAT Inclusive",
+      type: "select",
+      options: [
+        { value: "false", label: "No (Exclusive - Added on Top)" },
+        { value: "true", label: "Yes (Inclusive - Inside Price)" },
+      ],
+    },
+    { key: "vatTotal", label: "VAT Amount", type: "number", readOnly: true },
     { key: "lineTotal", label: "Line Total", type: "number", readOnly: true },
   ], [selectOptions.products]);
 
@@ -233,12 +247,11 @@ export default function SalesQuotationForm({
     setFormData((previous) => {
       const updated = { ...previous, [key]: value };
       if (key === "discounts") {
-        const subTotal = updated.details.reduce(
-          (total, detail) => total + Number(detail.lineTotal ?? 0),
-          0,
-        );
-        const globalDiscount = Array.isArray(value) ? (value as Array<{ discountAmount?: number | string }>).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0) : 0;
-        updated.totalAmount = subTotal - globalDiscount;
+        const discounts = Array.isArray(value) ? value : [];
+        const docTotals = calculateDocumentTotals(updated.details, discounts as any);
+        updated.subTotal = docTotals.subTotal;
+        updated.vatTotal = docTotals.vatTotal;
+        updated.totalAmount = docTotals.totalAmount;
       }
       return updated;
     });
@@ -253,6 +266,16 @@ export default function SalesQuotationForm({
       const productId = String(value);
       if (productId) {
         void loadVariantsForProduct(productId);
+        void getProductById(productId)
+          .then((prod) => {
+            if (prod?.vatRate) {
+              const rate = Number(prod.vatRate);
+              if (!isNaN(rate) && rate >= 0) {
+                updateDetail(detailId, "vatRate", rate);
+              }
+            }
+          })
+          .catch(() => {});
       }
     }
 
@@ -270,23 +293,39 @@ export default function SalesQuotationForm({
           updated.variantId = String(value);
         }
 
-        if (key === "quantity" || key === "unitPrice" || key === "discounts") {
+        if (
+          key === "quantity" ||
+          key === "unitPrice" ||
+          key === "discounts" ||
+          key === "vatRate" ||
+          key === "isVatInclusive"
+        ) {
           const quantity = Number(updated.quantity ?? 0);
           const unitPrice = Number(updated.unitPrice ?? 0);
           const lineDiscount = (updated.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
-          return { ...updated, lineTotal: (quantity * unitPrice) - lineDiscount };
+          const vatRate = Number(updated.vatRate ?? 0);
+          const isVatInclusive = String(updated.isVatInclusive) === "true" || updated.isVatInclusive === true;
+
+          const vatResult = calculateLineVat(quantity, unitPrice, lineDiscount, vatRate, isVatInclusive);
+          return {
+            ...updated,
+            vatRate,
+            isVatInclusive,
+            vatTotal: vatResult.vatTotal,
+            lineTotal: vatResult.lineTotal,
+          };
         }
         return updated;
       });
 
-      const subTotal = details.reduce(
-        (total, detail) => total + Number(detail.lineTotal ?? 0),
-        0,
-      );
-      const globalDiscount = previous.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
-      const totalAmount = subTotal - globalDiscount;
-
-      return { ...previous, details, totalAmount };
+      const docTotals = calculateDocumentTotals(details, previous.discounts);
+      return {
+        ...previous,
+        details,
+        subTotal: docTotals.subTotal,
+        vatTotal: docTotals.vatTotal,
+        totalAmount: docTotals.totalAmount,
+      };
     });
   };
 
@@ -301,14 +340,15 @@ export default function SalesQuotationForm({
     setFormData((previous) => {
       const details = previous.details.filter((detail) => detail.id !== detailId);
       const safeDetails = details.length > 0 ? details : [createSalesQuotationDetail(1)];
-      const subTotal = safeDetails.reduce(
-        (total, detail) => total + Number(detail.lineTotal ?? 0),
-        0,
-      );
-      const globalDiscount = previous.discounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
-      const totalAmount = subTotal - globalDiscount;
+      const docTotals = calculateDocumentTotals(safeDetails, previous.discounts);
 
-      return { ...previous, details: safeDetails, totalAmount };
+      return {
+        ...previous,
+        details: safeDetails,
+        subTotal: docTotals.subTotal,
+        vatTotal: docTotals.vatTotal,
+        totalAmount: docTotals.totalAmount,
+      };
     });
   };
 

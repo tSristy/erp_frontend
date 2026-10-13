@@ -75,6 +75,9 @@ export interface SalesInvoiceDetailFormData {
   quantity: number;
   unitPrice: number;
   discounts: DiscountDetailFormData[];
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
   lineTotal: number;
 }
 
@@ -90,6 +93,10 @@ export interface SalesInvoiceFormData {
   customerId?: string;
   warehouse: string;
   warehouseName?: string;
+  warehouseVatNumber?: string;
+  warehouseAddress?: string;
+  subTotal?: number;
+  vatTotal?: number;
   totalAmount: number;
   discounts: DiscountDetailFormData[];
   invoiceType: SalesInvoiceType;
@@ -123,6 +130,9 @@ export interface SalesInvoiceDetailPayload {
   unitPrice?: number;
   price?: number;
   discounts?: DiscountPayload[];
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
   lineTotal?: number;
   totalPrice?: number;
   amount?: number;
@@ -141,6 +151,8 @@ export interface SalesInvoicePayload {
   customerId?: number;
   warehouse?: SalesInvoiceEntityReference;
   warehouseId?: number;
+  subTotal?: number;
+  vatTotal?: number;
   totalAmount?: number;
   discounts?: DiscountPayload[];
   invoiceType?: string;

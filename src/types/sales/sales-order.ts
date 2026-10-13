@@ -76,6 +76,9 @@ export interface SalesOrderDetailFormData {
   returnedQuantity: number;
   unitPrice: number;
   discounts: DiscountDetailFormData[];
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
   lineTotal: number;
 }
 
@@ -86,6 +89,8 @@ export interface SalesOrderFormData {
   customer: string;
   warehouse: string;
   salesQuotation: string;
+  subTotal?: number;
+  vatTotal?: number;
   totalAmount: number;
   discounts: DiscountDetailFormData[];
   orderType: SalesOrderType;
@@ -118,6 +123,9 @@ export interface SalesOrderDetailPayload {
   returnedQty?: number;
   unitPrice?: number;
   discounts?: DiscountPayload[];
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
   lineTotal?: number;
   totalPrice?: number;
 }
@@ -134,6 +142,8 @@ export interface SalesOrderPayload {
   quotation?: SalesOrderEntityReference;
   salesQuotationId?: number;
   quotationId?: number;
+  subTotal?: number;
+  vatTotal?: number;
   totalAmount?: number;
   discounts?: DiscountPayload[];
   orderType?: string;
