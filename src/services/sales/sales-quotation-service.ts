@@ -288,9 +288,20 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const discounts = mapDiscountsToFormData(item);
   const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
-  const vatRate = toNumberValue(item.vatRate ?? item.taxRate, 15);
-  const isVatInclusive = Boolean(item.isVatInclusive);
-  const vatTotal = toNumberValue(item.vatTotal ?? item.taxTotal ?? item.vatAmount, 0);
+  const rawVatRate = item.vatRate ?? item.taxRate ?? item.vat_rate ?? item.tax_rate;
+  const vatRate =
+    rawVatRate !== null && rawVatRate !== undefined && rawVatRate !== ""
+      ? toNumberValue(rawVatRate)
+      : undefined;
+  const isVatInclusive = Boolean(
+    item.isVatInclusive ??
+    item.vatInclusive ??
+    item.is_vat_inclusive ??
+    item.vat_inclusive ??
+    item.isVatIncluded ??
+    item.vatIncluded
+  );
+  const vatTotal = toNumberValue(item.vatTotal ?? item.taxTotal ?? item.vatAmount ?? item.vat_total, 0);
   const lineTotal = toNumberValue(item.lineTotal ?? item.totalPrice ?? item.amount, (quantity * unitPrice) - totalDiscount);
 
   return {

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
-import { Printer, X, ArrowLeft, RefreshCw, FileText } from "lucide-react";
+import { Printer, X, RefreshCw, FileText } from "lucide-react";
 import { getSalesInvoice } from "@/services/sales/sales-invoice-service";
 import { getCompanyById } from "@/services/organizations/company-service";
 import { getWarehouseById } from "@/services/organizations/warehouse-service";
@@ -87,8 +87,6 @@ export default function Mushak63PrintPage() {
   const [company, setCompany] = useState<CompanyFormData | null>(null);
   const [warehouse, setWarehouse] = useState<WarehouseFormData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [vatRate, setVatRate] = useState<number>(15);
-  const [isVatInclusive, setIsVatInclusive] = useState<boolean>(false);
   const [vehicleNo, setVehicleNo] = useState<string>("—");
   const [customerBin, setCustomerBin] = useState<string>("প্রযোজ্য নহে (N/A)");
 
@@ -100,16 +98,6 @@ export default function Mushak63PrintPage() {
         setLoading(true);
         const invoiceData = await getSalesInvoice(id);
         setData(invoiceData);
-        if (invoiceData.details && invoiceData.details.length > 0) {
-          const firstWithVat = invoiceData.details.find((d) => d.vatRate !== undefined && d.vatRate !== null);
-          if (firstWithVat && firstWithVat.vatRate !== undefined) {
-            setVatRate(Number(firstWithVat.vatRate));
-          }
-          const firstWithInc = invoiceData.details.find((d) => d.isVatInclusive !== undefined && d.isVatInclusive !== null);
-          if (firstWithInc && firstWithInc.isVatInclusive !== undefined) {
-            setIsVatInclusive(Boolean(firstWithInc.isVatInclusive));
-          }
-        }
 
         if (invoiceData.warehouse) {
           try {
@@ -138,6 +126,32 @@ export default function Mushak63PrintPage() {
 
     loadData();
   }, [id]);
+
+  useEffect(() => {
+    const handleBeforePrint = () => {
+      document.title = "";
+    };
+    const handleAfterPrint = () => {
+      document.title = data?.invoiceNo ? `Mushak-6.3-${data.invoiceNo}` : "Mushak-6.3";
+    };
+
+    window.addEventListener("beforeprint", handleBeforePrint);
+    window.addEventListener("afterprint", handleAfterPrint);
+
+    return () => {
+      window.removeEventListener("beforeprint", handleBeforePrint);
+      window.removeEventListener("afterprint", handleAfterPrint);
+    };
+  }, [data?.invoiceNo]);
+
+  const handlePrint = () => {
+    const originalTitle = document.title;
+    document.title = "";
+    window.print();
+    setTimeout(() => {
+      document.title = originalTitle;
+    }, 1000);
+  };
 
   if (loading) {
     return (
@@ -174,8 +188,13 @@ export default function Mushak63PrintPage() {
     const lineDiscount = (item.discounts || []).reduce((s, d) => s + Number(d.discountAmount || 0), 0);
     const grossTotal = Math.max(0, qty * rawPrice - lineDiscount);
 
-    const itemVatRate = item.vatRate !== undefined && item.vatRate !== null ? Number(item.vatRate) : vatRate;
-    const itemIsVatInclusive = item.isVatInclusive !== undefined && item.isVatInclusive !== null ? Boolean(item.isVatInclusive) : isVatInclusive;
+    // VAT Rate and VAT Inclusive status directly from DB record per item
+    const itemVatRate =
+      item.vatRate !== undefined && item.vatRate !== null
+        ? Number(item.vatRate)
+        : 15;
+
+    const itemIsVatInclusive = Boolean(item.isVatInclusive);
 
     let baseValue = grossTotal;
     let vatAmount = 0;
@@ -188,7 +207,11 @@ export default function Mushak63PrintPage() {
       vatAmount = grossTotal * rateDecimal;
     }
 
-    if (item.vatTotal !== undefined && item.vatTotal !== null && Number(item.vatTotal) > 0) {
+    if (
+      item.vatTotal !== undefined &&
+      item.vatTotal !== null &&
+      Number(item.vatTotal) > 0
+    ) {
       vatAmount = Number(item.vatTotal);
       if (itemIsVatInclusive) {
         baseValue = grossTotal - vatAmount;
@@ -241,36 +264,30 @@ export default function Mushak63PrintPage() {
   const currentTime = "10:30 AM";
 
   return (
-    <div className="min-h-screen bg-slate-100 print:bg-white flex justify-center py-8 print:py-0 font-sans text-slate-900">
+    <div className="min-h-screen bg-slate-100 print:bg-white flex justify-center py-8 print:py-0 print:p-0 print:m-0 font-sans text-slate-900">
+      {/* Suppress browser print header (date, title) and footer (URL, page numbers) */}
+      <style
+        dangerouslySetInnerHTML={{
+          __html: `
+            @page {
+              size: auto;
+              margin: 0mm !important;
+            }
+            @media print {
+              html, body {
+                margin: 0 !important;
+                padding: 0 !important;
+                background: #ffffff !important;
+                -webkit-print-color-adjust: exact !important;
+                print-color-adjust: exact !important;
+              }
+            }
+          `,
+        }}
+      />
+
       {/* Floating Action Header (Hidden in Print) */}
       <div className="fixed top-4 right-6 flex items-center gap-3 print:hidden z-50 bg-white/95 backdrop-blur-sm border border-slate-200 px-4 py-2.5 rounded-2xl shadow-xl">
-        <div className="flex items-center gap-2 border-r border-slate-200 pr-3">
-          <label className="text-xs font-bold text-slate-600">VAT Rate:</label>
-          <select
-            value={vatRate}
-            onChange={(e) => setVatRate(Number(e.target.value))}
-            className="text-xs font-semibold bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 outline-none focus:ring-1 focus:ring-emerald-500"
-          >
-            <option value={15}>15% (Standard NBR)</option>
-            <option value={10}>10%</option>
-            <option value={7.5}>7.5%</option>
-            <option value={5}>5%</option>
-            <option value={0}>0% (Exempt)</option>
-          </select>
-        </div>
-
-        <div className="flex items-center gap-2 border-r border-slate-200 pr-3">
-          <label className="text-xs font-medium text-slate-600 flex items-center gap-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={isVatInclusive}
-              onChange={(e) => setIsVatInclusive(e.target.checked)}
-              className="rounded text-emerald-600 focus:ring-emerald-500 cursor-pointer"
-            />
-            <span className="text-xs">VAT Inclusive</span>
-          </label>
-        </div>
-
         <a
           href={`/print/sales/invoice/${id}`}
           className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all cursor-pointer"
@@ -281,7 +298,7 @@ export default function Mushak63PrintPage() {
         </a>
 
         <button
-          onClick={() => window.print()}
+          onClick={handlePrint}
           className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl shadow-md transition-all hover:scale-105 flex items-center gap-1.5 text-xs font-bold cursor-pointer"
           title="Print Mushak 6.3 Document"
         >
@@ -299,7 +316,7 @@ export default function Mushak63PrintPage() {
       </div>
 
       {/* A4 Document Container */}
-      <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none p-10 print:p-4 relative flex flex-col text-slate-900 border border-slate-200 print:border-none text-[12px] leading-snug">
+      <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none p-10 print:p-6 print:m-0 print:w-full print:min-h-0 relative flex flex-col text-slate-900 border border-slate-200 print:border-none text-[12px] leading-snug">
         {/* NBR Official Header */}
         <div className="text-center pb-2 mb-3 border-b border-slate-900">
           <p className="font-semibold text-slate-800 text-[13px]">গণপ্রজাতন্ত্রী বাংলাদেশ সরকার</p>
