@@ -185,8 +185,38 @@ function normalizeOptions(data: unknown, fallbackValues: string[]): InventorySel
   });
 }
 
+export function extractProductPrice(product: unknown): number {
+  if (!product || typeof product !== "object") return 0;
+  const p = product as UnknownRecord;
+
+  if (typeof p.price === "number" && !isNaN(p.price) && p.price > 0) {
+    return p.price;
+  }
+  if (typeof p.price === "string" && !isNaN(parseFloat(p.price)) && parseFloat(p.price) > 0) {
+    return parseFloat(p.price);
+  }
+  if (Array.isArray(p.prices) && p.prices.length > 0) {
+    const retail = p.prices.find((pr: any) => String(pr?.priceType).toUpperCase() === "RETAIL");
+    if (retail && retail.price != null && !isNaN(Number(retail.price)) && Number(retail.price) > 0) {
+      return Number(retail.price);
+    }
+    const anyValid = p.prices.find((pr: any) => pr?.price != null && !isNaN(Number(pr.price)) && Number(pr.price) > 0);
+    if (anyValid) {
+      return Number(anyValid.price);
+    }
+  }
+  if (p.retailPrice != null && !isNaN(Number(p.retailPrice)) && Number(p.retailPrice) > 0) {
+    return Number(p.retailPrice);
+  }
+  if (p.costPrice != null && !isNaN(Number(p.costPrice)) && Number(p.costPrice) > 0) {
+    return Number(p.costPrice);
+  }
+  return 0;
+}
+
 export function mapProductRecord(record: unknown, index = 0): ProductRecord {
   const item = (record || {}) as UnknownRecord;
+  const resolvedPrice = extractProductPrice(item);
 
   return {
     id: toStringValue(item.id, `product-${index + 1}`),
@@ -206,7 +236,7 @@ export function mapProductRecord(record: unknown, index = 0): ProductRecord {
     saleable: toBooleanValue(item.saleable, false),
     active: toBooleanValue(item.active, true),
     isSerialManaged: toBooleanValue(item.isSerialManaged ?? item.serialManaged ?? item.serialTracked, false),
-    price: toStringValue(item.price),
+    price: toStringValue(item.price ?? (resolvedPrice > 0 ? resolvedPrice : "")),
     costPrice: toStringValue(item.costPrice),
     warehouse: readEntityLabel(item.warehouse ?? item.warehouseId),
     warehouseId: readEntityValue(item.warehouse ?? item.warehouseId, ["id"]),

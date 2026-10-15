@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
+import { ChevronDown, Filter, Plus, Search, User, Users, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
@@ -36,14 +36,30 @@ const columns: Column<RestaurantOrderFormData>[] = [
     ),
   },
   {
-    header: "Table/Customer",
+    header: "Table / Customer",
     key: "customer",
-    render: (record) => (
-      <div className="flex flex-col">
-        <span className="text-slate-700 font-medium">{record.tableNumber ? `Table ${record.tableNumber}` : "No Table"}</span>
-        <span className="text-[11px] text-slate-500">{formatValue(record.customer || "Walk-in")}</span>
-      </div>
-    ),
+    render: (record) => {
+      const custName = (record as any).customerName || record.customer;
+      const isWalkIn = !custName || custName === "Walk-in" || custName === "Walk-in Customer";
+      return (
+        <div className="flex flex-col gap-0.5">
+          <span className="text-slate-800 font-semibold text-xs">
+            {record.tableNumber ? `Table ${record.tableNumber}` : "No Table"}
+          </span>
+          <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${isWalkIn ? "text-slate-500" : "text-blue-600 font-semibold"}`}>
+            {isWalkIn ? (
+              <>
+                <Users size={12} className="text-slate-400 shrink-0" /> Walk-in Customer
+              </>
+            ) : (
+              <>
+                <User size={12} className="text-blue-500 shrink-0" /> {custName}
+              </>
+            )}
+          </span>
+        </div>
+      );
+    },
   },
   {
     header: "Status",
@@ -63,7 +79,8 @@ function formatValue(value: string | number | boolean | undefined) {
 }
 
 function formatCurrency(value: number | undefined) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "BDT", maximumFractionDigits: 0 }).format(value ?? 0);
+  const num = Math.round(Number(value || 0));
+  return `৳${num}`;
 }
 
 function getStatusVariant(status: string) {
@@ -80,6 +97,7 @@ export default function RestaurantOrdersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [customerFilter, setCustomerFilter] = useState<"ALL" | "WALK_IN" | "REGISTERED">("ALL");
 
   const itemsPerPage = 10;
   const canCreate = true;
@@ -127,15 +145,31 @@ export default function RestaurantOrdersPage() {
     fetchOrders();
   }, [currentPage, itemsPerPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+  const goToManage = (mode: "create" | "edit" | "view", id?: number | string) => {
     const params = new URLSearchParams({ mode });
-    if (id) params.set("id", String(id));
+    if (id !== undefined && id !== null) params.set("id", String(id));
     router.push("/restaurant-pos/orders/manage?" + params.toString());
   };
 
+  const displayedData = React.useMemo(() => {
+    if (customerFilter === "WALK_IN") {
+      return data.filter((r: any) => {
+        const c = r.customerName || r.customer;
+        return !c || c === "Walk-in" || c === "Walk-in Customer";
+      });
+    }
+    if (customerFilter === "REGISTERED") {
+      return data.filter((r: any) => {
+        const c = r.customerName || r.customer;
+        return c && c !== "Walk-in" && c !== "Walk-in Customer";
+      });
+    }
+    return data;
+  }, [data, customerFilter]);
+
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
-      <div className="mb-10 flex items-center justify-between">
+      <div className="mb-8 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">Restaurant Orders</h1>
           <p className="text-xs font-medium text-slate-500">Manage dining, takeaway, and pre-orders.</p>
@@ -169,7 +203,30 @@ export default function RestaurantOrdersPage() {
         )}
       </div>
 
-      
+      {/* Customer Filter Tabs */}
+      <div className="mb-6 flex items-center gap-2">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Customer:</span>
+        {(
+          [
+            { key: "ALL", label: "All Customers" },
+            { key: "WALK_IN", label: "Walk-in Only" },
+            { key: "REGISTERED", label: "Fixed Customers (DB)" },
+          ] as const
+        ).map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            onClick={() => setCustomerFilter(tab.key)}
+            className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition-all ${
+              customerFilter === tab.key
+                ? "bg-slate-900 text-white shadow-sm"
+                : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
 
       {loading ? (
         <div className="py-5">
@@ -179,16 +236,16 @@ export default function RestaurantOrdersPage() {
         </div>
       ) : (
         <DataTable
-          columns={columns}
-          data={data}
+          columns={columns as any}
+          data={displayedData as any}
           currentPage={currentPage}
           totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
-          onDelete={canDelete ? (record) => console.log("Delete", record) : undefined}
-          onView={(record) => goToManage("view", record.id)}
+          onEdit={canEdit ? (record: any) => goToManage("edit", record.id) : undefined}
+          onDelete={canDelete ? (record: any) => console.log("Delete", record) : undefined}
+          onView={(record: any) => goToManage("view", record.id)}
         />
       )}
     </div>

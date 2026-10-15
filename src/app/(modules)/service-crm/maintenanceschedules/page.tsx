@@ -22,13 +22,18 @@ const getColumns = (registeredProductMap: Record<string, string>): Column<Mainte
   {
     header: "Registered Product",
     key: "product",
-    render: (record) => (
-      <span className="text-slate-600">
-        {registeredProductMap[String(record.registeredProductId ?? record.registeredProduct?.id ?? "")]
-          || record.registeredProduct?.serialNumber
-          || (record.registeredProductId ? `Registered Product #${record.registeredProductId}` : "—")}
-      </span>
-    ),
+    render: (record) => {
+      const prodId = String(record.registeredProductId ?? record.registeredProduct?.id ?? "");
+      const mapLabel = registeredProductMap[prodId];
+      const prodName = record.registeredProduct?.productName || record.registeredProduct?.product?.name;
+      const sn = record.registeredProduct?.serialNumber;
+      const label = mapLabel || (prodName ? `${prodName}${sn ? ` [SN: ${sn}]` : ""}` : (sn ? `SN: ${sn}` : (prodId ? `Product #${prodId}` : "—")));
+      return (
+        <span className="font-medium text-slate-700">
+          {label}
+        </span>
+      );
+    },
   },
   {
     header: "Scheduled Date",

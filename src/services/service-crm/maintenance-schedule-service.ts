@@ -45,6 +45,10 @@ export async function fetchMaintenanceSchedules(): Promise<MaintenanceScheduleRe
 }
 
 export async function getMaintenanceScheduleById(id: string | number): Promise<MaintenanceScheduleRecord> {
+  const result = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+  if (result.success && result.data) {
+    return result.data as MaintenanceScheduleRecord;
+  }
   const records = await fetchMaintenanceSchedules();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Maintenance schedule not found in the current API response");

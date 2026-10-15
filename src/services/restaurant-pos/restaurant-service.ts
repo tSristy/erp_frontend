@@ -54,8 +54,8 @@ export const createRestaurantPayment = (id: number): RestaurantPaymentFormData =
 });
 
 export const emptyRestaurantFormData = (type: RestaurantTransactionType = "SALES"): RestaurantOrderFormData => ({
-  orderNo: `ORD-${Math.floor(Math.random() * 10000)}`,
-  orderDate: new Date().toISOString().split('T')[0],
+  orderNo: "",
+  orderDate: "",
   customer: "",
   warehouse: "3",
   status: "NEW",
@@ -103,7 +103,7 @@ let mockRestaurantOrders: RestaurantOrderFormData[] = [
     id: 101,
     orderNo: "ORD-101",
     customer: "1",
-    status: "OPEN",
+    status: "NEW",
     orderType: "DINE_IN",
     tableNumber: "T2",
     totalAmount: 15,
@@ -116,7 +116,7 @@ let mockRestaurantOrders: RestaurantOrderFormData[] = [
     id: 102,
     orderNo: "ORD-102",
     customer: "1",
-    status: "OPEN",
+    status: "NEW",
     orderType: "DINE_IN",
     tableNumber: "T5",
     totalAmount: 24,

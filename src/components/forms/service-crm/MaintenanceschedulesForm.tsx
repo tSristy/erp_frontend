@@ -70,18 +70,32 @@ export default function MaintenanceschedulesForm({
         const record = await getMaintenanceScheduleById(id);
 
         if (!cancelled) {
+          const prodId = record.registeredProductId ?? record.registeredProduct?.id;
           setFormData({
             registeredProductId:
-              (record.registeredProductId ?? record.registeredProduct?.id) == null
-                ? ""
-                : String(
-                  record.registeredProductId ?? record.registeredProduct?.id,
-                ),
+              prodId == null ? "" : String(prodId),
             scheduledDate: record.scheduledDate || "",
             maintenanceType: record.maintenanceType || "",
             status: record.status || "SCHEDULED",
             notes: record.notes || "",
           });
+
+          if (prodId != null) {
+            const sn = record.registeredProduct?.serialNumber
+              ? ` [SN: ${record.registeredProduct.serialNumber}]`
+              : "";
+            const pName =
+              record.registeredProduct?.productName ||
+              record.registeredProduct?.product?.name ||
+              `Product #${prodId}`;
+            const label = `${pName}${sn}`;
+            setProductOptions((prev) => {
+              if (prev.some((opt) => String(opt.value) === String(prodId))) {
+                return prev;
+              }
+              return [{ value: String(prodId), label }, ...prev];
+            });
+          }
         }
       } catch (err) {
         if (!cancelled) {
@@ -115,8 +129,6 @@ export default function MaintenanceschedulesForm({
   };
 
   const handleSave = async () => {
-    if (isViewMode) return;
-
     if (!formData.maintenanceType.trim()) {
       setError("Maintenance Type is required");
       return;
@@ -131,10 +143,12 @@ export default function MaintenanceschedulesForm({
     setError("");
 
     try {
+      const prodId = formData.registeredProductId
+        ? Number(formData.registeredProductId)
+        : null;
       const payload: MaintenanceScheduleFormData = {
-        registeredProductId: formData.registeredProductId
-          ? Number(formData.registeredProductId)
-          : null,
+        registeredProductId: prodId,
+        registeredProduct: prodId ? { id: prodId } : null,
         scheduledDate: formData.scheduledDate,
         maintenanceType: formData.maintenanceType,
         status: formData.status as MaintenanceScheduleFormData["status"],
@@ -239,6 +253,8 @@ export default function MaintenanceschedulesForm({
                     value={formData.registeredProductId}
                     onChange={handleChange}
                     disabled={loadingOptions}
+                    options={productOptions}
+                    placeholder="Select a Product..."
                     className={inputClasses}
                   >
                     <option value="">Select a Product...</option>

@@ -9,6 +9,7 @@ export interface RestaurantOrderDetailFormData {
   quantity: number;
   unitPrice: number;
   lineTotal: number;
+  status?: string;
 }
 
 export interface RestaurantPaymentFormData {
@@ -24,7 +25,8 @@ export interface RestaurantOrderFormData {
   orderDate: string;
   eventDateTime?: string; // For PRE_ORDER
   tableNumber?: string;
-  waiterId?: string;
+  waiterId?: string | number;
+  waiterName?: string;
   customer?: string;
   warehouse: string;
   status: RestaurantOrderStatus;

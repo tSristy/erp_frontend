@@ -13,7 +13,7 @@ export default function RestaurantPosDashboard() {
   useEffect(() => {
     const orders = getMockRestaurantOrders();
     const paid = orders.filter(o => o.status === "PAID");
-    const active = orders.filter(o => o.status === "OPEN" || o.status === "KOT_SENT" || o.status === "SERVED");
+    const active = orders.filter(o => o.status === "NEW" || o.status === "KOT_SENT" || o.status === "SERVED");
     const kds = orders.filter(o => o.status === "KOT_SENT");
     
     const total = paid.reduce((sum, o) => sum + o.totalAmount, 0);
