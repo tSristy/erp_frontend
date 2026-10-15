@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { Loader2, PackageCheck, Save, Settings2, Undo2 } from "lucide-react";
 import type { RegisteredProductFormData } from "@/types/service-crm/registered-product";
 import { createRegisteredProduct, getRegisteredProductById, updateRegisteredProduct } from "@/services/service-crm/registered-product-service";
-import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 
 const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
@@ -20,7 +20,37 @@ type RegisteredProductsFormProps = {
 type SelectOption = {
   value: string;
   label: string;
+  sku?: string;
 };
+
+function formatVariantOptions(variants: any[]): SelectOption[] {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+      sku: v.sku || "",
+    };
+  });
+}
 
 export default function RegisteredproductsForm({
   mode = "create",
@@ -31,6 +61,8 @@ export default function RegisteredproductsForm({
 
   const [formData, setFormData] = useState({
     productId: "",
+    variantId: "",
+    variantSku: "",
     customerId: "",
     serialNumber: "",
     purchaseDate: "",
@@ -39,24 +71,38 @@ export default function RegisteredproductsForm({
   });
   const [productOptions, setProductOptions] = useState<SelectOption[]>([]);
   const [customerOptions, setCustomerOptions] = useState<SelectOption[]>([]);
+  const [variantsMap, setVariantsMap] = useState<Record<string, SelectOption[]>>({});
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const loadVariantsForProduct = async (productId: string): Promise<SelectOption[]> => {
+    if (!productId) return [];
+    try {
+      const prod = await getProductById(productId);
+      const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
+      setVariantsMap((prev) => ({ ...prev, [productId]: opts }));
+      return opts;
+    } catch (err) {
+      console.error("Failed to load variants for product", productId, err);
+      return [];
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadOptions() {
       try {
-        const [products, partners] = await Promise.all([
+        const [products, customers] = await Promise.all([
           fetchProductOptions(),
-          fetchBusinessPartnerOptions(),
+          fetchBusinessPartnerOptions("CUSTOMER"),
         ]);
 
         if (!cancelled) {
           setProductOptions(products);
-          setCustomerOptions(partners);
+          setCustomerOptions(customers);
         }
       } catch (err) {
         console.error("Failed to load registered product options", err);
@@ -86,11 +132,24 @@ export default function RegisteredproductsForm({
         const record = await getRegisteredProductById(id);
 
         if (!cancelled) {
+          const prodId =
+            (record.productId ?? record.product?.id) == null
+              ? ""
+              : String(record.productId ?? record.product?.id);
+          const varId =
+            (record.variantId ?? record.variant?.id) == null
+              ? ""
+              : String(record.variantId ?? record.variant?.id);
+          const varSku = record.variantSku ?? record.variant?.sku ?? "";
+
+          if (prodId) {
+            await loadVariantsForProduct(prodId);
+          }
+
           setFormData({
-            productId:
-              (record.productId ?? record.product?.id) == null
-                ? ""
-                : String(record.productId ?? record.product?.id),
+            productId: prodId,
+            variantId: varId,
+            variantSku: varSku,
             customerId:
               (record.customerId ?? record.customer?.id) == null
                 ? ""
@@ -130,6 +189,42 @@ export default function RegisteredproductsForm({
     }));
   };
 
+  const handleProductChange = async (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const newProductId = event.target.value;
+    setFormData((previous) => ({
+      ...previous,
+      productId: newProductId,
+      variantId: "",
+      variantSku: "",
+    }));
+    if (newProductId) {
+      await loadVariantsForProduct(newProductId);
+    }
+  };
+
+  const productVariants = variantsMap[formData.productId] || [];
+  const currentVariant = String(formData.variantId || "");
+  const shouldShowVariant = productVariants.length > 0 || Boolean(currentVariant);
+
+  const variantOptions = [...productVariants];
+  if (currentVariant && !variantOptions.some((o) => o.value === currentVariant)) {
+    variantOptions.unshift({
+      value: currentVariant,
+      label: formData.variantSku ? `${formData.variantSku} (Variant #${currentVariant})` : `Variant #${currentVariant}`,
+      sku: formData.variantSku || "",
+    });
+  }
+
+  const handleVariantChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
+    const newVariantId = event.target.value;
+    const matched = variantOptions.find((v) => v.value === newVariantId);
+    setFormData((previous) => ({
+      ...previous,
+      variantId: newVariantId,
+      variantSku: matched?.sku || "",
+    }));
+  };
+
   const handleSave = async () => {
     if (!formData.serialNumber.trim()) {
       setError("Serial Number is required");
@@ -140,12 +235,21 @@ export default function RegisteredproductsForm({
     setError("");
 
     try {
+      const pId = formData.productId ? Number(formData.productId) : null;
+      const cId = formData.customerId ? Number(formData.customerId) : null;
+      const vId = formData.variantId ? Number(formData.variantId) : null;
+
       const payload: RegisteredProductFormData = {
-        productId: formData.productId ? Number(formData.productId) : null,
-        customerId: formData.customerId ? Number(formData.customerId) : null,
+        productId: pId,
+        product: pId ? { id: pId } : null,
+        customerId: cId,
+        customer: cId ? { id: cId } : null,
+        variantId: vId,
+        variant: vId ? { id: vId } : null,
+        variantSku: formData.variantSku || undefined,
         serialNumber: formData.serialNumber,
-        purchaseDate: formData.purchaseDate,
-        warrantyExpiryDate: formData.warrantyExpiryDate,
+        purchaseDate: formData.purchaseDate || "",
+        warrantyExpiryDate: formData.warrantyExpiryDate || "",
         status: formData.status as RegisteredProductFormData["status"],
       };
 
@@ -156,6 +260,7 @@ export default function RegisteredproductsForm({
       }
 
       router.push("/service-crm/registeredproducts");
+      router.refresh();
     } catch (err) {
       console.error(err);
       setError(
@@ -229,7 +334,7 @@ export default function RegisteredproductsForm({
                     Product Registration
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Link a product to its customer, serial number and warranty dates.
+                    Link a product and its variant to a customer, serial number and warranty dates.
                   </p>
                 </div>
               </div>
@@ -249,12 +354,26 @@ export default function RegisteredproductsForm({
                   label="Product"
                   name="productId"
                   value={formData.productId}
-                  onChange={handleChange}
+                  onChange={handleProductChange}
                   disabled={loadingOptions}
                   placeholder="Select Product..."
                   searchable
                   options={productOptions}
                 />
+
+                {shouldShowVariant && (
+                  <div className="md:col-span-2">
+                    <SelectField
+                      label="Variant"
+                      name="variantId"
+                      value={formData.variantId}
+                      onChange={handleVariantChange}
+                      placeholder="Select Variant..."
+                      searchable={false}
+                      options={variantOptions}
+                    />
+                  </div>
+                )}
 
                 <div className="md:col-span-2">
                   <label className={labelClasses}>Serial Number / VIN</label>
@@ -345,7 +464,6 @@ function SelectField({
   disabled,
   placeholder,
   options,
-
   searchable,
 }: SelectFieldProps) {
   return (

@@ -242,7 +242,8 @@ export default function SearchableSelect({
 
       return (
         plainLabel === normalizedText ||
-        metaLabel === normalizedText
+        metaLabel === normalizedText ||
+        String(option.value).toLowerCase() === normalizedText
       );
     });
   };

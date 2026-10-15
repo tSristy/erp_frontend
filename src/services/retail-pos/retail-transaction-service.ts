@@ -43,6 +43,12 @@ export function createRetailDetail(id: number): RetailTransactionDetailFormData 
   return {
     id,
     product: "",
+    variant: "",
+    variantId: "",
+    variantSku: "",
+    isSerialManaged: false,
+    serialNumbers: [],
+    serialNo: "",
     quantity: 1,
     unitPrice: 0,
     discounts: [],
@@ -63,7 +69,8 @@ export const emptyRetailSalesFormData: RetailTransactionFormData = {
   transactionNo: "",
   transactionDate: new Date().toISOString().slice(0, 10),
   customer: WALK_IN_CUSTOMER,
-  walkInCustomerName: "",
+  customerName: "Walk-in Customer",
+  walkInCustomerName: "Walk-in Customer",
   walkInCustomerPhone: "",
   warehouse: "",
   status: "COMPLETED",
@@ -355,6 +362,11 @@ function mapDetail(record: unknown, index = 0): RetailTransactionDetailFormData 
     item.originalTransactionDetail ??
     item.sourceDetail ??
     item.baseLine;
+  const variant = item.variant ?? item.productVariant ?? item.variantId;
+  const variantId = readEntityValue(variant, ["id"]) || (item.variantId ? String(item.variantId) : "");
+  const variantSku = toStringValue(
+    item.variantSku ?? (variant && typeof variant === "object" ? (variant as UnknownRecord).sku : ""),
+  );
   const soldQuantity = toNumberValue(
     item.soldQuantity ?? item.originalQuantity ?? item.referenceQuantity,
     0,
@@ -367,6 +379,24 @@ function mapDetail(record: unknown, index = 0): RetailTransactionDetailFormData 
     item.availableQuantity ?? item.remainingQuantity,
     Math.max(0, soldQuantity - alreadyReturnedQuantity),
   );
+
+  const rawSerialNumbers = readCollection(item, ["serialNumbers", "serials", "serialNos"]);
+  const serialNo = toStringValue(item.serialNo ?? item.serialNumber ?? item.serial);
+  const serialNumbers = rawSerialNumbers.length
+    ? rawSerialNumbers.map((s) => String(s).trim()).filter(Boolean)
+    : (serialNo ? [serialNo] : []);
+  const isSerialManaged = Boolean(
+    item.isSerialManaged ??
+      item.serialManaged ??
+      item.serialTracked ??
+      (product && typeof product === "object"
+        ? (product as UnknownRecord).isSerialManaged ??
+          (product as UnknownRecord).serialManaged ??
+          (product as UnknownRecord).serialTracked
+        : false) ??
+      (serialNumbers.length > 0),
+  );
+  const calculatedLineTotal = Math.max(0, grossAmount - calculateDiscountTotal(discounts));
 
   return {
     id: apiId ?? index + 1,
@@ -384,13 +414,19 @@ function mapDetail(record: unknown, index = 0): RetailTransactionDetailFormData 
     product: readEntityValue(product ?? item.productId, ["id"]),
     productName: readEntityLabel(product),
     productSku: readEntityValue(product, ["sku", "code"]),
+    variant: variantId,
+    variantId,
+    variantSku,
+    isSerialManaged,
+    serialNumbers,
+    serialNo: serialNo || serialNumbers[0] || "",
     quantity,
     soldQuantity: soldQuantity || undefined,
     alreadyReturnedQuantity: alreadyReturnedQuantity || undefined,
     availableQuantity: availableQuantity || soldQuantity || undefined,
     unitPrice,
     discounts,
-    lineTotal: explicitLineTotal ?? 0,
+    lineTotal: explicitLineTotal !== undefined ? explicitLineTotal : calculatedLineTotal,
   };
 }
 
@@ -428,21 +464,44 @@ type RetailFinancialSummary = {
 
 function getExplicitRetailFinancials(item: UnknownRecord): RetailFinancialSummary {
   return {
-    subtotal: readOptionalNumber(item.subTotal, item.subtotal) ?? 0,
+    subtotal:
+      readOptionalNumber(
+        item.subTotal,
+        item.subtotal,
+        item.sub_total,
+        item.grossTotal,
+        item.grossAmount,
+      ) ?? 0,
     discountTotal:
       readOptionalNumber(
         item.discountTotal,
         item.discountAmount,
         item.totalDiscount,
+        item.globalDiscount,
+        item.discount,
       ) ?? 0,
     grandTotal:
       readOptionalNumber(
         item.grandTotal,
         item.totalAmount,
+        item.total,
         item.netAmount,
+        item.netTotal,
       ) ?? 0,
-    amountPaid: readOptionalNumber(item.amountPaid, item.paidAmount) ?? 0,
-    amountDue: readOptionalNumber(item.amountDue, item.dueAmount) ?? 0,
+    amountPaid:
+      readOptionalNumber(
+        item.amountPaid,
+        item.paidAmount,
+        item.paid,
+        item.receivedAmount,
+      ) ?? 0,
+    amountDue:
+      readOptionalNumber(
+        item.amountDue,
+        item.dueAmount,
+        item.due,
+        item.balance,
+      ) ?? 0,
   };
 }
 
@@ -454,7 +513,9 @@ export function mapRetailTransactionRecord(record: unknown, index = 0): RetailTr
   const details = rawDetails.map(mapDetail);
   const financials = getExplicitRetailFinancials(item);
   const transactionType = mapTransactionType(item);
-  const walkInName = toStringValue(item.walkInCustomerName ?? item.customerName);
+  const walkInName = toStringValue(
+    item.walkInCustomerName ?? item.customerName ?? item.clientName,
+  );
   const customerLabel = readEntityLabel(customer, walkInName || "Walk-in Customer");
   const referenceTransaction =
     item.referenceTransaction ??
@@ -462,6 +523,16 @@ export function mapRetailTransactionRecord(record: unknown, index = 0): RetailTr
     item.referenceSale ??
     item.salesTransaction ??
     item.baseTransaction;
+
+  const detailSubtotal = details.reduce(
+    (sum, d) => sum + (d.lineTotal || calculateRetailLineTotal(d)),
+    0,
+  );
+  const grandTotal =
+    financials.grandTotal > 0
+      ? financials.grandTotal
+      : Math.max(0, (financials.subtotal || detailSubtotal) - financials.discountTotal);
+  const paidAmount = financials.amountPaid > 0 ? financials.amountPaid : grandTotal;
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -485,9 +556,9 @@ export function mapRetailTransactionRecord(record: unknown, index = 0): RetailTr
     warehouseName: readEntityLabel(warehouse),
     status: toStringValue(item.status, "COMPLETED"),
     transactionType,
-    totalAmount: financials.grandTotal,
+    totalAmount: grandTotal,
     discountAmount: financials.discountTotal,
-    paidAmount: financials.amountPaid,
+    paidAmount,
     itemCount: details.length,
   };
 }
@@ -499,16 +570,80 @@ export function mapRetailTransactionToFormData(record: unknown): RetailTransacti
   const rawDetails = readCollection(item, ["details", "transactionDetails", "lines", "items"]);
   const rawPayments = readCollection(item, ["payments", "transactionPayments", "paymentDetails"]);
   const details = rawDetails.length ? rawDetails.map(mapDetail) : [createRetailDetail(1)];
-  const payments = rawPayments.length ? rawPayments.map(mapPayment) : [createRetailPayment(1)];
   const financials = getExplicitRetailFinancials(item);
+
+  let payments = rawPayments.length ? rawPayments.map(mapPayment) : [];
+  if (payments.length === 0 || payments.every((p) => p.amount === 0)) {
+    const fallbackPaid = financials.amountPaid || financials.grandTotal;
+    if (fallbackPaid > 0) {
+      payments = [
+        {
+          id: 1,
+          paymentMode: toStringValue(item.paymentMode ?? item.paymentType, "CASH"),
+          amount: fallbackPaid,
+          referenceNumber: toStringValue(item.referenceNumber ?? item.referenceNo),
+        },
+      ];
+    } else if (payments.length === 0) {
+      payments = [createRetailPayment(1)];
+    }
+  }
+
   const transactionType = mapTransactionType(item);
-  const customerId = readEntityValue(customer ?? item.customerId, ["id"]);
+
+  // Extract customer name and phone from all possible backend property paths
+  const rawCustomerName = toStringValue(
+    item.walkInCustomerName ??
+      item.customerName ??
+      item.clientName ??
+      (customer && typeof customer === "object" ? (customer as UnknownRecord).name : ""),
+  );
+  const rawCustomerPhone = toStringValue(
+    item.contactNo ??
+      item.customerPhone ??
+      item.walkInCustomerPhone ??
+      item.phone ??
+      item.mobile ??
+      item.contactNumber ??
+      (customer && typeof customer === "object" ? (customer as UnknownRecord).phone : ""),
+  );
+
+  const rawCustomerId = readEntityValue(customer ?? item.customerId, ["id"]);
+  const customerLabel = readEntityLabel(customer);
+  const isWalkIn =
+    !rawCustomerId ||
+    rawCustomerId === "0" ||
+    rawCustomerId === WALK_IN_CUSTOMER ||
+    customerLabel.toLowerCase().includes("walk-in") ||
+    Boolean(item.walkInCustomerName) ||
+    Boolean(item.walkInCustomerPhone);
+
+  const customerId = isWalkIn ? WALK_IN_CUSTOMER : rawCustomerId;
+
   const referenceTransaction =
     item.referenceTransaction ??
     item.originalTransaction ??
     item.referenceSale ??
     item.salesTransaction ??
     item.baseTransaction;
+
+  // Calculate fallbacks so totals are never 0 when line items exist
+  const detailSubtotal = details.reduce(
+    (sum, d) => sum + (d.lineTotal || calculateRetailLineTotal(d)),
+    0,
+  );
+  const finalSubtotal = financials.subtotal > 0 ? financials.subtotal : detailSubtotal;
+  const finalDiscount = financials.discountTotal > 0 ? financials.discountTotal : 0;
+  const finalTotal =
+    financials.grandTotal > 0
+      ? financials.grandTotal
+      : Math.max(0, finalSubtotal - finalDiscount);
+  const paymentPaid = payments.reduce((sum, p) => sum + p.amount, 0);
+  const finalPaid = financials.amountPaid > 0 ? financials.amountPaid : paymentPaid;
+  const finalDue =
+    financials.amountDue > 0
+      ? financials.amountDue
+      : Math.max(0, finalTotal - finalPaid);
 
   return {
     id: toOptionalNumber(item.id),
@@ -526,21 +661,21 @@ export function mapRetailTransactionToFormData(record: unknown): RetailTransacti
       toStringValue(
         item.referenceTransactionNo ?? item.originalTransactionNo ?? item.referenceSaleNo,
       ),
-    customer: customerId || WALK_IN_CUSTOMER,
-    customerName: readEntityLabel(customer),
+    customer: customerId,
+    customerName: customerLabel || rawCustomerName || "Walk-in Customer",
     customerCode: readEntityValue(customer, ["code"]),
-    walkInCustomerName: toStringValue(item.walkInCustomerName ?? (!customerId ? item.customerName : "")),
-    walkInCustomerPhone: toStringValue(item.walkInCustomerPhone ?? item.customerPhone),
+    walkInCustomerName: rawCustomerName,
+    walkInCustomerPhone: rawCustomerPhone,
     warehouse: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     warehouseName: readEntityLabel(warehouse),
     warehouseCode: readEntityValue(warehouse, ["code"]),
     status: toStringValue(item.status, "COMPLETED"),
     transactionType,
-    subTotal: financials.subtotal,
-    totalAmount: financials.grandTotal,
-    discountAmount: financials.discountTotal,
-    amountPaid: financials.amountPaid,
-    amountDue: financials.amountDue,
+    subTotal: finalSubtotal,
+    totalAmount: finalTotal,
+    discountAmount: finalDiscount,
+    amountPaid: finalPaid,
+    amountDue: finalDue,
     details,
     payments,
   };
@@ -564,16 +699,10 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     throw new Error("Select a valid backend Customer.");
   }
 
-  if (
-    formData.customer === WALK_IN_CUSTOMER &&
-    !formData.walkInCustomerName.trim() &&
-    !formData.walkInCustomerPhone.trim()
-  ) {
-    throw new Error("Enter the walk-in customer name or phone number.");
-  }
-
   const details = formData.details.map((detail, index) => {
     const productId = toOptionalNumber(detail.product);
+    const variantId = toOptionalNumber(detail.variantId || detail.variant);
+    const variantReference = variantId ? { id: variantId } : undefined;
     const quantity = toNumberValue(detail.quantity);
     const unitPrice = toNumberValue(detail.unitPrice);
 
@@ -597,10 +726,21 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
         amount: Math.max(0, toNumberValue(discount.discountAmount)),
       }));
 
+    const serialNumbers = Array.isArray(detail.serialNumbers)
+      ? detail.serialNumbers.map((s) => String(s).trim()).filter(Boolean)
+      : (detail.serialNo ? [String(detail.serialNo).trim()] : []);
+    const serialNo = serialNumbers[0] || toOptionalString(detail.serialNo);
+
     return cleanPayload({
       id: detail.apiId,
       product: { id: productId },
       productId,
+      variant: variantReference,
+      variantId,
+      variantSku: toOptionalString(detail.variantSku),
+      serialNumbers: serialNumbers.length ? serialNumbers : undefined,
+      serialNo,
+      serialNumber: serialNo,
       quantity,
       qty: quantity,
       unitPrice,
@@ -642,21 +782,26 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     );
   }
 
+  const walkInName = toOptionalString(formData.walkInCustomerName) || "Walk-in Customer";
+  const resolvedCustomerName =
+    formData.customer === WALK_IN_CUSTOMER
+      ? walkInName
+      : toOptionalString(formData.customerName || formData.walkInCustomerName) || walkInName;
+  const resolvedCustomerPhone = toOptionalString(formData.walkInCustomerPhone);
+
   return cleanPayload({
+    id: toOptionalNumber(formData.id),
     type: "SALES",
     transactionType: "SALES",
     transactionNo: toOptionalString(formData.transactionNo),
     transactionDate: formData.transactionDate,
     customer: customerId ? { id: customerId } : undefined,
     customerId,
-    walkInCustomerName:
-      formData.customer === WALK_IN_CUSTOMER
-        ? toOptionalString(formData.walkInCustomerName)
-        : undefined,
-    walkInCustomerPhone:
-      formData.customer === WALK_IN_CUSTOMER
-        ? toOptionalString(formData.walkInCustomerPhone)
-        : undefined,
+    customerName: resolvedCustomerName,
+    customerPhone: resolvedCustomerPhone,
+    contactNo: resolvedCustomerPhone,
+    walkInCustomerName: formData.customer === WALK_IN_CUSTOMER ? walkInName : toOptionalString(formData.walkInCustomerName),
+    walkInCustomerPhone: resolvedCustomerPhone,
     warehouse: { id: warehouseId },
     warehouseId,
     subTotal: totals.subtotal,
@@ -712,6 +857,12 @@ export function createRetailReturnFromSale(
       product: detail.product,
       productName: detail.productName,
       productSku: detail.productSku,
+      variant: detail.variant,
+      variantId: detail.variantId,
+      variantSku: detail.variantSku,
+      isSerialManaged: detail.isSerialManaged,
+      serialNumbers: detail.serialNumbers ? [...detail.serialNumbers] : [],
+      serialNo: detail.serialNo || "",
       quantity: 0,
       soldQuantity,
       alreadyReturnedQuantity: 0,
@@ -771,6 +922,12 @@ export function hydrateRetailReturnFromReference(
       sourceDetailId: detail.sourceDetailId ?? original.apiId,
       productName: detail.productName || original.productName,
       productSku: detail.productSku || original.productSku,
+      variant: detail.variant || original.variant,
+      variantId: detail.variantId || original.variantId,
+      variantSku: detail.variantSku || original.variantSku,
+      isSerialManaged: detail.isSerialManaged ?? original.isSerialManaged,
+      serialNumbers: detail.serialNumbers?.length ? detail.serialNumbers : original.serialNumbers,
+      serialNo: detail.serialNo || original.serialNo,
       soldQuantity,
       alreadyReturnedQuantity: detail.alreadyReturnedQuantity ?? 0,
       availableQuantity:
@@ -824,6 +981,8 @@ export function buildRetailReturnPayload(
 
   const details = selectedDetails.map((detail, index) => {
     const productId = toOptionalNumber(detail.product);
+    const variantId = toOptionalNumber(detail.variantId || detail.variant);
+    const variantReference = variantId ? { id: variantId } : undefined;
     const sourceDetailId = toOptionalNumber(detail.sourceDetailId);
     const quantity = toNumberValue(detail.quantity);
     const soldQuantity = Math.max(0, toNumberValue(detail.soldQuantity));
@@ -862,6 +1021,8 @@ export function buildRetailReturnPayload(
       originalTransactionDetailId: sourceDetailId,
       product: { id: productId },
       productId,
+      variant: variantReference,
+      variantId,
       quantity,
       qty: quantity,
       unitPrice,
@@ -1008,6 +1169,7 @@ export async function fetchRetailSalesDependencies(): Promise<RetailSalesDepende
       price: toNumberValue(product.price),
       sku: product.sku,
       productType: product.productType,
+      isSerialManaged: Boolean(product.isSerialManaged),
       disabled,
     };
   });

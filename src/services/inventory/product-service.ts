@@ -205,6 +205,7 @@ export function mapProductRecord(record: unknown, index = 0): ProductRecord {
     purchasable: toBooleanValue(item.purchasable, false),
     saleable: toBooleanValue(item.saleable, false),
     active: toBooleanValue(item.active, true),
+    isSerialManaged: toBooleanValue(item.isSerialManaged ?? item.serialManaged ?? item.serialTracked, false),
     price: toStringValue(item.price),
     costPrice: toStringValue(item.costPrice),
     warehouse: readEntityLabel(item.warehouse ?? item.warehouseId),
@@ -224,7 +225,7 @@ export function mapProductToFormData(record: unknown): ProductFormData {
     baseUom: readEntityValue(item.baseUom ?? item.uom ?? item.unitOfMeasure ?? item.baseUomId, ["id"]),
     costingMethod: toStringValue(item.costingMethod),
     isBatchManaged: toBooleanValue(item.isBatchManaged ?? item.batchManaged, false),
-    isSerialManaged: toBooleanValue(item.isSerialManaged ?? item.serialManaged, false),
+    isSerialManaged: toBooleanValue(item.isSerialManaged ?? item.serialManaged ?? item.serialTracked, false),
     inventoryItem: toBooleanValue(item.inventoryItem, true),
     purchasable: toBooleanValue(item.purchasable, false),
     saleable: toBooleanValue(item.saleable, false),
@@ -380,7 +381,7 @@ export function buildProductPayload(formData: ProductFormData): ProductPayload {
       childProduct: toEntityReference(b.childProduct),
       quantity: toNullableNumber(b.quantity),
     })),
-  });
+  }) as unknown as ProductPayload;
 }
 
 export async function fetchProducts(params: FetchProductParams = {}): Promise<InventoryListResponse<ProductRecord>> {

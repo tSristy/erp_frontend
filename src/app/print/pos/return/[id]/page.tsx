@@ -76,7 +76,15 @@ export default function PosReturnPrintPage() {
         <tbody className="divide-y divide-slate-200">
           {data.details?.map((item: any, idx: number) => (
             <tr key={idx}>
-              <td className="py-4 font-medium text-slate-900">{item.productName || item.product || "Unknown Product"}</td>
+              <td className="py-4 font-medium text-slate-900">
+                {item.productName || item.product || "Unknown Product"}
+                {item.variantSku ? <span className="text-xs text-slate-500 block">Variant: {item.variantSku}</span> : null}
+                {item.serialNumbers?.length ? (
+                  <span className="text-xs text-slate-500 block font-mono">SN: {item.serialNumbers.join(", ")}</span>
+                ) : item.serialNo ? (
+                  <span className="text-xs text-slate-500 block font-mono">SN: {item.serialNo}</span>
+                ) : null}
+              </td>
               <td className="py-4 text-right text-slate-700">{item.quantity}</td>
               <td className="py-4 text-right text-slate-700">{Number(item.unitPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
               <td className="py-4 text-right font-bold text-slate-900">{(item.quantity * (item.unitPrice || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>

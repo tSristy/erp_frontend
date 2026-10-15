@@ -3,9 +3,40 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Package, Plus, Save, ShoppingCart, Trash2, Undo2, UserRound, Warehouse, X } from "lucide-react";
+import { Barcode, CreditCard, Hash, Package, Plus, Save, ShoppingCart, Trash2, Undo2, UserRound, Warehouse, X } from "lucide-react";
 import type { RetailDiscountFormData, RetailSalesDependencies, RetailTransactionDetailFormData, RetailTransactionFormData, RetailTransactionPaymentFormData } from "@/types/retail-pos/retail-transaction";
 import { WALK_IN_CUSTOMER, calculateRetailLineTotal, calculateRetailSalesTotals, createRetailDetail, createRetailDiscount, createRetailPayment, createRetailSale, emptyRetailSalesFormData, fetchRetailSalesDependencies, getRetailTransactionById, retailPaymentModeOptions, updateRetailSale } from "@/services/retail-pos/retail-transaction-service";
+import { getProductById } from "@/services/inventory/product-service";
+import { getCurrentStockSerialNo } from "@/services/inventory/inventory-report-service";
+
+function formatVariantOptions(variants: any[]) {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+      sku: v.sku || "",
+    };
+  });
+}
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -61,11 +92,158 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
   const [formData, setFormData] = useState<RetailTransactionFormData>(cloneEmptyFormData());
   const [dependencies, setDependencies] = useState<RetailSalesDependencies>(emptyDependencies);
+  const [variantsMap, setVariantsMap] = useState<Record<string, { value: string; label: string; sku?: string }[]>>({});
+  const [serialManagedMap, setSerialManagedMap] = useState<Record<string, boolean>>({});
+  const [stockSerialsMap, setStockSerialsMap] = useState<Record<string, string[]>>({});
+  const [serialInputMap, setSerialInputMap] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [financialPreviewMode, setFinancialPreviewMode] = useState(mode === "create");
+  const [financialPreviewMode, setFinancialPreviewMode] = useState(true);
+
+  const loadStockSerials = async (warehouseId?: string) => {
+    if (!warehouseId) {
+      setStockSerialsMap({});
+      return;
+    }
+    try {
+      const data = await getCurrentStockSerialNo({ warehouseId: Number(warehouseId) });
+      const serialsByProduct: Record<string, string[]> = {};
+      if (Array.isArray(data)) {
+        for (const item of data) {
+          const serial = String(item.serialNo ?? item.serialNumber ?? item.serial ?? "").trim();
+          if (!serial) continue;
+          const pId = String(item.productId ?? item.product?.id ?? item.product_id ?? "");
+          if (pId) {
+            if (!serialsByProduct[pId]) serialsByProduct[pId] = [];
+            if (!serialsByProduct[pId].includes(serial)) serialsByProduct[pId].push(serial);
+          }
+          const pSku = String(item.sku ?? item.productSku ?? item.product?.sku ?? "").trim().toLowerCase();
+          if (pSku) {
+            if (!serialsByProduct[pSku]) serialsByProduct[pSku] = [];
+            if (!serialsByProduct[pSku].includes(serial)) serialsByProduct[pSku].push(serial);
+          }
+        }
+      }
+      setStockSerialsMap(serialsByProduct);
+    } catch (err) {
+      console.error("Failed to fetch warehouse stock serial numbers", err);
+    }
+  };
+
+  const loadVariantsForProducts = async (productIds: string[]) => {
+    const validIds = Array.from(new Set(productIds.filter(Boolean)));
+    if (validIds.length === 0) return;
+    try {
+      const results = await Promise.all(
+        validIds.map(async (productId) => {
+          try {
+            const prod = await getProductById(productId);
+            const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
+            const isSerial = Boolean(prod?.isSerialManaged);
+            return { productId, opts, isSerialManaged: isSerial };
+          } catch {
+            return { productId, opts: [], isSerialManaged: false };
+          }
+        })
+      );
+      setVariantsMap((prev) => {
+        const next = { ...prev };
+        for (const { productId, opts } of results) {
+          next[productId] = opts;
+        }
+        return next;
+      });
+      setSerialManagedMap((prev) => {
+        const next = { ...prev };
+        for (const { productId, isSerialManaged } of results) {
+          next[productId] = isSerialManaged;
+        }
+        return next;
+      });
+    } catch (err) {
+      console.error("Failed to load variants for products", productIds, err);
+    }
+  };
+
+  const loadVariantsForProduct = (productId: string) => {
+    if (!productId) return;
+    void loadVariantsForProducts([productId]);
+  };
+
+  const isDetailSerialManaged = (detail: RetailTransactionDetailFormData) => {
+    if (detail.isSerialManaged) return true;
+    if (detail.product && serialManagedMap[detail.product]) return true;
+    const option = dependencies.products.find((p) => p.value === detail.product);
+    if (option?.isSerialManaged) return true;
+    if (detail.serialNumbers && detail.serialNumbers.length > 0) return true;
+    if (Boolean(detail.serialNo)) return true;
+    return false;
+  };
+
+  const getAvailableStockSerials = (detail: RetailTransactionDetailFormData) => {
+    const byId = stockSerialsMap[detail.product] || [];
+    const bySku = detail.productSku ? stockSerialsMap[detail.productSku.toLowerCase()] || [] : [];
+    const allStock = Array.from(new Set([...byId, ...bySku]));
+    const alreadySelected = new Set((detail.serialNumbers || []).map((s) => s.toLowerCase()));
+    return allStock.filter((s) => !alreadySelected.has(s.toLowerCase()));
+  };
+
+  const addSerialsToDetail = (detailId: number, serialsToAdd: string[]) => {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const details = previous.details.map((detail) => {
+        if (detail.id !== detailId) return detail;
+        const currentSerials = detail.serialNumbers || [];
+        const currentSet = new Set(currentSerials.map((s) => s.toLowerCase()));
+        const nextSerials = [...currentSerials];
+        for (const s of serialsToAdd) {
+          const trimmed = s.trim();
+          if (trimmed && !currentSet.has(trimmed.toLowerCase())) {
+            currentSet.add(trimmed.toLowerCase());
+            nextSerials.push(trimmed);
+          }
+        }
+        const updatedQty = nextSerials.length > detail.quantity ? nextSerials.length : detail.quantity;
+        return {
+          ...detail,
+          serialNumbers: nextSerials,
+          serialNo: nextSerials[0] || "",
+          quantity: updatedQty,
+        };
+      });
+      return synchronizeTotals({ ...previous, details });
+    });
+  };
+
+  const removeSerialFromDetail = (detailId: number, serialToRemove: string) => {
+    setFinancialPreviewMode(true);
+    setFormData((previous) => {
+      const details = previous.details.map((detail) => {
+        if (detail.id !== detailId) return detail;
+        const currentSerials = detail.serialNumbers || [];
+        const nextSerials = currentSerials.filter(
+          (s) => s.toLowerCase() !== serialToRemove.toLowerCase(),
+        );
+        return {
+          ...detail,
+          serialNumbers: nextSerials,
+          serialNo: nextSerials[0] || "",
+        };
+      });
+      return synchronizeTotals({ ...previous, details });
+    });
+  };
+
+  const handleAddSerialInput = (detailId: number) => {
+    const input = (serialInputMap[detailId] || "").trim();
+    if (!input) return;
+    const parts = input.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+    if (parts.length === 0) return;
+    addSerialsToDetail(detailId, parts);
+    setSerialInputMap((prev) => ({ ...prev, [detailId]: "" }));
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -86,10 +264,22 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
           recordPromise,
         ]);
 
+        const pids = Array.from(
+          new Set((loadedRecord.details || []).map((d) => String(d.product)).filter(Boolean))
+        );
+        if (pids.length > 0) {
+          await loadVariantsForProducts(pids);
+        }
+
         if (cancelled) return;
         setDependencies(loadedDependencies);
-        setFinancialPreviewMode(mode === "create");
-        setFormData(mode === "create" ? synchronizeTotals(loadedRecord) : loadedRecord);
+        setFinancialPreviewMode(true);
+        const syncedRecord = synchronizeTotals(loadedRecord);
+        setFormData(syncedRecord);
+
+        if (loadedRecord.warehouse) {
+          void loadStockSerials(loadedRecord.warehouse);
+        }
       } catch (error) {
         console.error(error);
         if (!cancelled) {
@@ -116,16 +306,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
     return "Create POS Sale";
   }, [isEditMode, isViewMode]);
 
-  const previewTotals = calculateRetailSalesTotals(formData);
-  const totals = financialPreviewMode
-    ? previewTotals
-    : {
-      subtotal: formData.subTotal,
-      globalDiscount: formData.discountAmount,
-      total: formData.totalAmount,
-      paid: formData.amountPaid,
-      due: formData.amountDue,
-    };
+  const totals = calculateRetailSalesTotals(formData);
   const enabledProductCount = dependencies.products.filter((option) => !option.disabled).length;
 
   function updateForm<K extends keyof RetailTransactionFormData>(
@@ -153,13 +334,35 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
         if (key === "product") {
           const productValue = String(value ?? "");
+          if (productValue) {
+            void loadVariantsForProduct(productValue);
+          }
           const option = dependencies.products.find((product) => product.value === productValue);
+          const isSerial = Boolean(option?.isSerialManaged || serialManagedMap[productValue]);
           return {
             ...detail,
             product: productValue,
             productName: option?.label,
             productSku: option?.sku,
+            variant: "",
+            variantId: "",
+            variantSku: "",
+            isSerialManaged: isSerial,
+            serialNumbers: [],
+            serialNo: "",
             unitPrice: detail.unitPrice > 0 ? detail.unitPrice : option?.price ?? 0,
+          };
+        }
+
+        if (key === "variantId" || key === "variant") {
+          const variantValue = String(value ?? "");
+          const productVariants = variantsMap[detail.product] || [];
+          const matchedVariant = productVariants.find((v) => v.value === variantValue);
+          return {
+            ...detail,
+            variant: variantValue,
+            variantId: variantValue,
+            variantSku: matchedVariant?.sku || detail.variantSku || "",
           };
         }
 
@@ -427,7 +630,18 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
               <SearchableSelect
                 value={formData.customer}
                 disabled={isViewMode}
-                onChange={(event) => updateForm("customer", event.target.value)}
+                onChange={(event) => {
+                  const newCust = event.target.value;
+                  updateForm("customer", newCust);
+                  if (newCust !== WALK_IN_CUSTOMER) {
+                    const selectedCust = dependencies.customers.find((c) => c.value === newCust);
+                    if (selectedCust) {
+                      updateForm("walkInCustomerName", selectedCust.label);
+                    }
+                  } else if (!formData.walkInCustomerName || formData.walkInCustomerName.trim() === "") {
+                    updateForm("walkInCustomerName", "Walk-in Customer");
+                  }
+                }}
                 className="field-input"
               >
                 {dependencies.customers.map((option) => (
@@ -444,7 +658,11 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                 <SearchableSelect
                   value={formData.warehouse}
                   disabled={isViewMode}
-                  onChange={(event) => updateForm("warehouse", event.target.value)}
+                  onChange={(event) => {
+                    const newWarehouse = event.target.value;
+                    updateForm("warehouse", newWarehouse);
+                    void loadStockSerials(newWarehouse);
+                  }}
                   className="field-input pl-10"
                 >
                   <option value="">Select backend Warehouse...</option>
@@ -457,28 +675,24 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
               </div>
             </Field>
 
-            {formData.customer === WALK_IN_CUSTOMER && (
-              <>
-                <Field label="Walk-in Customer Name">
-                  <input
-                    value={formData.walkInCustomerName}
-                    disabled={isViewMode}
-                    onChange={(event) => updateForm("walkInCustomerName", event.target.value)}
-                    placeholder="Customer name"
-                    className="field-input"
-                  />
-                </Field>
-                <Field label="Walk-in Customer Phone">
-                  <input
-                    value={formData.walkInCustomerPhone}
-                    disabled={isViewMode}
-                    onChange={(event) => updateForm("walkInCustomerPhone", event.target.value)}
-                    placeholder="Mobile number"
-                    className="field-input"
-                  />
-                </Field>
-              </>
-            )}
+            <Field label="Customer Name">
+              <input
+                value={formData.walkInCustomerName}
+                disabled={isViewMode}
+                onChange={(event) => updateForm("walkInCustomerName", event.target.value)}
+                placeholder="Customer name"
+                className="field-input"
+              />
+            </Field>
+            <Field label="Contact No.">
+              <input
+                value={formData.walkInCustomerPhone}
+                disabled={isViewMode}
+                onChange={(event) => updateForm("walkInCustomerPhone", event.target.value)}
+                placeholder="Mobile number"
+                className="field-input"
+              />
+            </Field>
 
             <Field label="Transaction Type">
               <input value="SALES" disabled className="field-input" />
@@ -515,65 +729,224 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
           </div>
 
           <div className="space-y-5">
-            {formData.details.map((detail, index) => (
-              <div key={detail.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
-                <div className="mb-5 flex items-center justify-between">
-                  <span className="text-xs font-bold uppercase text-slate-500">Sales Line {index + 1}</span>
-                  {!isViewMode && formData.details.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => removeDetail(detail.id)}
-                      className="erp-delete-icon-button"
-                      aria-label={`Remove sales line ${index + 1}`}
-                    >
-                      <Trash2 size={16} />
-                    </button>
-                  )}
-                </div>
+            {formData.details.map((detail, index) => {
+              const productVariants = variantsMap[detail.product] || [];
+              const currentVariant = String(detail.variantId || detail.variant || "");
+              const shouldShowVariant = productVariants.length > 0 || Boolean(currentVariant);
 
-                <div className="grid grid-cols-1 gap-5 md:grid-cols-4">
-                  <div className="md:col-span-2">
-                    <Field label="Product" required>
-                      <SearchableSelect
-                        value={detail.product}
-                        disabled={isViewMode}
-                        onChange={(event) => updateDetail(detail.id, "product", event.target.value)}
-                        className="field-input"
+              const variantOptions = [...productVariants];
+              if (currentVariant && !variantOptions.some((o) => o.value === currentVariant)) {
+                variantOptions.unshift({
+                  value: currentVariant,
+                  label: detail.variantSku ? `${detail.variantSku} (Variant #${currentVariant})` : `Variant #${currentVariant}`,
+                  sku: detail.variantSku || "",
+                });
+              }
+
+              return (
+                <div key={detail.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
+                  <div className="mb-5 flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-slate-500">Sales Line {index + 1}</span>
+                    {!isViewMode && formData.details.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => removeDetail(detail.id)}
+                        className="erp-delete-icon-button"
+                        aria-label={`Remove sales line ${index + 1}`}
                       >
-                        <option value="">Select backend Product...</option>
-                        {dependencies.products.map((option) => (
-                          <option key={option.value} value={option.value} disabled={option.disabled}>
-                            {option.label}{option.meta ? ` — ${option.meta}` : ""}
-                          </option>
-                        ))}
-                      </SearchableSelect>
-                    </Field>
+                        <Trash2 size={16} />
+                      </button>
+                    )}
                   </div>
 
-                  <Field label="Quantity" required>
-                    <input
-                      type="number"
-                      min="0.000001"
-                      step="any"
-                      value={detail.quantity}
-                      disabled={isViewMode}
-                      onChange={(event) => updateDetail(detail.id, "quantity", Number(event.target.value))}
-                      className="field-input"
-                    />
-                  </Field>
+                  <div className="grid grid-cols-1 gap-5 md:grid-cols-12">
+                    <div className={shouldShowVariant ? "md:col-span-4" : "md:col-span-6"}>
+                      <Field label="Product" required>
+                        <SearchableSelect
+                          value={detail.product}
+                          disabled={isViewMode}
+                          onChange={(event) => updateDetail(detail.id, "product", event.target.value)}
+                          className="field-input"
+                        >
+                          <option value="">Select backend Product...</option>
+                          {dependencies.products.map((option) => (
+                            <option key={option.value} value={option.value} disabled={option.disabled}>
+                              {option.label}{option.meta ? ` — ${option.meta}` : ""}
+                            </option>
+                          ))}
+                        </SearchableSelect>
+                      </Field>
+                    </div>
 
-                  <Field label="Unit Price" required>
-                    <input
-                      type="number"
-                      min="0"
-                      step="0.01"
-                      value={detail.unitPrice}
-                      disabled={isViewMode}
-                      onChange={(event) => updateDetail(detail.id, "unitPrice", Number(event.target.value))}
-                      className="field-input"
-                    />
-                  </Field>
-                </div>
+                    {shouldShowVariant && (
+                      <div className="md:col-span-4">
+                        <Field label="Variant" required>
+                          <SearchableSelect
+                            value={currentVariant}
+                            disabled={isViewMode}
+                            onChange={(event) => updateDetail(detail.id, "variantId", event.target.value)}
+                            className="field-input"
+                            placeholder="Select Variant..."
+                          >
+                            <option value="">Select Variant...</option>
+                            {variantOptions.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </SearchableSelect>
+                        </Field>
+                      </div>
+                    )}
+
+                    <div className={shouldShowVariant ? "md:col-span-2" : "md:col-span-3"}>
+                      <Field label="Quantity" required>
+                        <input
+                          type="number"
+                          min="0.000001"
+                          step="any"
+                          value={detail.quantity}
+                          disabled={isViewMode}
+                          onChange={(event) => updateDetail(detail.id, "quantity", Number(event.target.value))}
+                          className="field-input"
+                        />
+                      </Field>
+                    </div>
+
+                    <div className={shouldShowVariant ? "md:col-span-2" : "md:col-span-3"}>
+                      <Field label="Unit Price" required>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.01"
+                          value={detail.unitPrice}
+                          disabled={isViewMode}
+                          onChange={(event) => updateDetail(detail.id, "unitPrice", Number(event.target.value))}
+                          className="field-input"
+                        />
+                      </Field>
+                    </div>
+                  </div>
+
+                  {isDetailSerialManaged(detail) && (
+                    <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Hash size={15} className="text-accent-blue" />
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                            Serial Numbers
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-500">
+                            (Serial Managed Product)
+                          </span>
+                        </div>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                            (detail.serialNumbers?.length || 0) === Math.floor(detail.quantity) && detail.quantity > 0
+                              ? "bg-emerald-100 text-emerald-800"
+                              : (detail.serialNumbers?.length || 0) > 0
+                              ? "bg-blue-100 text-blue-800"
+                              : "bg-amber-100 text-amber-800"
+                          }`}
+                        >
+                          {(detail.serialNumbers?.length || 0)} / {Math.floor(detail.quantity) || 1} Selected
+                        </span>
+                      </div>
+
+                      {detail.serialNumbers && detail.serialNumbers.length > 0 ? (
+                        <div className="mb-3 flex flex-wrap gap-2">
+                          {detail.serialNumbers.map((sn) => (
+                            <span
+                              key={sn}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-white px-2.5 py-1 text-xs font-semibold text-blue-800 shadow-sm"
+                            >
+                              <Barcode size={13} className="text-blue-500" />
+                              <span>{sn}</span>
+                              {!isViewMode && (
+                                <button
+                                  type="button"
+                                  onClick={() => removeSerialFromDetail(detail.id, sn)}
+                                  className="ml-1 rounded-full text-slate-400 hover:bg-slate-100 hover:text-red-600"
+                                  aria-label={`Remove serial ${sn}`}
+                                >
+                                  <X size={13} />
+                                </button>
+                              )}
+                            </span>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mb-3 text-xs italic text-slate-400">
+                          No serial number selected yet.
+                        </p>
+                      )}
+
+                      {!isViewMode && (
+                        <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                          {(() => {
+                            const availableStockSerials = getAvailableStockSerials(detail);
+                            return (
+                              <>
+                                {availableStockSerials.length > 0 && (
+                                  <div className="md:col-span-5">
+                                    <SearchableSelect
+                                      value=""
+                                      onChange={(e) => {
+                                        if (e.target.value) {
+                                          addSerialsToDetail(detail.id, [e.target.value]);
+                                        }
+                                      }}
+                                      className="field-input text-xs"
+                                    >
+                                      <option value="">Select from warehouse stock ({availableStockSerials.length} available)...</option>
+                                      {availableStockSerials.map((sn) => (
+                                        <option key={sn} value={sn}>
+                                          {sn} (In Stock)
+                                        </option>
+                                      ))}
+                                    </SearchableSelect>
+                                  </div>
+                                )}
+
+                                <div className={availableStockSerials.length > 0 ? "md:col-span-7" : "md:col-span-12"}>
+                                  <div className="flex gap-2">
+                                    <div className="relative flex-1">
+                                      <Barcode
+                                        size={16}
+                                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
+                                      />
+                                      <input
+                                        type="text"
+                                        value={serialInputMap[detail.id] || ""}
+                                        onChange={(e) =>
+                                          setSerialInputMap((prev) => ({ ...prev, [detail.id]: e.target.value }))
+                                        }
+                                        onKeyDown={(e) => {
+                                          if (e.key === "Enter") {
+                                            e.preventDefault();
+                                            handleAddSerialInput(detail.id);
+                                          }
+                                        }}
+                                        placeholder="Scan or type serial number and press Enter..."
+                                        className="field-input pl-9 text-xs"
+                                      />
+                                    </div>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleAddSerialInput(detail.id)}
+                                      className="rounded-lg bg-accent-blue px-3.5 py-1.5 text-xs font-bold text-white hover:bg-blue-700"
+                                    >
+                                      Add
+                                    </button>
+                                  </div>
+                                </div>
+                              </>
+                            );
+                          })()}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                 <div className="mt-5 rounded-xl border border-slate-200 bg-white p-4">
                   <div className="mb-3 flex items-center justify-between">
@@ -634,12 +1007,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
                 <div className="mt-4 flex justify-end">
                   <div className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm">
-                    Line Total: {formatCurrency(financialPreviewMode ? calculateRetailLineTotal(detail) : detail.lineTotal)}
+                    Line Total: {formatCurrency(calculateRetailLineTotal(detail))}
                   </div>
                 </div>
               </div>
-            ))}
-          </div>
+            );
+          })}
+        </div>
         </section>
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">

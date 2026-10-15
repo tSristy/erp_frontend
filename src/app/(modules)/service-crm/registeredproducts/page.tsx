@@ -28,20 +28,27 @@ const columns: Column<RegisteredProductRecord>[] = [
     ),
   },
   {
-    header: "Product ID",
+    header: "Product",
     key: "product",
     render: (record) => (
-      <span className="text-slate-600">
-        {record.product?.id || record.productId || "—"}
-      </span>
+      <div>
+        <div className="font-semibold text-slate-900">
+          {record.product?.name || record.productName || (record.productId ? `Product #${record.productId}` : "—")}
+        </div>
+        {(record.variantSku || record.variant?.sku || record.variantId || record.variant?.id) && (
+          <div className="text-xs text-slate-500">
+            Variant: {record.variantSku || record.variant?.sku || `Variant #${record.variantId ?? record.variant?.id}`}
+          </div>
+        )}
+      </div>
     ),
   },
   {
-    header: "Customer ID",
+    header: "Customer",
     key: "customer",
     render: (record) => (
-      <span className="text-slate-600">
-        {record.customer?.id || record.customerId || "—"}
+      <span className="text-slate-700">
+        {record.customer?.name || record.customerName || (record.customerId ? `Customer #${record.customerId}` : "—")}
       </span>
     ),
   },

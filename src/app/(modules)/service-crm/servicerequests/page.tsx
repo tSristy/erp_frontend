@@ -19,21 +19,28 @@ const columns: Column<ServiceRequestRecord>[] = [
     ),
   },
   {
-    header: "Customer ID",
+    header: "Customer",
     key: "customer",
     render: (record) => (
-      <span className="text-slate-600">
-        {record.customer?.id || record.customerId || "—"}
+      <span className="font-semibold text-slate-800">
+        {record.customer?.name || record.customerName || (record.customerId ? `Customer #${record.customerId}` : "—")}
       </span>
     ),
   },
   {
-    header: "Product ID",
+    header: "Product",
     key: "product",
     render: (record) => (
-      <span className="text-slate-600">
-        {record.registeredProduct?.id || record.registeredProductId || "—"}
-      </span>
+      <div>
+        <div className="font-semibold text-slate-900">
+          {record.product?.name || record.productName || record.registeredProduct?.productName || (record.productId ? `Product #${record.productId}` : record.registeredProductId ? `Reg Product #${record.registeredProductId}` : "—")}
+        </div>
+        {(record.variantSku || record.variant?.sku || record.variantId || record.variant?.id) && (
+          <div className="text-xs text-slate-500">
+            Variant: {record.variantSku || record.variant?.sku || `Variant #${record.variantId ?? record.variant?.id}`}
+          </div>
+        )}
+      </div>
     ),
   },
   {

@@ -40,6 +40,10 @@ export async function fetchServiceRequests(): Promise<ServiceRequestRecord[]> {
 }
 
 export async function getServiceRequestById(id: string | number): Promise<ServiceRequestRecord> {
+  const result = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+  if (result.success && result.data) {
+    return result.data as ServiceRequestRecord;
+  }
   const records = await fetchServiceRequests();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Service request not found in the current API response");

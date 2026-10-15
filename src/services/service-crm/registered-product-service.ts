@@ -40,6 +40,10 @@ export async function fetchRegisteredProducts(): Promise<RegisteredProductRecord
 }
 
 export async function getRegisteredProductById(id: string | number): Promise<RegisteredProductRecord> {
+  const result = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+  if (result.success && result.data) {
+    return result.data as RegisteredProductRecord;
+  }
   const records = await fetchRegisteredProducts();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Registered product not found in the current API response");

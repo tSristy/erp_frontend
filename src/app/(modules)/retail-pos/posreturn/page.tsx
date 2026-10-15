@@ -125,6 +125,7 @@ export default function PosReturnPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
   const [reloadKey, setReloadKey] = useState(0);
 
   const itemsPerPage = 10;
@@ -228,7 +229,7 @@ export default function PosReturnPage() {
 
       
 
-            <ListToolbar
+      <ListToolbar
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);
@@ -236,6 +237,8 @@ export default function PosReturnPage() {
         }}
         searchPlaceholder="Search returns..."
         records={data}
+        filterValues={filterValues}
+        onFilterChange={setFilterValues}
       />
 
       {loading ? (

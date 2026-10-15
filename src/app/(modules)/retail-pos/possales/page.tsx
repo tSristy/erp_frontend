@@ -109,6 +109,7 @@ export default function PosSalesPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const [filterValues, setFilterValues] = useState<Record<string, string>>({});
   const [reloadKey, setReloadKey] = useState(0);
 
   const itemsPerPage = 10;
@@ -213,7 +214,7 @@ export default function PosSalesPage() {
 
       
 
-            <ListToolbar
+      <ListToolbar
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);
@@ -221,6 +222,8 @@ export default function PosSalesPage() {
         }}
         searchPlaceholder="Search sales..."
         records={data}
+        filterValues={filterValues}
+        onFilterChange={setFilterValues}
       />
 
       {loading ? (

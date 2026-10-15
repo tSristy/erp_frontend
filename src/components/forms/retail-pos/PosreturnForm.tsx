@@ -664,7 +664,11 @@ function ReturnLine({
             {detail.productName || `Original Sale Item ${index + 1}`}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            {[detail.productSku, `Detail ID ${detail.sourceDetailId ?? "unavailable"}`]
+            {[
+              detail.productSku,
+              detail.variantSku ? `Variant: ${detail.variantSku}` : (detail.variantId ? `Variant #${detail.variantId}` : ""),
+              `Detail ID ${detail.sourceDetailId ?? "unavailable"}`
+            ]
               .filter(Boolean)
               .join(" · ")}
           </p>

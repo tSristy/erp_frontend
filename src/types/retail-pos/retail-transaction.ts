@@ -18,6 +18,12 @@ export interface RetailTransactionDetailFormData {
   product: string;
   productName?: string;
   productSku?: string;
+  variant?: string;
+  variantId?: string;
+  variantSku?: string;
+  isSerialManaged?: boolean;
+  serialNumbers?: string[];
+  serialNo?: string;
   quantity: number;
   soldQuantity?: number;
   alreadyReturnedQuantity?: number;
@@ -87,6 +93,7 @@ export interface RetailProductOption extends InventorySelectOption {
   price?: number;
   sku?: string;
   productType?: string;
+  isSerialManaged?: boolean;
   disabled?: boolean;
 }
 
@@ -137,6 +144,12 @@ export interface RetailTransactionDetailPayload {
   originalTransactionDetailId?: number;
   product?: { id: number };
   productId: number;
+  variant?: { id: number };
+  variantId?: number;
+  variantSku?: string;
+  serialNumbers?: string[];
+  serialNo?: string;
+  serialNumber?: string;
   quantity: number;
   qty?: number;
   unitPrice: number;
@@ -155,6 +168,7 @@ export interface RetailTransactionPaymentPayload {
 }
 
 export interface RetailTransactionPayload {
+  id?: number;
   type: RetailTransactionType;
   transactionType: RetailTransactionType;
   transactionNo?: string;
@@ -165,6 +179,9 @@ export interface RetailTransactionPayload {
   originalTransactionId?: number;
   customer?: { id: number };
   customerId?: number;
+  customerName?: string;
+  customerPhone?: string;
+  contactNo?: string;
   walkInCustomerName?: string;
   walkInCustomerPhone?: string;
   warehouse: { id: number };
