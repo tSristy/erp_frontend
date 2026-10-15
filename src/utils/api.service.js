@@ -119,11 +119,19 @@ async function request(config) {
             'application/json'
           )
 
-        const result = isJson
-          ? await response.json()
-          : await response.text()
+        let result;
+        let parseFailed = false;
+        try {
+          result = isJson
+            ? await response.json()
+            : await response.text();
+        } catch (parseError) {
+          console.error(`[API Parse Error] ${method} ${url}`, parseError);
+          parseFailed = true;
+          result = { message: parseError?.message || 'Invalid JSON response from server' };
+        }
 
-        if (!response.ok) {
+        if (!response.ok || parseFailed) {
           console.error(`[API Error] ${method} ${url} - Status: ${response.status}`, result);
           
           if (response.status === 401 && typeof window !== 'undefined') {

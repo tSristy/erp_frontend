@@ -48,7 +48,8 @@ function formatValue(value: string | number | boolean | undefined) {
 }
 
 function formatCurrency(value: number | undefined) {
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "BDT", maximumFractionDigits: 0 }).format(value ?? 0);
+  const num = Math.round(Number(value || 0));
+  return `৳${num}`;
 }
 
 function getStatusVariant(status: string) {

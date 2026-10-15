@@ -37,12 +37,17 @@ const paymentFields: RestaurantFieldConfig[] = [
   { key: "referenceNumber", label: "Ref Number (Card/MFS)", type: "text" },
 ];
 
-export default function RestaurantReturnManagePage() {
+export interface ReturnsFormProps {
+  mode?: ManageMode;
+  id?: string | number | null;
+}
+
+function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {}) {
   const router = useRouter();
   const searchParams = useSearchParams();
 
-  const mode = (searchParams.get("mode") ?? "create") as ManageMode;
-  const id = searchParams.get("id");
+  const mode = (propMode ?? searchParams.get("mode") ?? "create") as ManageMode;
+  const id = propId ?? searchParams.get("id");
 
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
@@ -55,7 +60,7 @@ export default function RestaurantReturnManagePage() {
       setFormData(emptyRestaurantFormData("RETURN"));
       return;
     }
-    setFormData(findRestaurantFormData(id));
+    setFormData(findRestaurantFormData(id != null ? String(id) : null));
   }, [id, mode]);
 
   const pageTitle = useMemo(() => {
@@ -179,6 +184,14 @@ export default function RestaurantReturnManagePage() {
         </div>
       </div>
     </form>
+  );
+}
+
+export default function ReturnsForm(props: ReturnsFormProps = {}) {
+  return (
+    <React.Suspense fallback={<div className="min-h-screen bg-white p-10 text-center text-sm text-slate-400">Loading refund form...</div>}>
+      <ReturnsFormContent {...props} />
+    </React.Suspense>
   );
 }
 

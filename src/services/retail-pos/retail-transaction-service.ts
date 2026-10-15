@@ -1281,36 +1281,89 @@ export async function fetchRetailTransactions(
   const limit = params.limit ?? 10;
   const search = params.search ?? "";
 
-  const endpoint = search ? `${BASE_PATH}/search` : BASE_PATH;
-  const [result, dependencies] = await Promise.all([
-    api.get(endpoint, {
+  const dependenciesPromise = fetchRetailTransactionLookups();
+  let result;
+
+  if (search) {
+    result = await api.get(`${BASE_PATH}/search`, {
       params: {
         page,
         size: limit,
         limit,
         transactionType: params.transactionType,
-        ...(search ? { q: search } : {}),
+        q: search,
+        query: search,
+        search: search,
       },
-    }),
-    fetchRetailTransactionLookups(),
-  ]);
+    });
+
+    if (!result.success) {
+      // Gracefully fall back to base list if /search endpoint returns error
+      result = await api.get(BASE_PATH, {
+        params: {
+          page: 0,
+          size: 500,
+          limit: 500,
+          transactionType: params.transactionType,
+        },
+      });
+    }
+  } else {
+    result = await api.get(BASE_PATH, {
+      params: {
+        page,
+        size: limit,
+        limit,
+        transactionType: params.transactionType,
+      },
+    });
+  }
+
+  const dependencies = await dependenciesPromise;
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch retail transactions"));
   }
 
   const response = normalizeListResponse<unknown>(result.data);
-  const mapped = response.data.map(mapRetailTransactionRecord);
-  const filtered = params.transactionType
-    ? mapped.filter(
-        (record) =>
-          !record.transactionType || record.transactionType === params.transactionType,
-      )
-    : mapped;
+  let mapped = response.data.map(mapRetailTransactionRecord);
+
+  if (params.transactionType) {
+    mapped = mapped.filter(
+      (record) =>
+        !record.transactionType || record.transactionType === params.transactionType,
+    );
+  }
+
+  if (search) {
+    const term = search.toLowerCase();
+    mapped = mapped.filter((item) => {
+      const anyItem = item as unknown as Record<string, unknown>;
+      const txNo = String(item.transactionNo || "").toLowerCase();
+      const cust = String(
+        item.customerName || anyItem.walkInCustomerName || anyItem.customer || "",
+      ).toLowerCase();
+      const phone = String(anyItem.walkInCustomerPhone || anyItem.customerPhone || "").toLowerCase();
+      const type = String(item.transactionType || "").toLowerCase();
+      const status = String(item.status || "").toLowerCase();
+      const ref = String(item.referenceTransactionNo || "").toLowerCase();
+      const wh = String(item.warehouseName || anyItem.warehouse || "").toLowerCase();
+
+      return (
+        txNo.includes(term) ||
+        cust.includes(term) ||
+        phone.includes(term) ||
+        type.includes(term) ||
+        status.includes(term) ||
+        ref.includes(term) ||
+        wh.includes(term)
+      );
+    });
+  }
 
   return {
-    data: enrichTransactionRecords(filtered, dependencies),
-    total: filtered.length === mapped.length ? response.total : filtered.length,
+    data: enrichTransactionRecords(mapped, dependencies),
+    total: search ? mapped.length : (response.total ?? mapped.length),
   };
 }
 

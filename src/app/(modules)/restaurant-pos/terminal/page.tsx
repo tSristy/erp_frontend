@@ -11,7 +11,7 @@ import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant"
 import type { HrSelectOption } from "@/types/hr/hr";
 import { api } from "@/utils/api.service";
 
-export default function TerminalPage() {
+function TerminalContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const tableId = searchParams.get("table");
@@ -555,5 +555,13 @@ export default function TerminalPage() {
       )}
 
     </div>
+  );
+}
+
+export default function TerminalPage() {
+  return (
+    <React.Suspense fallback={<div className="flex h-screen items-center justify-center font-sans text-slate-500">Loading POS Terminal...</div>}>
+      <TerminalContent />
+    </React.Suspense>
   );
 }

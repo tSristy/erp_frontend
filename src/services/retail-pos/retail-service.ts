@@ -42,8 +42,8 @@ export const createRetailPayment = (id: number): RetailTransactionPaymentFormDat
 });
 
 export const emptyRetailFormData = (type: RetailTransactionType = "SALES"): RetailTransactionFormData => ({
-  transactionNo: `TXN-${Math.floor(Math.random() * 10000)}`,
-  transactionDate: new Date().toISOString().split('T')[0],
+  transactionNo: "",
+  transactionDate: "",
   customer: "",
   walkInCustomerName: "",
   walkInCustomerPhone: "",

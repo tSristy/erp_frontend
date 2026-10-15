@@ -78,16 +78,6 @@ export async function getRegisteredProductById(id: string | number): Promise<Reg
 
 export async function fetchRegisteredProductOptions(): Promise<{ value: string; label: string }[]> {
   const products = await fetchRegisteredProducts();
-<<<<<<< Updated upstream
-  return products.map((product) => ({
-    value: String(product.id),
-    label: [
-      product.serialNumber,
-      product.product?.name || product.productName,
-      product.productId != null ? `Product #${product.productId}` : "",
-    ].filter(Boolean).join(" — ") || `Registered Product #${product.id}`,
-  }));
-=======
   return products.map((product) => {
     const name = product.product?.name || product.productName || (product.productId ? `Product #${product.productId}` : `Item #${product.id}`);
     const sn = product.serialNumber ? ` [SN: ${product.serialNumber}]` : "";
@@ -97,7 +87,6 @@ export async function fetchRegisteredProductOptions(): Promise<{ value: string; 
       label: `${name}${sn}${cust}`,
     };
   });
->>>>>>> Stashed changes
 }
 
 export async function createRegisteredProduct(data: RegisteredProductFormData): Promise<RegisteredProductRecord> {

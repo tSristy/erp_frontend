@@ -23,18 +23,60 @@ export async function searchMaintenanceSchedules(
     params,
     params.page ?? 1,
   );
-  const result = await api.get(request.endpoint, { params: request.params });
+  const searchParam = String(params.search ?? params.query ?? "").trim();
+  const queryParams = {
+    ...request.params,
+    ...(searchParam ? { q: searchParam, query: searchParam, search: searchParam } : {}),
+  };
+  let result = await api.get(request.endpoint, { params: queryParams });
+
+  if (!result.success && request.endpoint !== BASE_PATH) {
+    result = await api.get(BASE_PATH);
+  }
 
   if (!result.success) {
     throw new Error(result.message || "Failed to fetch maintenance schedules");
   }
 
-  const data = normalizeList(result.data);
+  let data = normalizeList(result.data);
   const payload = result.data as { totalElements?: number; total?: number };
+
+  if (searchParam) {
+    const term = searchParam.toLowerCase();
+    data = data.filter((item) => {
+      const sn = String(item.registeredProduct?.serialNumber || "").toLowerCase();
+      const pName = String(
+        item.registeredProduct?.productName ||
+        item.registeredProduct?.product?.name ||
+        item.registeredProductId ||
+        "",
+      ).toLowerCase();
+      const cName = String(
+        item.registeredProduct?.customerName ||
+        "",
+      ).toLowerCase();
+      const mType = String(item.maintenanceType || "").toLowerCase();
+      const status = String(item.status || "").toLowerCase();
+      const notes = String(item.notes || "").toLowerCase();
+      const date = String(item.scheduledDate || "").toLowerCase();
+      const id = String(item.id || "").toLowerCase();
+
+      return (
+        sn.includes(term) ||
+        pName.includes(term) ||
+        cName.includes(term) ||
+        mType.includes(term) ||
+        status.includes(term) ||
+        notes.includes(term) ||
+        date.includes(term) ||
+        id.includes(term)
+      );
+    });
+  }
 
   return {
     data,
-    total: payload?.totalElements ?? payload?.total ?? data.length,
+    total: searchParam ? data.length : (payload?.totalElements ?? payload?.total ?? data.length),
   };
 }
 

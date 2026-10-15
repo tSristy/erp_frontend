@@ -36,7 +36,7 @@ const paymentFields: RestaurantFieldConfig[] = [
   { key: "referenceNumber", label: "Ref Number (Card/MFS)", type: "text" },
 ];
 
-export default function RestaurantReturnManagePage() {
+function RestaurantReturnManageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -178,6 +178,14 @@ export default function RestaurantReturnManagePage() {
         </div>
       </div>
     </form>
+  );
+}
+
+export default function RestaurantReturnManagePage() {
+  return (
+    <React.Suspense fallback={<div className="min-h-screen bg-white p-10 text-center text-sm text-slate-400">Loading refund form...</div>}>
+      <RestaurantReturnManageContent />
+    </React.Suspense>
   );
 }
 
