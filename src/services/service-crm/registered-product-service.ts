@@ -18,18 +18,44 @@ export async function searchRegisteredProducts(
     params,
     params.page ?? 1,
   );
-  const result = await api.get(request.endpoint, { params: request.params });
+  const searchParam = String(params.search ?? params.query ?? "").trim();
+  const queryParams = {
+    ...request.params,
+    ...(searchParam ? { q: searchParam, query: searchParam, search: searchParam } : {}),
+  };
+  const result = await api.get(request.endpoint, { params: queryParams });
 
   if (!result.success) {
     throw new Error(result.message || "Failed to fetch registered products");
   }
 
-  const data = normalizeList(result.data);
+  let data = normalizeList(result.data);
   const payload = result.data as { totalElements?: number; total?: number };
+
+  if (searchParam) {
+    const term = searchParam.toLowerCase();
+    data = data.filter((item) => {
+      const sn = String(item.serialNumber || "").toLowerCase();
+      const pName = String(item.product?.name || item.productName || item.productId || "").toLowerCase();
+      const cName = String(item.customer?.name || item.customerName || item.customerId || "").toLowerCase();
+      const brand = String(item.brand || "").toLowerCase();
+      const variant = String(item.variantSku || item.variant?.sku || item.variantId || "").toLowerCase();
+      const status = String(item.status || "").toLowerCase();
+
+      return (
+        sn.includes(term) ||
+        pName.includes(term) ||
+        cName.includes(term) ||
+        brand.includes(term) ||
+        variant.includes(term) ||
+        status.includes(term)
+      );
+    });
+  }
 
   return {
     data,
-    total: payload?.totalElements ?? payload?.total ?? data.length,
+    total: searchParam ? data.length : (payload?.totalElements ?? payload?.total ?? data.length),
   };
 }
 

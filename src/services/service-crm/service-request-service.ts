@@ -18,18 +18,50 @@ export async function searchServiceRequests(
     params,
     params.page ?? 1,
   );
-  const result = await api.get(request.endpoint, { params: request.params });
+  const searchParam = String(params.search ?? params.query ?? "").trim();
+  const queryParams = {
+    ...request.params,
+    ...(searchParam ? { q: searchParam, query: searchParam, search: searchParam } : {}),
+  };
+  const result = await api.get(request.endpoint, { params: queryParams });
 
   if (!result.success) {
     throw new Error(result.message || "Failed to fetch service requests");
   }
 
-  const data = normalizeList(result.data);
+  let data = normalizeList(result.data);
   const payload = result.data as { totalElements?: number; total?: number };
+
+  if (searchParam) {
+    const term = searchParam.toLowerCase();
+    data = data.filter((item) => {
+      const reqNo = String(item.requestNumber || "").toLowerCase();
+      const desc = String(item.issueDescription || "").toLowerCase();
+      const notes = String(item.resolutionNotes || "").toLowerCase();
+      const cust = String(item.customer?.name || item.customerName || item.customerId || "").toLowerCase();
+      const prod = String(item.product?.name || item.productName || item.productId || "").toLowerCase();
+      const variant = String(item.variantSku || item.variant?.sku || item.variantId || "").toLowerCase();
+      const reg = String(item.registeredProduct?.serialNumber || item.registeredProduct?.productName || item.registeredProductId || "").toLowerCase();
+      const status = String(item.status || "").toLowerCase();
+      const priority = String(item.priority || "").toLowerCase();
+
+      return (
+        reqNo.includes(term) ||
+        desc.includes(term) ||
+        notes.includes(term) ||
+        cust.includes(term) ||
+        prod.includes(term) ||
+        variant.includes(term) ||
+        reg.includes(term) ||
+        status.includes(term) ||
+        priority.includes(term)
+      );
+    });
+  }
 
   return {
     data,
-    total: payload?.totalElements ?? payload?.total ?? data.length,
+    total: searchParam ? data.length : (payload?.totalElements ?? payload?.total ?? data.length),
   };
 }
 

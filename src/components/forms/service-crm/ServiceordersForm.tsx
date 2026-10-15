@@ -6,6 +6,8 @@ import { Loader2, Save, Undo2, ClipboardList, CheckCircle } from "lucide-react";
 import type { ServiceOrderFormData } from "@/types/service-crm/service-order";
 import { createServiceOrder, getServiceOrderById, updateServiceOrder } from "@/services/service-crm/service-order-service";
 import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
+import SearchableSelect from "@/components/ui/SearchableSelect";
+import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 
 const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
@@ -32,6 +34,8 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
   });
 
   const [requestOptions, setRequestOptions] = useState<{ value: string; label: string }[]>([]);
+  const [employeeOptions, setEmployeeOptions] = useState<{ value: string; label: string; meta?: string }[]>([]);
+  const [orderNumber, setOrderNumber] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -41,8 +45,14 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
     let cancelled = false;
     async function loadOptions() {
       try {
-        const reqs = await fetchServiceRequestOptions();
-        if (!cancelled) setRequestOptions(reqs);
+        const [reqs, emps] = await Promise.all([
+          fetchServiceRequestOptions().catch(() => []),
+          fetchEmployeeOptions().catch(() => []),
+        ]);
+        if (!cancelled) {
+          setRequestOptions(reqs);
+          setEmployeeOptions(emps);
+        }
       } catch (err) {
         console.error("Failed to load options", err);
       } finally {
@@ -64,6 +74,7 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
         setLoadingRecord(true);
         const record = await getServiceOrderById(id);
         if (!cancelled) {
+          setOrderNumber(record.orderNumber || "");
           setFormData({
             serviceRequestId: record.serviceRequestId ? String(record.serviceRequestId) : "",
             assignedTechnicianId: record.assignedTechnicianId ? String(record.assignedTechnicianId) : "",
@@ -125,7 +136,7 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
       <div className="sticky left-0 right-0 top-0 z-10 flex items-center justify-between bg-slate-50/80 py-10 backdrop-blur-md">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {isEditMode ? "Edit Service Order" : "Create Service Order"}
+            {isEditMode ? `Edit Service Order ${orderNumber ? `(${orderNumber})` : ""}` : "Create Service Order"}
           </h1>
           <p className="text-xs font-medium text-slate-500">Service CRM · Execution & Dispatch</p>
         </div>
@@ -160,16 +171,26 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2 mb-6">
                 <div className="col-span-2">
                   <label className={labelClasses}>Service Request (Parent Ticket) *</label>
-                  <select name="serviceRequestId" value={String(formData.serviceRequestId)} onChange={handleChange} disabled={loadingOptions} className={inputClasses}>
-                    <option value="">Select Service Request...</option>
-                    {requestOptions.map((opt) => (
-                      <option key={opt.value} value={opt.value}>{opt.label}</option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    placeholder="Select Service Request..."
+                    options={requestOptions}
+                    value={formData.serviceRequestId ? String(formData.serviceRequestId) : ""}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, serviceRequestId: e.target.value }))}
+                    disabled={loadingOptions || isSubmitting}
+                  />
                 </div>
                 <div>
-                  <label className={labelClasses}>Assigned Technician ID</label>
-                  <input type="number" name="assignedTechnicianId" value={String(formData.assignedTechnicianId)} onChange={handleChange} className={inputClasses} placeholder="Technician ID" />
+                  <label className={labelClasses}>Assigned Technician</label>
+                  <SearchableSelect
+                    placeholder="Select Technician..."
+                    options={employeeOptions}
+                    value={formData.assignedTechnicianId ? String(formData.assignedTechnicianId) : ""}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, assignedTechnicianId: e.target.value }))}
+                    disabled={loadingOptions || isSubmitting}
+                  />
+                  <p className="mt-1.5 ml-1 text-[10px] text-slate-400">
+                    Technician from employee directory.
+                  </p>
                 </div>
                 <div>
                   <label className={labelClasses}>Status</label>
@@ -206,6 +227,12 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
               <p className="mb-5 text-xs leading-relaxed text-slate-500">Record final QC inspection before delivery.</p>
               
               <div className="space-y-5">
+                {orderNumber && (
+                  <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-3">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">Order Number</span>
+                    <p className="mt-1 text-xs font-semibold text-slate-700">{orderNumber}</p>
+                  </div>
+                )}
                 <div>
                   <label className={labelClasses}>QC Status</label>
                   <select name="qcStatus" value={formData.qcStatus} onChange={handleChange} className={inputClasses}>
@@ -215,8 +242,17 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
                   </select>
                 </div>
                 <div>
-                  <label className={labelClasses}>QC Inspector ID</label>
-                  <input type="number" name="qcInspectorId" value={String(formData.qcInspectorId)} onChange={handleChange} className={inputClasses} placeholder="Inspector ID" />
+                  <label className={labelClasses}>QC Inspector</label>
+                  <SearchableSelect
+                    placeholder="Select QC Inspector..."
+                    options={employeeOptions}
+                    value={formData.qcInspectorId ? String(formData.qcInspectorId) : ""}
+                    onChange={(e) => setFormData((prev) => ({ ...prev, qcInspectorId: e.target.value }))}
+                    disabled={loadingOptions || isSubmitting}
+                  />
+                  <p className="mt-1.5 ml-1 text-[10px] text-slate-400">
+                    Quality inspector from employee directory.
+                  </p>
                 </div>
                 <div>
                   <label className={labelClasses}>QC Notes</label>

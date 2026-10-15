@@ -1,7 +1,9 @@
 export interface ServiceOrderRecord {
   id: string | number;
   orderNumber?: string;
-  serviceOrderId: string | number;
+  serviceOrderId?: string | number;
+  serviceRequestId?: string | number;
+  serviceRequestNumber?: string;
   assignedTechnicianId?: string | number | null;
   scheduledDate?: string;
   scheduledTime?: string;

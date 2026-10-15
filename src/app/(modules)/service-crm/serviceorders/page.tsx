@@ -1,75 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ServiceOrderRecord } from "@/types/service-crm/service-order";
 import { searchServiceOrders } from "@/services/service-crm/service-order-service";
-
-const columns: Column<ServiceOrderRecord>[] = [
-  {
-    header: "Order No",
-    key: "orderNumber",
-    render: (record) => (
-      <span className="font-semibold text-slate-900">
-        {record.orderNumber || `#${record.id}`}
-      </span>
-    ),
-  },
-  {
-    header: "Service Request",
-    key: "serviceRequestId",
-    render: (record) => (
-      <span className="text-slate-600">
-        {record.serviceRequestId ? `#${record.serviceRequestId}` : "—"}
-      </span>
-    ),
-  },
-  {
-    header: "Technician ID",
-    key: "assignedTechnicianId",
-    render: (record) => record.assignedTechnicianId || "—",
-  },
-  {
-    header: "Schedule",
-    key: "scheduledDate",
-    render: (record) => record.scheduledDate ? `${record.scheduledDate} ${record.scheduledTime || ""}` : "—",
-  },
-  {
-    header: "Status",
-    key: "status",
-    render: (record) => {
-      let color: any = "slate";
-      if (record.status === "RESOLVED") color = "emerald";
-      else if (record.status === "IN_PROGRESS") color = "blue";
-      else if (record.status === "WAITING_PARTS") color = "amber";
-      
-      return (
-        <Badge variant={color} size="sm">
-          {record.status?.replace(/_/g, " ")}
-        </Badge>
-      );
-    },
-  },
-  {
-    header: "QC Status",
-    key: "qcStatus",
-    render: (record) => {
-      let color: any = "slate";
-      if (record.qcStatus === "PASSED") color = "emerald";
-      else if (record.qcStatus === "FAILED") color = "red";
-      else if (record.qcStatus === "PENDING") color = "amber";
-      
-      return (
-        <Badge variant={color} size="sm">
-          {record.qcStatus}
-        </Badge>
-      );
-    },
-  },
-];
+import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 
 export default function ServiceOrdersPage() {
   const router = useRouter();
@@ -79,7 +17,89 @@ export default function ServiceOrdersPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [employeeMap, setEmployeeMap] = useState<Record<string, string>>({});
   const itemsPerPage = 10;
+
+  useEffect(() => {
+    fetchEmployeeOptions()
+      .then((opts) => {
+        const map: Record<string, string> = {};
+        opts.forEach((o) => {
+          map[o.value] = o.label;
+        });
+        setEmployeeMap(map);
+      })
+      .catch(console.error);
+  }, []);
+
+  const columns = useMemo<Column<ServiceOrderRecord>[]>(() => [
+    {
+      header: "Order No",
+      key: "orderNumber",
+      render: (record) => (
+        <span className="font-semibold text-slate-900">
+          {record.orderNumber || `#${record.id}`}
+        </span>
+      ),
+    },
+    {
+      header: "Service Request",
+      key: "serviceRequestId",
+      render: (record) => (
+        <span className="text-slate-600">
+          {record.serviceRequestNumber || (record.serviceRequestId ? `#${record.serviceRequestId}` : "—")}
+        </span>
+      ),
+    },
+    {
+      header: "Technician",
+      key: "assignedTechnicianId",
+      render: (record) => (
+        <span className="text-slate-700">
+          {record.assignedTechnicianId
+            ? employeeMap[String(record.assignedTechnicianId)] || `Emp #${record.assignedTechnicianId}`
+            : "—"}
+        </span>
+      ),
+    },
+    {
+      header: "Schedule",
+      key: "scheduledDate",
+      render: (record) => record.scheduledDate ? `${record.scheduledDate} ${record.scheduledTime || ""}` : "—",
+    },
+    {
+      header: "Status",
+      key: "status",
+      render: (record) => {
+        let color: "neutral" | "success" | "blue" | "warning" = "neutral";
+        if (record.status === "RESOLVED") color = "success";
+        else if (record.status === "IN_PROGRESS") color = "blue";
+        else if (record.status === "WAITING_PARTS") color = "warning";
+        
+        return (
+          <Badge variant={color}>
+            {record.status?.replace(/_/g, " ")}
+          </Badge>
+        );
+      },
+    },
+    {
+      header: "QC Status",
+      key: "qcStatus",
+      render: (record) => {
+        let color: "neutral" | "success" | "error" | "warning" = "neutral";
+        if (record.qcStatus === "PASSED") color = "success";
+        else if (record.qcStatus === "FAILED") color = "error";
+        else if (record.qcStatus === "PENDING") color = "warning";
+        
+        return (
+          <Badge variant={color}>
+            {record.qcStatus}
+          </Badge>
+        );
+      },
+    },
+  ], [employeeMap]);
 
   useEffect(() => {
     let cancelled = false;
@@ -157,19 +177,24 @@ export default function ServiceOrdersPage() {
           </div>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
-          <DataTable
-            columns={columns}
-            data={data}
-            isLoading={loading}
-            currentPage={currentPage}
-            totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
-            onPageChange={setCurrentPage}
-            totalItems={totalItems}
-            itemsPerPage={itemsPerPage}
-            onRowClick={(record) => router.push(`/service-crm/serviceorders/${record.id}`)}
-          />
-        </div>
+        {loading ? (
+          <div className="rounded-2xl border border-slate-100 bg-white px-6 py-20 text-center text-sm text-slate-400 shadow-sm">
+            Loading service orders...
+          </div>
+        ) : (
+          <div className="rounded-xl border border-slate-200 bg-white shadow-sm">
+            <DataTable
+              columns={columns}
+              data={data}
+              currentPage={currentPage}
+              totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+              onPageChange={setCurrentPage}
+              totalItems={totalItems}
+              itemsPerPage={itemsPerPage}
+              onEdit={(record: ServiceOrderRecord) => router.push(`/service-crm/serviceorders/${record.id}`)}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
