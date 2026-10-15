@@ -1,6 +1,8 @@
 export interface ServicePartsRequisitionDetailFormData {
   id?: string | number;
   productId: string | number | null;
+  variantId?: string | number | null;
+  variantSku?: string | null;
   quantityRequested: number | string;
   quantityIssued: number | string;
 }

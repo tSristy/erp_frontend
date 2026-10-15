@@ -7,7 +7,7 @@ import { Calculator, FileText, Loader2, Plus, Save, Settings2, Trash2, Undo2 } f
 import type { ServiceEstimateDetailFormData, ServiceEstimateFormData } from "@/types/service-crm/service-estimate";
 import { createServiceEstimate, getServiceEstimateById, updateServiceEstimate } from "@/services/service-crm/service-estimate-service";
 import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
-import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
 
 const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
@@ -17,11 +17,46 @@ type ServiceEstimatesFormProps = {
   id?: string | null;
 };
 
+type SelectOption = {
+  value: string;
+  label: string;
+  sku?: string;
+};
+
 type EstimateFormState = {
-  serviceOrderId: string;
+  serviceRequestId: string;
   status: string;
   details: ServiceEstimateDetailFormData[];
 };
+
+function formatVariantOptions(variants: any[]): SelectOption[] {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+      sku: v.sku || "",
+    };
+  });
+}
 
 export default function ServiceestimatesForm({
   mode = "create",
@@ -31,7 +66,7 @@ export default function ServiceestimatesForm({
   const isEditMode = mode === "edit";
 
   const [formData, setFormData] = useState<EstimateFormState>({
-    serviceOrderId: "",
+    serviceRequestId: "",
     status: "DRAFT",
     details: [],
   });
@@ -41,10 +76,25 @@ export default function ServiceestimatesForm({
   const [serviceRequestOptions, setServiceRequestOptions] = useState<
     { value: string; label: string }[]
   >([]);
+  const [variantsMap, setVariantsMap] = useState<Record<string, SelectOption[]>>({});
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const loadVariantsForProduct = async (productId: string): Promise<SelectOption[]> => {
+    if (!productId) return [];
+    if (variantsMap[productId]) return variantsMap[productId];
+    try {
+      const prod = await getProductById(productId);
+      const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
+      setVariantsMap((prev) => ({ ...prev, [productId]: opts }));
+      return opts;
+    } catch (err) {
+      console.error("Failed to load variants for product", productId, err);
+      return [];
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -82,25 +132,33 @@ export default function ServiceestimatesForm({
         const record = await getServiceEstimateById(id);
 
         if (!cancelled) {
-          setFormData({
-            serviceOrderId:
-              (record.serviceOrderId ?? record.serviceOrder?.id) == null
-                ? ""
-                : String(record.serviceOrderId ?? record.serviceOrder?.id),
-            status: record.status || "DRAFT",
-            details: Array.isArray(record.details)
-              ? record.details.map((detail) => ({
+          const reqId = record.serviceRequestId ?? record.serviceRequest?.id ?? record.serviceOrderId ?? record.serviceOrder?.id;
+          const detailsList = Array.isArray(record.details)
+            ? record.details.map((detail) => ({
                 id: detail.id,
-                productId: detail.productId ?? "",
+                productId: detail.productId ? String(detail.productId) : "",
+                variantId: detail.variantId ? String(detail.variantId) : "",
+                variantSku: detail.variantSku || "",
                 description: detail.description || "",
                 quantity: detail.quantity ?? 1,
                 unitPrice: detail.unitPrice ?? 0,
                 lineTotal:
                   detail.lineTotal ??
                   Number(detail.quantity || 0) * Number(detail.unitPrice || 0),
-                isPart: Boolean(detail.isPart),
+                isPart: detail.isPart !== false,
               }))
-              : [],
+            : [];
+
+          setFormData({
+            serviceRequestId: reqId == null ? "" : String(reqId),
+            status: record.status || "DRAFT",
+            details: detailsList,
+          });
+
+          detailsList.forEach((d) => {
+            if (d.productId) {
+              void loadVariantsForProduct(String(d.productId));
+            }
           });
         }
       } catch (err) {
@@ -137,6 +195,8 @@ export default function ServiceestimatesForm({
         ...previous.details,
         {
           productId: "",
+          variantId: "",
+          variantSku: "",
           description: "",
           quantity: 1,
           unitPrice: 0,
@@ -175,10 +235,57 @@ export default function ServiceestimatesForm({
 
       if (field === "isPart" && !value) {
         row.productId = "";
+        row.variantId = "";
+        row.variantSku = "";
       }
 
       details[index] = row;
       return { ...previous, details };
+    });
+  };
+
+  const handleProductChange = async (index: number, productId: string) => {
+    handleDetailChange(index, "productId", productId);
+    handleDetailChange(index, "variantId", "");
+    handleDetailChange(index, "variantSku", "");
+
+    if (productId) {
+      await loadVariantsForProduct(productId);
+      try {
+        const prod = await getProductById(productId);
+        if (prod) {
+          setFormData((prev) => {
+            const details = [...prev.details];
+            const current = details[index];
+            if (current && (!current.description || current.description.trim() === "")) {
+              details[index] = { ...current, description: prod.name || prod.sku || "" };
+              return { ...prev, details };
+            }
+            return prev;
+          });
+        }
+      } catch (err) {
+        console.error("Failed to fetch product details", err);
+      }
+    }
+  };
+
+  const handleVariantChange = (index: number, variantId: string) => {
+    const productId = String(formData.details[index]?.productId || "");
+    const variants = variantsMap[productId] || [];
+    const selectedVariant = variants.find((v) => String(v.value) === String(variantId));
+
+    setFormData((prev) => {
+      const details = [...prev.details];
+      const current = details[index];
+      if (current) {
+        details[index] = {
+          ...current,
+          variantId,
+          variantSku: selectedVariant?.sku || "",
+        };
+      }
+      return { ...prev, details };
     });
   };
 
@@ -191,8 +298,8 @@ export default function ServiceestimatesForm({
     .reduce((sum, detail) => sum + Number(detail.lineTotal || 0), 0);
 
   const handleSave = async () => {
-    if (!formData.serviceOrderId) {
-      setError("Service Order ID is required");
+    if (!formData.serviceRequestId) {
+      setError("Service Request is required");
       return;
     }
 
@@ -201,13 +308,15 @@ export default function ServiceestimatesForm({
 
     try {
       const payload: ServiceEstimateFormData = {
-        serviceOrderId: Number(formData.serviceOrderId),
+        serviceRequestId: Number(formData.serviceRequestId),
+        serviceOrderId: Number(formData.serviceRequestId),
         totalLaborAmount,
         totalPartsAmount,
         status: formData.status as ServiceEstimateFormData["status"],
         details: formData.details.map((detail) => ({
           ...detail,
           productId: detail.productId ? Number(detail.productId) : null,
+          variantId: detail.variantId ? Number(detail.variantId) : null,
         })),
       };
 
@@ -295,20 +404,13 @@ export default function ServiceestimatesForm({
               </div>
 
               <label className={labelClasses}>Service Request</label>
-              <select
-                name="serviceRequestId"
+              <SearchableSelect
+                placeholder="Select Service Request..."
+                options={serviceRequestOptions}
                 value={formData.serviceRequestId}
-                onChange={handleChange}
-                disabled={loadingOptions}
-                className={inputClasses}
-              >
-                <option value="">Select Service Request...</option>
-                {serviceRequestOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
-                ))}
-              </select>
+                onChange={(e) => setFormData((prev) => ({ ...prev, serviceRequestId: e.target.value }))}
+                disabled={loadingOptions || isSubmitting}
+              />
             </section>
 
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
@@ -343,12 +445,13 @@ export default function ServiceestimatesForm({
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-xl border border-slate-100">
-                  <table className="w-full min-w-[900px] text-left text-sm">
+                  <table className="w-full min-w-[950px] text-left text-sm">
                     <thead className="border-b border-slate-100 bg-slate-50/70">
                       <tr>
                         {[
                           "Type",
                           "Product / Part",
+                          "Variant",
                           "Description",
                           "Qty",
                           "Unit Price",
@@ -371,7 +474,7 @@ export default function ServiceestimatesForm({
                           key={row.id ?? index}
                           className="align-top hover:bg-slate-50/40"
                         >
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 min-w-[110px]">
                             <select
                               value={row.isPart ? "true" : "false"}
                               onChange={(event) =>
@@ -388,31 +491,40 @@ export default function ServiceestimatesForm({
                             </select>
                           </td>
 
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 min-w-[200px]">
                             <SearchableSelect
-                              value={row.productId || ""}
-                              onChange={(event) =>
-                                handleDetailChange(
-                                  index,
-                                  "productId",
-                                  event.target.value,
-                                )
-                              }
+                              placeholder={row.isPart ? "Select Part..." : "N/A (Labor)"}
+                              options={productOptions}
+                              value={row.productId ? String(row.productId) : ""}
+                              onChange={(event) => void handleProductChange(index, event.target.value)}
                               disabled={!row.isPart || loadingOptions}
                               className={inputClasses}
-                            >
-                              <option value="">
-                                {row.isPart ? "Select Part..." : "N/A (Labor)"}
-                              </option>
-                              {productOptions.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </SearchableSelect>
+                            />
                           </td>
 
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 min-w-[180px]">
+                            {row.isPart && row.productId ? (
+                              variantsMap[String(row.productId)] && variantsMap[String(row.productId)].length > 0 ? (
+                                <SearchableSelect
+                                  placeholder="Select Variant..."
+                                  options={variantsMap[String(row.productId)]}
+                                  value={row.variantId ? String(row.variantId) : ""}
+                                  onChange={(event) => handleVariantChange(index, event.target.value)}
+                                  className={inputClasses}
+                                />
+                              ) : (
+                                <span className="inline-block rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-center text-xs italic text-slate-400">
+                                  No variants
+                                </span>
+                              )
+                            ) : (
+                              <span className="inline-block px-3 py-2 text-center text-xs italic text-slate-300">
+                                —
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3 min-w-[180px]">
                             <input
                               type="text"
                               value={row.description}
@@ -428,7 +540,7 @@ export default function ServiceestimatesForm({
                             />
                           </td>
 
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 min-w-[90px]">
                             <input
                               type="number"
                               min="1"
@@ -444,7 +556,7 @@ export default function ServiceestimatesForm({
                             />
                           </td>
 
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 min-w-[110px]">
                             <input
                               type="number"
                               min="0"

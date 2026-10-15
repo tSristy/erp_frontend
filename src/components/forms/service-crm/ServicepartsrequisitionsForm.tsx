@@ -7,8 +7,9 @@ import { Boxes, Loader2, Plus, Save, Settings2, Trash2, Undo2 } from "lucide-rea
 import type { ServicePartsRequisitionDetailFormData, ServicePartsRequisitionFormData } from "@/types/service-crm/service-parts-requisition";
 import { createServicePartsRequisition, getServicePartsRequisitionById, updateServicePartsRequisition } from "@/services/service-crm/service-parts-requisition-service";
 import { fetchServiceOrderOptions } from "@/services/service-crm/service-order-service";
-import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 
 const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
@@ -18,6 +19,12 @@ type PartsFormProps = {
   id?: string | null;
 };
 
+type SelectOption = {
+  value: string;
+  label: string;
+  sku?: string;
+};
+
 type PartsFormState = {
   serviceOrderId: string;
   requestedById: string;
@@ -25,6 +32,35 @@ type PartsFormState = {
   status: string;
   details: ServicePartsRequisitionDetailFormData[];
 };
+
+function formatVariantOptions(variants: any[]): SelectOption[] {
+  return (variants || []).map((v: any) => {
+    let attrLabel = "";
+    try {
+      if (v.attributesJson) {
+        const parsed = typeof v.attributesJson === "string" ? JSON.parse(v.attributesJson) : v.attributesJson;
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+          attrLabel = Object.entries(parsed)
+            .filter(([, val]) => val !== null && val !== undefined && val !== "")
+            .map(([k, val]) => `${k}: ${val}`)
+            .join(", ");
+        } else if (parsed && typeof parsed !== "object" && String(parsed) !== "null") {
+          attrLabel = String(parsed);
+        }
+      }
+    } catch {
+      if (v.attributesJson && v.attributesJson !== "null") {
+        attrLabel = String(v.attributesJson);
+      }
+    }
+    const label = attrLabel ? `${v.sku || v.id} (${attrLabel})` : v.sku || String(v.id);
+    return {
+      value: String(v.id),
+      label,
+      sku: v.sku || "",
+    };
+  });
+}
 
 export default function ServicepartsrequisitionsForm({
   mode = "create",
@@ -49,10 +85,28 @@ export default function ServicepartsrequisitionsForm({
   const [serviceOrderOptions, setServiceRequestOptions] = useState<
     { value: string; label: string; }[]
   >([]);
+  const [employeeOptions, setEmployeeOptions] = useState<
+    { value: string; label: string; }[]
+  >([]);
+  const [variantsMap, setVariantsMap] = useState<Record<string, SelectOption[]>>({});
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const loadVariantsForProduct = async (productId: string): Promise<SelectOption[]> => {
+    if (!productId) return [];
+    if (variantsMap[productId]) return variantsMap[productId];
+    try {
+      const prod = await getProductById(productId);
+      const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
+      setVariantsMap((prev) => ({ ...prev, [productId]: opts }));
+      return opts;
+    } catch (err) {
+      console.error("Failed to load variants for product", productId, err);
+      return [];
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -61,12 +115,14 @@ export default function ServicepartsrequisitionsForm({
       fetchProductOptions(),
       fetchWarehouseOptions(),
       fetchServiceOrderOptions(),
+      fetchEmployeeOptions(),
     ])
-      .then(([products, warehouses, requests]) => {
+      .then(([products, warehouses, requests, employees]) => {
         if (!cancelled) {
           setProductOptions(products);
           setWarehouseOptions(warehouses);
           setServiceRequestOptions(requests);
+          setEmployeeOptions(employees);
         }
       })
       .catch((err) =>
@@ -95,6 +151,17 @@ export default function ServicepartsrequisitionsForm({
         const record = await getServicePartsRequisitionById(id);
 
         if (!cancelled) {
+          const detailsList: ServicePartsRequisitionDetailFormData[] = Array.isArray(record.details)
+            ? record.details.map((detail) => ({
+              id: detail.id,
+              productId: detail.productId ? String(detail.productId) : "",
+              variantId: detail.variantId ? String(detail.variantId) : "",
+              variantSku: detail.variantSku || "",
+              quantityRequested: detail.quantityRequested ?? 1,
+              quantityIssued: detail.quantityIssued ?? 0,
+            }))
+            : [];
+
           setFormData({
             serviceOrderId:
               (record.serviceOrderId ?? record.serviceOrder?.id) == null
@@ -107,14 +174,13 @@ export default function ServicepartsrequisitionsForm({
                 ? ""
                 : String(record.warehouseId ?? record.warehouse?.id),
             status: record.status || "REQUESTED",
-            details: Array.isArray(record.details)
-              ? record.details.map((detail) => ({
-                id: detail.id,
-                productId: detail.productId ?? "",
-                quantityRequested: detail.quantityRequested ?? 1,
-                quantityIssued: detail.quantityIssued ?? 0,
-              }))
-              : [],
+            details: detailsList,
+          });
+
+          detailsList.forEach((d) => {
+            if (d.productId) {
+              void loadVariantsForProduct(String(d.productId));
+            }
           });
         }
       } catch (err) {
@@ -153,6 +219,8 @@ export default function ServicepartsrequisitionsForm({
         ...previous.details,
         {
           productId: "",
+          variantId: "",
+          variantSku: "",
           quantityRequested: 1,
           quantityIssued: 0,
         },
@@ -172,7 +240,7 @@ export default function ServicepartsrequisitionsForm({
   const handleDetailChange = (
     index: number,
     field: keyof ServicePartsRequisitionDetailFormData,
-    value: string | number,
+    value: string | number | null,
   ) => {
     setFormData((previous) => {
       const details = [...previous.details];
@@ -182,6 +250,35 @@ export default function ServicepartsrequisitionsForm({
       } as ServicePartsRequisitionDetailFormData;
 
       return { ...previous, details };
+    });
+  };
+
+  const handleProductChange = async (index: number, productId: string) => {
+    handleDetailChange(index, "productId", productId);
+    handleDetailChange(index, "variantId", "");
+    handleDetailChange(index, "variantSku", "");
+
+    if (productId) {
+      await loadVariantsForProduct(productId);
+    }
+  };
+
+  const handleVariantChange = (index: number, variantId: string) => {
+    const productId = String(formData.details[index]?.productId || "");
+    const variants = variantsMap[productId] || [];
+    const selectedVariant = variants.find((v) => String(v.value) === String(variantId));
+
+    setFormData((prev) => {
+      const details = [...prev.details];
+      const current = details[index];
+      if (current) {
+        details[index] = {
+          ...current,
+          variantId,
+          variantSku: selectedVariant?.sku || "",
+        };
+      }
+      return { ...prev, details };
     });
   };
 
@@ -205,6 +302,8 @@ export default function ServicepartsrequisitionsForm({
         details: formData.details.map((detail) => ({
           ...detail,
           productId: detail.productId ? Number(detail.productId) : null,
+          variantId: detail.variantId ? Number(detail.variantId) : null,
+          variantSku: detail.variantSku || null,
         })),
       };
 
@@ -314,16 +413,29 @@ export default function ServicepartsrequisitionsForm({
 
                 <div>
                   <label className={labelClasses}>
-                    Requested By (Employee ID)
+                    Requested By (Employee)
                   </label>
-                  <input
-                    type="number"
+                  <SearchableSelect
                     name="requestedById"
+                    placeholder="Select Employee..."
+                    options={employeeOptions}
                     value={formData.requestedById}
-                    onChange={handleChange}
+                    onChange={(event) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        requestedById: event.target.value,
+                      }))
+                    }
+                    disabled={loadingOptions}
                     className={inputClasses}
-                    placeholder="Employee ID"
-                  />
+                  >
+                    <option value="">Select Employee...</option>
+                    {employeeOptions.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </SearchableSelect>
                 </div>
               </div>
             </section>
@@ -363,8 +475,11 @@ export default function ServicepartsrequisitionsForm({
                   <table className="w-full min-w-[720px] text-left text-sm">
                     <thead className="border-b border-slate-100 bg-slate-50/70">
                       <tr>
-                        <th className="w-1/2 px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                        <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                           Product
+                        </th>
+                        <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          Variant
                         </th>
                         <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                           Qty Requested
@@ -380,15 +495,16 @@ export default function ServicepartsrequisitionsForm({
                       {formData.details.map((row, index) => (
                         <tr
                           key={row.id ?? index}
-                          className="hover:bg-slate-50/40"
+                          className="align-top hover:bg-slate-50/40"
                         >
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 min-w-[220px]">
                             <SearchableSelect
-                              value={row.productId || ""}
+                              placeholder="Select Part..."
+                              options={productOptions}
+                              value={row.productId ? String(row.productId) : ""}
                               onChange={(event) =>
-                                handleDetailChange(
+                                void handleProductChange(
                                   index,
-                                  "productId",
                                   event.target.value,
                                 )
                               }
@@ -404,7 +520,36 @@ export default function ServicepartsrequisitionsForm({
                             </SearchableSelect>
                           </td>
 
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 min-w-[180px]">
+                            {row.productId ? (
+                              variantsMap[String(row.productId)] && variantsMap[String(row.productId)].length > 0 ? (
+                                <SearchableSelect
+                                  placeholder="Select Variant..."
+                                  options={variantsMap[String(row.productId)]}
+                                  value={row.variantId ? String(row.variantId) : ""}
+                                  onChange={(event) => handleVariantChange(index, event.target.value)}
+                                  className={inputClasses}
+                                >
+                                  <option value="">Select Variant...</option>
+                                  {variantsMap[String(row.productId)].map((opt) => (
+                                    <option key={opt.value} value={opt.value}>
+                                      {opt.label}
+                                    </option>
+                                  ))}
+                                </SearchableSelect>
+                              ) : (
+                                <span className="inline-block rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-center text-xs italic text-slate-400">
+                                  No variants
+                                </span>
+                              )
+                            ) : (
+                              <span className="inline-block px-3 py-2 text-center text-xs italic text-slate-300">
+                                —
+                              </span>
+                            )}
+                          </td>
+
+                          <td className="px-4 py-3 min-w-[120px]">
                             <input
                               type="number"
                               min="1"
@@ -420,7 +565,7 @@ export default function ServicepartsrequisitionsForm({
                             />
                           </td>
 
-                          <td className="px-4 py-3">
+                          <td className="px-4 py-3 min-w-[120px]">
                             <input
                               type="number"
                               min="0"

@@ -1,70 +1,13 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ServicePartsRequisitionRecord } from "@/types/service-crm/service-parts-requisition";
 import { searchServicePartsRequisitions } from "@/services/service-crm/service-parts-requisition-service";
-
-const columns: Column<ServicePartsRequisitionRecord>[] = [
-  {
-    header: "ID",
-    key: "id",
-    render: (record) => (
-      <span className="font-mono text-xs font-semibold text-slate-500">
-        #{record.id}
-      </span>
-    ),
-  },
-  {
-    header: "Request ID",
-    key: "request",
-    render: (record) => (
-      <span className="text-slate-600">
-        {record.serviceOrder?.id || record.serviceOrderId || "—"}
-      </span>
-    ),
-  },
-  {
-    header: "Requested By",
-    key: "requestedBy",
-    render: (record) => (
-      <span className="font-semibold text-slate-900">
-        {record.requestedById ? `#${record.requestedById}` : "—"}
-      </span>
-    ),
-  },
-  {
-    header: "Warehouse ID",
-    key: "warehouse",
-    render: (record) => (
-      <span className="text-slate-600">
-        {record.warehouse?.id || record.warehouseId || "—"}
-      </span>
-    ),
-  },
-  {
-    header: "Status",
-    key: "status",
-    render: (record) => (
-      <Badge
-        variant={
-          record.status === "ISSUED"
-            ? "success"
-            : record.status === "CANCELLED"
-              ? "error"
-              : record.status === "PARTIALLY_ISSUED"
-                ? "warning"
-                : "blue"
-        }
-      >
-        {record.status || "—"}
-      </Badge>
-    ),
-  },
-];
+import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 
 export default function PartsRequisitionsPage() {
   const router = useRouter();
@@ -74,7 +17,80 @@ export default function PartsRequisitionsPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [employeeMap, setEmployeeMap] = useState<Record<string, string>>({});
   const itemsPerPage = 10;
+
+  useEffect(() => {
+    fetchEmployeeOptions()
+      .then((opts) => {
+        const map: Record<string, string> = {};
+        opts.forEach((o) => {
+          map[o.value] = o.label;
+        });
+        setEmployeeMap(map);
+      })
+      .catch(console.error);
+  }, []);
+
+  const columns = useMemo<Column<ServicePartsRequisitionRecord>[]>(() => [
+    {
+      header: "ID",
+      key: "id",
+      render: (record) => (
+        <span className="font-mono text-xs font-semibold text-slate-500">
+          #{record.id}
+        </span>
+      ),
+    },
+    {
+      header: "Service Order",
+      key: "serviceOrder",
+      render: (record) => (
+        <span className="font-semibold text-slate-800">
+          {record.serviceOrder?.orderNumber || (record.serviceOrderId ? `#${record.serviceOrderId}` : "—")}
+        </span>
+      ),
+    },
+    {
+      header: "Requested By",
+      key: "requestedBy",
+      render: (record) => (
+        <span className="font-medium text-slate-800">
+          {record.requestedById
+            ? employeeMap[String(record.requestedById)] || `Emp #${record.requestedById}`
+            : "—"}
+        </span>
+      ),
+    },
+    {
+      header: "Warehouse",
+      key: "warehouse",
+      render: (record) => (
+        <span className="text-slate-600">
+          {record.warehouse?.name || (record.warehouseId ? `#${record.warehouseId}` : "—")}
+        </span>
+      ),
+    },
+    {
+      header: "Status",
+      key: "status",
+      render: (record) => (
+        <Badge
+          variant={
+            record.status === "ISSUED"
+              ? "success"
+              : record.status === "CANCELLED"
+                ? "error"
+                : record.status === "PARTIALLY_ISSUED"
+                  ? "warning"
+                  : "blue"
+          }
+        >
+          {record.status || "—"}
+        </Badge>
+      ),
+    },
+  ], [employeeMap]);
 
   useEffect(() => {
     let cancelled = false;

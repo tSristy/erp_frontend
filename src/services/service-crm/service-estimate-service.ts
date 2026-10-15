@@ -41,6 +41,10 @@ export async function fetchServiceEstimates(): Promise<ServiceEstimateRecord[]> 
 }
 
 export async function getServiceEstimateById(id: string | number): Promise<ServiceEstimateRecord> {
+  const result = await api.get(`${LIST_PATH}/${encodeURIComponent(String(id))}`);
+  if (result.success && result.data) {
+    return result.data as ServiceEstimateRecord;
+  }
   const records = await fetchServiceEstimates();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Service estimate not found in the current API response");
