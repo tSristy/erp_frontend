@@ -950,6 +950,10 @@ export function hydrateRetailReturnFromReference(
   };
 }
 
+function roundReturnMoney(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
 export function buildRetailReturnPayload(
   formData: RetailTransactionFormData,
 ): RetailTransactionPayload {
@@ -991,7 +995,7 @@ export function buildRetailReturnPayload(
       toNumberValue(detail.availableQuantity, soldQuantity),
     );
     const unitPrice = Math.max(0, toNumberValue(detail.unitPrice));
-    const lineTotal = quantity * unitPrice;
+    const lineTotal = roundReturnMoney(quantity * unitPrice);
 
     if (!productId) {
       throw new Error(`Original sale Product ID is missing for return line ${index + 1}.`);
@@ -1032,17 +1036,17 @@ export function buildRetailReturnPayload(
     });
   });
 
-  const totalAmount = details.reduce(
+  const totalAmount = roundReturnMoney(details.reduce(
     (sum, detail) => sum + toNumberValue(detail.lineTotal),
     0,
-  );
+  ));
 
   if (!(totalAmount > 0)) {
     throw new Error("Refund total must be greater than zero.");
   }
 
   const payments = formData.payments.map((payment, index) => {
-    const amount = toNumberValue(payment.amount);
+    const amount = roundReturnMoney(toNumberValue(payment.amount));
     if (!payment.paymentMode) {
       throw new Error(`Select a Refund Mode for payment ${index + 1}.`);
     }
@@ -1063,11 +1067,11 @@ export function buildRetailReturnPayload(
     throw new Error("Add at least one refund payment.");
   }
 
-  const refundedAmount = payments.reduce(
+  const refundedAmount = roundReturnMoney(payments.reduce(
     (sum, payment) => sum + toNumberValue(payment.amount),
     0,
-  );
-  if (Math.abs(refundedAmount - totalAmount) > 0.009) {
+  ));
+  if (Math.round(refundedAmount * 100) !== Math.round(totalAmount * 100)) {
     throw new Error(
       `Refund payment total (${refundedAmount.toFixed(2)}) must match ` +
         `the return total (${totalAmount.toFixed(2)}).`,

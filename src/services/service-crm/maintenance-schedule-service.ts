@@ -65,3 +65,17 @@ export async function updateMaintenanceSchedule(
   if (!result.success) throw new Error(result.message || "Failed to update maintenance schedule");
   return result.data;
 }
+
+// Conventional DELETE /{id} route inferred from existing PUT /{id}.
+// Verify method support with the backend before marking Delete as PASS.
+export async function deleteMaintenanceSchedule(id: string | number): Promise<void> {
+  const result = await api.delete(
+    `${BASE_PATH}/${encodeURIComponent(String(id))}`,
+  );
+
+  if (!result.success) {
+    throw new Error(
+      `HTTP ${result.status ?? "unknown"}: ${result.message || "Failed to delete maintenance schedule"}`,
+    );
+  }
+}

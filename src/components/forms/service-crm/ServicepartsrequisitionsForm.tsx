@@ -15,7 +15,7 @@ const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 type PartsFormProps = {
-  mode?: "create" | "edit";
+  mode?: "create" | "edit" | "view";
   id?: string | null;
 };
 
@@ -67,7 +67,8 @@ export default function ServicepartsrequisitionsForm({
   id = null,
 }: PartsFormProps) {
   const router = useRouter();
-  const isEditMode = mode === "edit";
+  const isViewMode = mode === "view";
+  const isEditMode = mode !== "create";
 
   const [formData, setFormData] = useState<PartsFormState>({
     serviceOrderId: "",
@@ -283,6 +284,8 @@ export default function ServicepartsrequisitionsForm({
   };
 
   const handleSave = async () => {
+    if (isViewMode) return;
+
     if (!formData.serviceOrderId) {
       setError("Service Order ID is required");
       return;
@@ -331,7 +334,7 @@ export default function ServicepartsrequisitionsForm({
       <div className="sticky left-0 right-0 top-0 z-10 flex items-center justify-between bg-white py-10">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {isEditMode ? "Edit Parts Requisition" : "Create Parts Requisition"}
+            {isViewMode ? "View Parts Requisition" : isEditMode ? "Edit Parts Requisition" : "Create Parts Requisition"}
           </h1>
           <p className="text-xs font-medium text-slate-500">
             Service CRM · Parts Requisition
@@ -345,9 +348,10 @@ export default function ServicepartsrequisitionsForm({
             className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
           >
             <Undo2 size={16} />
-            Discard
+            {isViewMode ? "Back" : "Discard"}
           </button>
 
+          {!isViewMode && (
           <button
             type="button"
             onClick={() => void handleSave()}
@@ -361,6 +365,7 @@ export default function ServicepartsrequisitionsForm({
             )}
             {isSubmitting ? "Saving..." : isEditMode ? "Update now" : "Save now"}
           </button>
+          )}
         </div>
       </div>
 
@@ -375,6 +380,7 @@ export default function ServicepartsrequisitionsForm({
           Loading parts requisition...
         </div>
       ) : (
+        <fieldset disabled={isViewMode} className="min-w-0">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="space-y-6 lg:col-span-8">
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
@@ -650,6 +656,7 @@ export default function ServicepartsrequisitionsForm({
             </section>
           </aside>
         </div>
+        </fieldset>
       )}
     </div>
   );

@@ -12,7 +12,7 @@ const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 type MaintenanceFormProps = {
-  mode?: "create" | "edit";
+  mode?: "create" | "edit" | "view";
   id?: string | null;
 };
 
@@ -21,7 +21,8 @@ export default function MaintenanceschedulesForm({
   id = null,
 }: MaintenanceFormProps) {
   const router = useRouter();
-  const isEditMode = mode === "edit";
+  const isViewMode = mode === "view";
+  const isEditMode = mode !== "create";
 
   const [formData, setFormData] = useState({
     registeredProductId: "",
@@ -114,6 +115,8 @@ export default function MaintenanceschedulesForm({
   };
 
   const handleSave = async () => {
+    if (isViewMode) return;
+
     if (!formData.maintenanceType.trim()) {
       setError("Maintenance Type is required");
       return;
@@ -162,7 +165,7 @@ export default function MaintenanceschedulesForm({
       <div className="sticky left-0 right-0 top-0 z-10 flex items-center justify-between bg-white py-10">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {isEditMode
+            {isViewMode ? "View Maintenance Schedule" : isEditMode
               ? "Edit Maintenance Schedule"
               : "Create Maintenance Schedule"}
           </h1>
@@ -178,9 +181,10 @@ export default function MaintenanceschedulesForm({
             className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
           >
             <Undo2 size={16} />
-            Discard
+            {isViewMode ? "Back" : "Discard"}
           </button>
 
+          {!isViewMode && (
           <button
             type="button"
             onClick={() => void handleSave()}
@@ -194,6 +198,7 @@ export default function MaintenanceschedulesForm({
             )}
             {isSubmitting ? "Saving..." : isEditMode ? "Update now" : "Save now"}
           </button>
+          )}
         </div>
       </div>
 
@@ -208,6 +213,7 @@ export default function MaintenanceschedulesForm({
           Loading maintenance schedule...
         </div>
       ) : (
+        <fieldset disabled={isViewMode} className="min-w-0">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="lg:col-span-8">
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
@@ -310,6 +316,7 @@ export default function MaintenanceschedulesForm({
             </section>
           </aside>
         </div>
+        </fieldset>
       )}
     </div>
   );

@@ -1,4 +1,10 @@
 import ServiceordersForm from "@/components/forms/service-crm/ServiceordersForm";
-export default function EditServiceOrderPage({ params }: { params: { id: string } }) {
-  return <ServiceordersForm mode="edit" id={params.id} />;
+
+type EditPageProps = {
+  params: Promise<{ id: string }>;
+};
+
+export default async function EditServiceOrderPage({ params }: EditPageProps) {
+  const { id } = await params;
+  return <ServiceordersForm mode="edit" id={id} />;
 }

@@ -6,7 +6,7 @@ import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ServiceEstimateRecord } from "@/types/service-crm/service-estimate";
-import { searchServiceEstimates } from "@/services/service-crm/service-estimate-service";
+import { searchServiceEstimates, deleteServiceEstimate } from "@/services/service-crm/service-estimate-service";
 
 const columns: Column<ServiceEstimateRecord>[] = [
   {
@@ -84,6 +84,8 @@ export default function ServiceEstimatesPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const itemsPerPage = 10;
 
   useEffect(() => {
@@ -126,7 +128,28 @@ export default function ServiceEstimatesPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [currentPage, searchTerm, reloadKey]);
+
+  async function handleDelete(record: { id: string | number }) {
+    if (deletingId !== null || !window.confirm("Delete this service estimate? This action cannot be undone.")) {
+      return;
+    }
+
+    setDeletingId(String(record.id));
+    setError("");
+    try {
+      await deleteServiceEstimate(record.id);
+      // A new GET is the source of truth; never hide failures or remove only locally.
+      if (data.length === 1 && currentPage > 1) {
+        setCurrentPage((previous) => previous - 1);
+      }
+      setReloadKey((previous) => previous + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete service estimate.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -186,6 +209,9 @@ export default function ServiceEstimatesPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(record) => router.push(`/service-crm/serviceestimates/${record.id}`)}
+          onView={(record) => router.push(`/service-crm/serviceestimates/${record.id}/view`)}
+          onDelete={(record) => void handleDelete(record)}
+          showDeleteIcon
         />
       )}
     </div>

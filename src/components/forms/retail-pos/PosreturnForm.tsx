@@ -26,19 +26,24 @@ function cloneEmptyFormData(): RetailTransactionFormData {
   };
 }
 
+function roundRefundCurrency(value: number): number {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
 function synchronizeReturnTotals(
   formData: RetailTransactionFormData,
 ): RetailTransactionFormData {
   const details = formData.details.map((detail) => ({
     ...detail,
-    lineTotal:
+    lineTotal: roundRefundCurrency(
       Math.max(0, Number(detail.quantity) || 0) *
       Math.max(0, Number(detail.unitPrice) || 0),
+    ),
   }));
-  const totalAmount = details.reduce(
+  const totalAmount = roundRefundCurrency(details.reduce(
     (sum, detail) => sum + Number(detail.lineTotal || 0),
     0,
-  );
+  ));
 
   return {
     ...formData,
@@ -148,7 +153,7 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
     (sum, payment) => sum + Math.max(0, Number(payment.amount) || 0),
     0,
   );
-  const refundBalance = Math.abs(formData.totalAmount - refundPaid);
+  const refundBalance = Math.abs(roundRefundCurrency(formData.totalAmount - refundPaid));
   const enabledReferenceCount = dependencies.referenceSales.filter(
     (option) => !option.disabled,
   ).length;
@@ -227,7 +232,7 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
       ...previous,
       payments: previous.payments.map((payment) =>
         payment.id === paymentId
-          ? { ...payment, amount: previous.totalAmount }
+          ? { ...payment, amount: roundRefundCurrency(previous.totalAmount) }
           : payment,
       ),
     }));
@@ -556,7 +561,7 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
                             updatePayment(
                               payment.id,
                               "amount",
-                              Number(event.target.value),
+                              roundRefundCurrency(Number(event.target.value)),
                             )
                           }
                           className="field-input"

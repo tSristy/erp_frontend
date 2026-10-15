@@ -3,7 +3,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Barcode, CreditCard, Hash, Package, Plus, Save, ShoppingCart, Trash2, Undo2, UserRound, Warehouse, X } from "lucide-react";
+import { Barcode, CreditCard, Hash, Package, Plus, Save, ShoppingCart, Trash2, Undo2, UserRound, X } from "lucide-react";
 import type { RetailDiscountFormData, RetailSalesDependencies, RetailTransactionDetailFormData, RetailTransactionFormData, RetailTransactionPaymentFormData } from "@/types/retail-pos/retail-transaction";
 import { WALK_IN_CUSTOMER, calculateRetailLineTotal, calculateRetailSalesTotals, createRetailDetail, createRetailDiscount, createRetailPayment, createRetailSale, emptyRetailSalesFormData, fetchRetailSalesDependencies, getRetailTransactionById, retailPaymentModeOptions, updateRetailSale } from "@/services/retail-pos/retail-transaction-service";
 import { getProductById } from "@/services/inventory/product-service";
@@ -654,7 +654,6 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
             <Field label="Warehouse" required>
               <div className="relative">
-                <Warehouse className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
                 <SearchableSelect
                   value={formData.warehouse}
                   disabled={isViewMode}
@@ -663,7 +662,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                     updateForm("warehouse", newWarehouse);
                     void loadStockSerials(newWarehouse);
                   }}
-                  className="field-input pl-10"
+                  className="field-input"
                 >
                   <option value="">Select backend Warehouse...</option>
                   {dependencies.warehouses.map((option) => (

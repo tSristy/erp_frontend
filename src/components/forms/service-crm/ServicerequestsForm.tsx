@@ -15,7 +15,7 @@ const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 type ServiceRequestsFormProps = {
-  mode?: "create" | "edit";
+  mode?: "create" | "edit" | "view";
   id?: string | null;
 };
 
@@ -59,7 +59,8 @@ export default function ServicerequestsForm({
   id = null,
 }: ServiceRequestsFormProps) {
   const router = useRouter();
-  const isEditMode = mode === "edit";
+  const isViewMode = mode === "view";
+  const isEditMode = mode !== "create";
 
   const [formData, setFormData] = useState({
     customerId: "",
@@ -307,6 +308,8 @@ export default function ServicerequestsForm({
   };
 
   const handleSave = async () => {
+    if (isViewMode) return;
+
     if (!formData.issueDescription.trim()) {
       setError("Issue Description is required");
       return;
@@ -397,7 +400,7 @@ export default function ServicerequestsForm({
       <div className="sticky left-0 right-0 top-0 z-10 flex items-center justify-between bg-slate-50/80 py-10 backdrop-blur-md">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {isEditMode ? "Edit Service Request" : "Create Service Request"}
+            {isViewMode ? "View Service Request" : isEditMode ? "Edit Service Request" : "Create Service Request"}
           </h1>
           <p className="text-xs font-medium text-slate-500">
             Service CRM · Service Request
@@ -409,8 +412,9 @@ export default function ServicerequestsForm({
             onClick={() => router.push("/service-crm/servicerequests")}
             className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 hover:bg-slate-200"
           >
-            <Undo2 size={16} /> Discard
+            <Undo2 size={16} /> {isViewMode ? "Back" : "Discard"}
           </button>
+          {!isViewMode && (
           <button
             type="button"
             onClick={() => void handleSave()}
@@ -424,6 +428,7 @@ export default function ServicerequestsForm({
             )}
             {isSubmitting ? "Saving..." : isEditMode ? "Update now" : "Save now"}
           </button>
+          )}
         </div>
       </div>
 
@@ -438,6 +443,7 @@ export default function ServicerequestsForm({
           Loading service request...
         </div>
       ) : (
+        <fieldset disabled={isViewMode} className="min-w-0">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="space-y-8 lg:col-span-8">
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
@@ -723,6 +729,7 @@ export default function ServicerequestsForm({
             </section>
           </aside>
         </div>
+        </fieldset>
       )}
     </div>
   );

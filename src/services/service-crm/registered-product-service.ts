@@ -80,7 +80,11 @@ export async function fetchRegisteredProductOptions(): Promise<{ value: string; 
   const products = await fetchRegisteredProducts();
   return products.map((product) => ({
     value: String(product.id),
-    label: `${product.serialNumber || "No SN"} - Product ID: ${product.productId ?? "—"}`,
+    label: [
+      product.serialNumber,
+      product.product?.name || product.productName,
+      product.productId != null ? `Product #${product.productId}` : "",
+    ].filter(Boolean).join(" — ") || `Registered Product #${product.id}`,
   }));
 }
 
@@ -94,4 +98,18 @@ export async function updateRegisteredProduct(id: string | number, data: Registe
   const result = await api.put(`${BASE_PATH}/${encodeURIComponent(String(id))}`, data);
   if (!result.success) throw new Error(result.message || "Failed to update registered product");
   return result.data;
+}
+
+// Conventional DELETE /{id} route inferred from existing PUT /{id}.
+// Verify method support with the backend before marking Delete as PASS.
+export async function deleteRegisteredProduct(id: string | number): Promise<void> {
+  const result = await api.delete(
+    `${BASE_PATH}/${encodeURIComponent(String(id))}`,
+  );
+
+  if (!result.success) {
+    throw new Error(
+      `HTTP ${result.status ?? "unknown"}: ${result.message || "Failed to delete registered product"}`,
+    );
+  }
 }

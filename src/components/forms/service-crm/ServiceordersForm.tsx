@@ -13,13 +13,14 @@ const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 type Props = {
-  mode?: "create" | "edit";
+  mode?: "create" | "edit" | "view";
   id?: string | null;
 };
 
 export default function ServiceordersForm({ mode = "create", id = null }: Props) {
   const router = useRouter();
-  const isEditMode = mode === "edit";
+  const isViewMode = mode === "view";
+  const isEditMode = mode !== "create";
 
   const [formData, setFormData] = useState<ServiceOrderFormData>({
     serviceRequestId: "",
@@ -102,6 +103,8 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
   };
 
   const handleSave = async () => {
+    if (isViewMode) return;
+
     if (!formData.serviceRequestId) {
       setError("Service Request is required");
       return;
@@ -136,19 +139,21 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
       <div className="sticky left-0 right-0 top-0 z-10 flex items-center justify-between bg-slate-50/80 py-10 backdrop-blur-md">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {isEditMode ? `Edit Service Order ${orderNumber ? `(${orderNumber})` : ""}` : "Create Service Order"}
+            {isViewMode ? "View Service Order" : isEditMode ? `Edit Service Order ${orderNumber ? `(${orderNumber})` : ""}` : "Create Service Order"}
           </h1>
           <p className="text-xs font-medium text-slate-500">Service CRM · Execution & Dispatch</p>
         </div>
 
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => router.push("/service-crm/serviceorders")} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 hover:bg-slate-200">
-            <Undo2 size={16} /> Discard
+            <Undo2 size={16} /> {isViewMode ? "Back" : "Discard"}
           </button>
+          {!isViewMode && (
           <button type="button" onClick={() => void handleSave()} disabled={isSubmitting || loadingRecord} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white hover:bg-blue-700 disabled:opacity-70">
             {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
             {isSubmitting ? "Saving..." : isEditMode ? "Update now" : "Save now"}
           </button>
+          )}
         </div>
       </div>
 
@@ -157,6 +162,7 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
       {loadingRecord ? (
         <div className="py-20 text-center text-sm text-slate-400">Loading service order...</div>
       ) : (
+        <fieldset disabled={isViewMode} className="min-w-0">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="lg:col-span-8 space-y-8">
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
@@ -262,6 +268,7 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
             </section>
           </aside>
         </div>
+        </fieldset>
       )}
     </div>
   );

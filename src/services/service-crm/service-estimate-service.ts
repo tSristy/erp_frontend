@@ -62,3 +62,17 @@ export async function updateServiceEstimate(id: string | number, data: ServiceEs
   if (!result.success) throw new Error(result.message || "Failed to update service estimate");
   return result.data;
 }
+
+// Conventional DELETE /{id} route inferred from existing PUT /{id}.
+// Verify method support with the backend before marking Delete as PASS.
+export async function deleteServiceEstimate(id: string | number): Promise<void> {
+  const result = await api.delete(
+    `${WRITE_PATH}/${encodeURIComponent(String(id))}`,
+  );
+
+  if (!result.success) {
+    throw new Error(
+      `HTTP ${result.status ?? "unknown"}: ${result.message || "Failed to delete service estimate"}`,
+    );
+  }
+}

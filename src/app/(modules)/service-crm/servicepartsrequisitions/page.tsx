@@ -6,7 +6,7 @@ import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ServicePartsRequisitionRecord } from "@/types/service-crm/service-parts-requisition";
-import { searchServicePartsRequisitions } from "@/services/service-crm/service-parts-requisition-service";
+import { searchServicePartsRequisitions, deleteServicePartsRequisition } from "@/services/service-crm/service-parts-requisition-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 
 export default function PartsRequisitionsPage() {
@@ -18,6 +18,8 @@ export default function PartsRequisitionsPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [employeeMap, setEmployeeMap] = useState<Record<string, string>>({});
+  const [reloadKey, setReloadKey] = useState(0);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const itemsPerPage = 10;
 
   useEffect(() => {
@@ -132,7 +134,28 @@ export default function PartsRequisitionsPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [currentPage, searchTerm, reloadKey]);
+
+  async function handleDelete(record: { id: string | number }) {
+    if (deletingId !== null || !window.confirm("Delete this parts requisition? This action cannot be undone.")) {
+      return;
+    }
+
+    setDeletingId(String(record.id));
+    setError("");
+    try {
+      await deleteServicePartsRequisition(record.id);
+      // A new GET is the source of truth; never hide failures or remove only locally.
+      if (data.length === 1 && currentPage > 1) {
+        setCurrentPage((previous) => previous - 1);
+      }
+      setReloadKey((previous) => previous + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete parts requisition.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -192,6 +215,9 @@ export default function PartsRequisitionsPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(record) => router.push(`/service-crm/servicepartsrequisitions/${record.id}`)}
+          onView={(record) => router.push(`/service-crm/servicepartsrequisitions/${record.id}/view`)}
+          onDelete={(record) => void handleDelete(record)}
+          showDeleteIcon
         />
       )}
     </div>

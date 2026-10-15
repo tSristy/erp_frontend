@@ -13,7 +13,7 @@ const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
 type RegisteredProductsFormProps = {
-  mode?: "create" | "edit";
+  mode?: "create" | "edit" | "view";
   id?: string | null;
 };
 
@@ -57,7 +57,8 @@ export default function RegisteredproductsForm({
   id = null,
 }: RegisteredProductsFormProps) {
   const router = useRouter();
-  const isEditMode = mode === "edit";
+  const isViewMode = mode === "view";
+  const isEditMode = mode !== "create";
 
   const [formData, setFormData] = useState({
     productId: "",
@@ -226,6 +227,8 @@ export default function RegisteredproductsForm({
   };
 
   const handleSave = async () => {
+    if (isViewMode) return;
+
     if (!formData.serialNumber.trim()) {
       setError("Serial Number is required");
       return;
@@ -278,7 +281,7 @@ export default function RegisteredproductsForm({
       <div className="sticky left-0 right-0 top-0 z-10 flex items-center justify-between bg-white py-10">
         <div>
           <h1 className="text-xl font-semibold tracking-tight text-slate-900">
-            {isEditMode ? "Edit Registered Product" : "Register Product"}
+            {isViewMode ? "View Registered Product" : isEditMode ? "Edit Registered Product" : "Register Product"}
           </h1>
           <p className="text-xs font-medium text-slate-500">
             Service CRM · Registered Product
@@ -292,9 +295,10 @@ export default function RegisteredproductsForm({
             className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 transition-all hover:bg-slate-50"
           >
             <Undo2 size={16} />
-            Discard
+            {isViewMode ? "Back" : "Discard"}
           </button>
 
+          {!isViewMode && (
           <button
             type="button"
             onClick={() => void handleSave()}
@@ -308,6 +312,7 @@ export default function RegisteredproductsForm({
             )}
             {isSubmitting ? "Saving..." : isEditMode ? "Update now" : "Save now"}
           </button>
+          )}
         </div>
       </div>
 
@@ -322,6 +327,7 @@ export default function RegisteredproductsForm({
           Loading registered product...
         </div>
       ) : (
+        <fieldset disabled={isViewMode} className="min-w-0">
         <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
           <div className="lg:col-span-8">
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
@@ -440,6 +446,7 @@ export default function RegisteredproductsForm({
             </section>
           </aside>
         </div>
+        </fieldset>
       )}
     </div>
   );

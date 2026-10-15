@@ -6,9 +6,10 @@ import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { MaintenanceScheduleRecord } from "@/types/service-crm/maintenance-schedule";
-import { searchMaintenanceSchedules } from "@/services/service-crm/maintenance-schedule-service";
+import { searchMaintenanceSchedules, deleteMaintenanceSchedule } from "@/services/service-crm/maintenance-schedule-service";
+import { fetchRegisteredProductOptions } from "@/services/service-crm/registered-product-service";
 
-const columns: Column<MaintenanceScheduleRecord>[] = [
+const getColumns = (registeredProductMap: Record<string, string>): Column<MaintenanceScheduleRecord>[] => [
   {
     header: "ID",
     key: "id",
@@ -19,11 +20,13 @@ const columns: Column<MaintenanceScheduleRecord>[] = [
     ),
   },
   {
-    header: "Product ID",
+    header: "Registered Product",
     key: "product",
     render: (record) => (
       <span className="text-slate-600">
-        {record.registeredProduct?.id || record.registeredProductId || "—"}
+        {registeredProductMap[String(record.registeredProductId ?? record.registeredProduct?.id ?? "")]
+          || record.registeredProduct?.serialNumber
+          || (record.registeredProductId ? `Registered Product #${record.registeredProductId}` : "—")}
       </span>
     ),
   },
@@ -67,12 +70,29 @@ const columns: Column<MaintenanceScheduleRecord>[] = [
 export default function MaintenanceSchedulesPage() {
   const router = useRouter();
   const [data, setData] = useState<MaintenanceScheduleRecord[]>([]);
+  const [registeredProductMap, setRegisteredProductMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
   const itemsPerPage = 10;
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchRegisteredProductOptions()
+      .then((options) => {
+        if (!cancelled) {
+          setRegisteredProductMap(Object.fromEntries(
+            options.map((option) => [option.value, option.label]),
+          ));
+        }
+      })
+      .catch((err) => console.error("Unable to load registered product labels", err));
+    return () => { cancelled = true; };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -114,7 +134,28 @@ export default function MaintenanceSchedulesPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [currentPage, searchTerm, reloadKey]);
+
+  async function handleDelete(record: { id: string | number }) {
+    if (deletingId !== null || !window.confirm("Delete this maintenance schedule? This action cannot be undone.")) {
+      return;
+    }
+
+    setDeletingId(String(record.id));
+    setError("");
+    try {
+      await deleteMaintenanceSchedule(record.id);
+      // A new GET is the source of truth; never hide failures or remove only locally.
+      if (data.length === 1 && currentPage > 1) {
+        setCurrentPage((previous) => previous - 1);
+      }
+      setReloadKey((previous) => previous + 1);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete maintenance schedule.");
+    } finally {
+      setDeletingId(null);
+    }
+  }
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -166,7 +207,7 @@ export default function MaintenanceSchedulesPage() {
         </div>
       ) : (
         <DataTable
-          columns={columns}
+          columns={getColumns(registeredProductMap)}
           data={data}
           currentPage={currentPage}
           totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
@@ -174,6 +215,9 @@ export default function MaintenanceSchedulesPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(record) => router.push(`/service-crm/maintenanceschedules/${record.id}`)}
+          onView={(record) => router.push(`/service-crm/maintenanceschedules/${record.id}/view`)}
+          onDelete={(record) => void handleDelete(record)}
+          showDeleteIcon
         />
       )}
     </div>
