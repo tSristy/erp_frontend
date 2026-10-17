@@ -130,18 +130,27 @@ export default function StockTransferPage() {
     },
   ], [postingId]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+  const isDraftRecord = (record?: StockTransferRecord) =>
+    String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
+
+  const goToManage = (mode: "create" | "edit" | "view", record?: StockTransferRecord) => {
     if (mode === "create") {
       router.push("/inventory/stocktransferpage/new");
       return;
     }
 
-    if (!id) return;
-    router.push(`/inventory/stocktransferpage/${id}?mode=${mode}`);
+    if (!record?.id) return;
+    const effectiveMode = mode === "edit" && !isDraftRecord(record) ? "view" : mode;
+    router.push(`/inventory/stocktransferpage/${record.id}?mode=${effectiveMode}`);
   };
 
   const handleDelete = async (record: StockTransferRecord) => {
-    if (!record.id || !confirm(`Delete stock transfer ${record.transferNo || record.id}?`)) return;
+    if (!record.id) return;
+    if (!isDraftRecord(record)) {
+      setErrorMessage("Only DRAFT stock transfers can be deleted.");
+      return;
+    }
+    if (!confirm(`Delete stock transfer ${record.transferNo || record.id}?`)) return;
 
     try {
       setErrorMessage("");
@@ -215,9 +224,11 @@ export default function StockTransferPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={(record) => goToManage("edit", record.id)}
-          onView={(record) => goToManage("view", record.id)}
+          onEdit={(record) => goToManage("edit", record)}
+          canEditRow={isDraftRecord}
+          onView={(record) => goToManage("view", record)}
           onDelete={handleDelete}
+          canDeleteRow={isDraftRecord}
           showDeleteIcon
           onPrint={(record) => window.open(`/print/inventory/stock-transfer/${record.id}`, '_blank')}
         />

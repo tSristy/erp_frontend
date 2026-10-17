@@ -150,7 +150,10 @@ export default function ManufacturingOrdersPage() {
     loadRecords();
   }, [loadRecords]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: string | number) => {
+  const isPlannedRecord = (record?: ManufacturingOrderRecord) =>
+    String(record?.status || "").toUpperCase() === "PLANNED";
+
+  const goToManage = (mode: "create" | "edit" | "view", id?: string | number, record?: ManufacturingOrderRecord) => {
     if (mode === "create") {
       router.push("/manufacturing/orders/new");
       return;
@@ -158,10 +161,15 @@ export default function ManufacturingOrdersPage() {
 
     if (!id) return;
 
-    router.push(`/manufacturing/orders/${id}${mode === "view" ? "?mode=view" : ""}`);
+    const effectiveMode = mode === "edit" && record && !isPlannedRecord(record) ? "view" : mode;
+    router.push(`/manufacturing/orders/${id}${effectiveMode === "view" ? "?mode=view" : ""}`);
   };
 
   const handleDelete = async (record: ManufacturingOrderRecord) => {
+    if (!isPlannedRecord(record)) {
+      setErrorMessage("Only PLANNED manufacturing orders can be deleted.");
+      return;
+    }
     const displayName = record.orderNo || `Manufacturing Order #${record.id}`;
     if (!window.confirm(`Delete ${displayName}?`)) return;
 
@@ -229,9 +237,11 @@ export default function ManufacturingOrdersPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToManage("edit", record.id) : undefined}
-          onView={(record) => goToManage("view", record.id)}
+          onEdit={canEdit ? (record) => goToManage("edit", record.id, record) : undefined}
+          onView={(record) => goToManage("view", record.id, record)}
           onDelete={canDelete ? handleDelete : undefined}
+          canEditRow={isPlannedRecord}
+          canDeleteRow={isPlannedRecord}
         />
       )}
     </div>

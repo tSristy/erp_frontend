@@ -59,9 +59,6 @@ function includeSelectedBomOption(
 
 export default function OrdersForm({ mode = "create", id = null }: OrdersFormProps) {
   const router = useRouter();
-  const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
-
   const [formData, setFormData] = useState<ManufacturingOrderFormData>(
     createEmptyManufacturingOrderFormData,
   );
@@ -70,6 +67,13 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
   const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
   const [routingOptions, setRoutingOptions] = useState<InventorySelectOption[]>([]);
   const [loading, setLoading] = useState(true);
+  const isLockedNonPlanned =
+    mode === "edit" &&
+    !loading &&
+    Boolean(formData.status) &&
+    String(formData.status).toUpperCase() !== "PLANNED";
+  const isViewMode = mode === "view" || isLockedNonPlanned;
+  const isEditMode = mode === "edit" && !isLockedNonPlanned;
   const [saving, setSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -91,7 +95,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
         setErrorMessage("");
 
         const orderRequest =
-          id && (isEditMode || isViewMode)
+          id && (mode === "edit" || mode === "view")
             ? getManufacturingOrderById(id)
             : Promise.resolve(createEmptyManufacturingOrderFormData());
 
@@ -128,7 +132,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
     return () => {
       cancelled = true;
     };
-  }, [id, isEditMode, isViewMode, reloadKey]);
+  }, [id, mode, reloadKey]);
 
   const displayedFinishedGoods = useMemo(
     () =>

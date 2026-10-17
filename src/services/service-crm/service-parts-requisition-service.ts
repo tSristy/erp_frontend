@@ -48,6 +48,10 @@ export async function fetchServicePartsRequisitions(): Promise<ServicePartsRequi
 }
 
 export async function getServicePartsRequisitionById(id: string | number): Promise<ServicePartsRequisitionRecord> {
+  const direct = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+  if (direct.success && direct.data) {
+    return direct.data as ServicePartsRequisitionRecord;
+  }
   const records = await fetchServicePartsRequisitions();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Parts requisition not found in the current API response");

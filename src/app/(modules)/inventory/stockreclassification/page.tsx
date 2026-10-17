@@ -125,18 +125,27 @@ export default function StockReclassificationPage() {
     },
   ], [postingId]);
 
-  const goToManage = (mode: "create" | "edit" | "view", id?: number) => {
+  const isDraftRecord = (record?: StockReclassificationRecord) =>
+    String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
+
+  const goToManage = (mode: "create" | "edit" | "view", record?: StockReclassificationRecord) => {
     if (mode === "create") {
       router.push("/inventory/stockreclassification/new");
       return;
     }
 
-    if (!id) return;
-    router.push(`/inventory/stockreclassification/${id}?mode=${mode}`);
+    if (!record?.id) return;
+    const effectiveMode = mode === "edit" && !isDraftRecord(record) ? "view" : mode;
+    router.push(`/inventory/stockreclassification/${record.id}?mode=${effectiveMode}`);
   };
 
   const handleDelete = async (record: StockReclassificationRecord) => {
-    if (!record.id || !confirm(`Delete stock reclassification ${record.reclassNo || record.id}?`)) return;
+    if (!record.id) return;
+    if (!isDraftRecord(record)) {
+      setErrorMessage("Only DRAFT stock reclassifications can be deleted.");
+      return;
+    }
+    if (!confirm(`Delete stock reclassification ${record.reclassNo || record.id}?`)) return;
 
     try {
       setErrorMessage("");
@@ -210,9 +219,11 @@ export default function StockReclassificationPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={(record) => goToManage("edit", record.id)}
-          onView={(record) => goToManage("view", record.id)}
+          onEdit={(record) => goToManage("edit", record)}
+          canEditRow={isDraftRecord}
+          onView={(record) => goToManage("view", record)}
           onDelete={handleDelete}
+          canDeleteRow={isDraftRecord}
           showDeleteIcon
         />
       )}

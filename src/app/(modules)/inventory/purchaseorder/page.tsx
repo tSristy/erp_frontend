@@ -100,18 +100,27 @@ export default function PurchaseOrderPage() {
     loadRecords();
   }, [loadRecords]);
 
-  const goToManage = (mode: "create" | "view" | "edit", id?: number | string) => {
+  const isDraftRecord = (record?: PurchaseOrderRecord) =>
+    String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
+
+  const goToManage = (mode: "create" | "view" | "edit", record?: PurchaseOrderRecord) => {
     if (mode === "create") {
       router.push("/inventory/purchaseorder/new");
       return;
     }
 
-    if (!id) return;
-    router.push(`/inventory/purchaseorder/${id}${mode === "edit" ? "?mode=edit" : ""}`);
+    if (!record?.id) return;
+    const effectiveMode = mode === "edit" && !isDraftRecord(record) ? "view" : mode;
+    router.push(`/inventory/purchaseorder/${record.id}${effectiveMode === "edit" ? "?mode=edit" : ""}`);
   };
 
   const handleDelete = async (record: PurchaseOrderRecord) => {
-    if (!record.id || !confirm(`Delete purchase order ${record.poNo || record.id}?`)) return;
+    if (!record.id) return;
+    if (!isDraftRecord(record)) {
+      setErrorMessage("Only DRAFT purchase orders can be deleted.");
+      return;
+    }
+    if (!confirm(`Delete purchase order ${record.poNo || record.id}?`)) return;
 
     try {
       setErrorMessage("");
@@ -185,9 +194,11 @@ export default function PurchaseOrderPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={(record) => goToManage("edit", record.id)}
-          onView={(record) => goToManage("view", record.id)}
+          onEdit={(record) => goToManage("edit", record)}
+          canEditRow={isDraftRecord}
+          onView={(record) => goToManage("view", record)}
           onDelete={handleDelete}
+          canDeleteRow={isDraftRecord}
           showDeleteIcon
           onPrint={(record) => window.open(`/print/inventory/purchase-order/${record.id}`, '_blank')}
         />

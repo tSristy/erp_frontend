@@ -22,10 +22,15 @@ type StockTransferFormProps = {
 export default function StockTransferForm({ mode = "create", id = null }: StockTransferFormProps) {
   const router = useRouter();
 
-  const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<StockTransferFormData>(emptyStockTransferFormData);
-  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [loading, setLoading] = useState(mode === "edit" || mode === "view");
+  const isLockedNonDraft =
+    mode === "edit" &&
+    !loading &&
+    Boolean(formData.status) &&
+    String(formData.status).toUpperCase() !== "DRAFT";
+  const isViewMode = mode === "view" || isLockedNonDraft;
+  const isEditMode = mode === "edit" && !isLockedNonDraft;
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] = useState({
@@ -67,7 +72,7 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
     let cancelled = false;
 
     async function loadStockTransfer() {
-      if (!id || (!isEditMode && !isViewMode)) {
+      if (!id || (mode !== "edit" && mode !== "view")) {
         setFormData(emptyStockTransferFormData);
         setLoading(false);
         return;
@@ -97,7 +102,7 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
     return () => {
       cancelled = true;
     };
-  }, [id, isEditMode, isViewMode]);
+  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Stock Transfer";

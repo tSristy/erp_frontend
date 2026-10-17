@@ -157,15 +157,23 @@ export default function PosSalesPage() {
   }, [currentPage, searchTerm, reloadKey]);
 
 
+  const isEditablePosRecord = (record?: RetailTransactionRecord) =>
+    ["PENDING", "DRAFT"].includes(String(record?.status || "").toUpperCase());
+
   function openTransaction(record: RetailTransactionRecord, mode: "edit" | "view") {
+    const effectiveMode = mode === "edit" && !isEditablePosRecord(record) ? "view" : mode;
     router.push(
-      mode === "view"
+      effectiveMode === "view"
         ? `/retail-pos/possales/${record.id}?mode=view`
         : `/retail-pos/possales/${record.id}`,
     );
   }
 
   async function handleDelete(record: RetailTransactionRecord) {
+    if (!isEditablePosRecord(record)) {
+      setErrorMessage("Only PENDING POS transactions can be deleted.");
+      return;
+    }
     const confirmed = window.confirm(
       `Delete POS Sale ${record.transactionNo || record.id}?`,
     );
@@ -248,6 +256,8 @@ export default function PosSalesPage() {
           onDelete={canDelete ? handleDelete : undefined}
           onView={(record) => openTransaction(record, "view")}
           onPrint={(record) => window.open(`/print/pos/invoice/${record.id}`, '_blank')}
+          canEditRow={isEditablePosRecord}
+          canDeleteRow={isEditablePosRecord}
         />
       )}
     </div>

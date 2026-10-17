@@ -67,8 +67,6 @@ export default function ServicepartsrequisitionsForm({
   id = null,
 }: PartsFormProps) {
   const router = useRouter();
-  const isViewMode = mode === "view";
-  const isEditMode = mode !== "create";
 
   const [formData, setFormData] = useState<PartsFormState>({
     serviceOrderId: "",
@@ -77,6 +75,8 @@ export default function ServicepartsrequisitionsForm({
     status: "REQUESTED",
     details: [],
   });
+  const [initialStatus, setInitialStatus] = useState<string>("REQUESTED");
+  const [initialIssuedMap, setInitialIssuedMap] = useState<Record<string, number>>({});
   const [productOptions, setProductOptions] = useState<
     { value: string; label: string; }[]
   >([]);
@@ -91,9 +91,23 @@ export default function ServicepartsrequisitionsForm({
   >([]);
   const [variantsMap, setVariantsMap] = useState<Record<string, SelectOption[]>>({});
   const [loadingOptions, setLoadingOptions] = useState(true);
-  const [loadingRecord, setLoadingRecord] = useState(isEditMode);
+  const [loadingRecord, setLoadingRecord] = useState(mode !== "create");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  const isLockedCancelled =
+    mode === "edit" &&
+    !loadingRecord &&
+    initialStatus.toUpperCase() === "CANCELLED";
+  const isViewMode = mode === "view" || isLockedCancelled;
+  const isEditMode = mode !== "create" && !isLockedCancelled;
+  const isAlreadyIssuedStatus =
+    isEditMode && initialStatus.toUpperCase() === "ISSUED";
+  const hasAnyIssuedStock =
+    isEditMode &&
+    (initialStatus.toUpperCase() === "PARTIALLY_ISSUED" ||
+      initialStatus.toUpperCase() === "ISSUED" ||
+      Object.values(initialIssuedMap).some((qty) => qty > 0));
 
   const loadVariantsForProduct = async (productId: string): Promise<SelectOption[]> => {
     if (!productId) return [];
@@ -142,7 +156,7 @@ export default function ServicepartsrequisitionsForm({
     let cancelled = false;
 
     async function loadRecord() {
-      if (!isEditMode || !id) {
+      if (mode === "create" || !id) {
         setLoadingRecord(false);
         return;
       }
@@ -152,17 +166,24 @@ export default function ServicepartsrequisitionsForm({
         const record = await getServicePartsRequisitionById(id);
 
         if (!cancelled) {
+          const issuedMap: Record<string, number> = {};
           const detailsList: ServicePartsRequisitionDetailFormData[] = Array.isArray(record.details)
-            ? record.details.map((detail) => ({
-              id: detail.id,
-              productId: detail.productId ? String(detail.productId) : "",
-              variantId: detail.variantId ? String(detail.variantId) : "",
-              variantSku: detail.variantSku || "",
-              quantityRequested: detail.quantityRequested ?? 1,
-              quantityIssued: detail.quantityIssued ?? 0,
-            }))
+            ? record.details.map((detail, idx) => {
+              const issuedQty = Number(detail.quantityIssued ?? 0);
+              issuedMap[String(detail.id ?? `idx-${idx}`)] = issuedQty;
+              return {
+                id: detail.id,
+                productId: detail.productId ? String(detail.productId) : "",
+                variantId: detail.variantId ? String(detail.variantId) : "",
+                variantSku: detail.variantSku || "",
+                quantityRequested: detail.quantityRequested ?? 1,
+                quantityIssued: detail.quantityIssued ?? 0,
+              };
+            })
             : [];
 
+          setInitialStatus(record.status || "REQUESTED");
+          setInitialIssuedMap(issuedMap);
           setFormData({
             serviceOrderId:
               (record.serviceOrderId ?? record.serviceOrder?.id) == null
@@ -202,7 +223,7 @@ export default function ServicepartsrequisitionsForm({
     return () => {
       cancelled = true;
     };
-  }, [id, isEditMode]);
+  }, [id, mode]);
 
   const handleChange = (
     event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>,
@@ -405,7 +426,7 @@ export default function ServicepartsrequisitionsForm({
                     name="serviceOrderId"
                     value={formData.serviceOrderId}
                     onChange={handleChange}
-                    disabled={loadingOptions}
+                    disabled={loadingOptions || hasAnyIssuedStock}
                     className={inputClasses}
                   >
                     <option value="">Select Service Order...</option>
@@ -432,7 +453,7 @@ export default function ServicepartsrequisitionsForm({
                         requestedById: event.target.value,
                       }))
                     }
-                    disabled={loadingOptions}
+                    disabled={loadingOptions || isAlreadyIssuedStatus}
                     className={inputClasses}
                   >
                     <option value="">Select Employee...</option>
@@ -462,14 +483,16 @@ export default function ServicepartsrequisitionsForm({
                   </div>
                 </div>
 
-                <button
-                  type="button"
-                  onClick={handleAddRow}
-                  className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50"
-                >
-                  <Plus size={15} />
-                  Add Row
-                </button>
+                {!isAlreadyIssuedStatus && !isViewMode && (
+                  <button
+                    type="button"
+                    onClick={handleAddRow}
+                    className="flex items-center gap-2 rounded-lg border border-slate-200 px-4 py-2 text-xs font-bold uppercase text-slate-600 transition-all hover:bg-slate-50"
+                  >
+                    <Plus size={15} />
+                    Add Row
+                  </button>
+                )}
               </div>
 
               {formData.details.length === 0 ? (
@@ -498,107 +521,119 @@ export default function ServicepartsrequisitionsForm({
                     </thead>
 
                     <tbody className="divide-y divide-slate-100">
-                      {formData.details.map((row, index) => (
-                        <tr
-                          key={row.id ?? index}
-                          className="align-top hover:bg-slate-50/40"
-                        >
-                          <td className="px-4 py-3 min-w-[220px]">
-                            <SearchableSelect
-                              placeholder="Select Part..."
-                              options={productOptions}
-                              value={row.productId ? String(row.productId) : ""}
-                              onChange={(event) =>
-                                void handleProductChange(
-                                  index,
-                                  event.target.value,
-                                )
-                              }
-                              disabled={loadingOptions}
-                              className={inputClasses}
-                            >
-                              <option value="">Select Part...</option>
-                              {productOptions.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </SearchableSelect>
-                          </td>
+                      {formData.details.map((row, index) => {
+                        const rowInitialIssued =
+                          initialIssuedMap[String(row.id ?? `idx-${index}`)] ?? 0;
+                        const rowHasIssuedStock = rowInitialIssued > 0;
+                        const lockRowIdentity = isAlreadyIssuedStatus || rowHasIssuedStock;
 
-                          <td className="px-4 py-3 min-w-[180px]">
-                            {row.productId ? (
-                              variantsMap[String(row.productId)] && variantsMap[String(row.productId)].length > 0 ? (
-                                <SearchableSelect
-                                  placeholder="Select Variant..."
-                                  options={variantsMap[String(row.productId)]}
-                                  value={row.variantId ? String(row.variantId) : ""}
-                                  onChange={(event) => handleVariantChange(index, event.target.value)}
-                                  className={inputClasses}
-                                >
-                                  <option value="">Select Variant...</option>
-                                  {variantsMap[String(row.productId)].map((opt) => (
-                                    <option key={opt.value} value={opt.value}>
-                                      {opt.label}
-                                    </option>
-                                  ))}
-                                </SearchableSelect>
+                        return (
+                          <tr
+                            key={row.id ?? index}
+                            className="align-top hover:bg-slate-50/40"
+                          >
+                            <td className="px-4 py-3 min-w-[220px]">
+                              <SearchableSelect
+                                placeholder="Select Part..."
+                                options={productOptions}
+                                value={row.productId ? String(row.productId) : ""}
+                                onChange={(event) =>
+                                  void handleProductChange(
+                                    index,
+                                    event.target.value,
+                                  )
+                                }
+                                disabled={loadingOptions || lockRowIdentity}
+                                className={inputClasses}
+                              >
+                                <option value="">Select Part...</option>
+                                {productOptions.map((option) => (
+                                  <option key={option.value} value={option.value}>
+                                    {option.label}
+                                  </option>
+                                ))}
+                              </SearchableSelect>
+                            </td>
+
+                            <td className="px-4 py-3 min-w-[180px]">
+                              {row.productId ? (
+                                variantsMap[String(row.productId)] && variantsMap[String(row.productId)].length > 0 ? (
+                                  <SearchableSelect
+                                    placeholder="Select Variant..."
+                                    options={variantsMap[String(row.productId)]}
+                                    value={row.variantId ? String(row.variantId) : ""}
+                                    onChange={(event) => handleVariantChange(index, event.target.value)}
+                                    disabled={lockRowIdentity}
+                                    className={inputClasses}
+                                  >
+                                    <option value="">Select Variant...</option>
+                                    {variantsMap[String(row.productId)].map((opt) => (
+                                      <option key={opt.value} value={opt.value}>
+                                        {opt.label}
+                                      </option>
+                                    ))}
+                                  </SearchableSelect>
+                                ) : (
+                                  <span className="inline-block rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-center text-xs italic text-slate-400">
+                                    No variants
+                                  </span>
+                                )
                               ) : (
-                                <span className="inline-block rounded-xl border border-slate-100 bg-slate-50 px-3 py-2 text-center text-xs italic text-slate-400">
-                                  No variants
+                                <span className="inline-block px-3 py-2 text-center text-xs italic text-slate-300">
+                                  —
                                 </span>
-                              )
-                            ) : (
-                              <span className="inline-block px-3 py-2 text-center text-xs italic text-slate-300">
-                                —
-                              </span>
-                            )}
-                          </td>
+                              )}
+                            </td>
 
-                          <td className="px-4 py-3 min-w-[120px]">
-                            <input
-                              type="number"
-                              min="1"
-                              value={row.quantityRequested}
-                              onChange={(event) =>
-                                handleDetailChange(
-                                  index,
-                                  "quantityRequested",
-                                  event.target.value,
-                                )
-                              }
-                              className={inputClasses}
-                            />
-                          </td>
+                            <td className="px-4 py-3 min-w-[120px]">
+                              <input
+                                type="number"
+                                min={Math.max(1, rowInitialIssued)}
+                                disabled={isAlreadyIssuedStatus}
+                                value={row.quantityRequested}
+                                onChange={(event) =>
+                                  handleDetailChange(
+                                    index,
+                                    "quantityRequested",
+                                    event.target.value,
+                                  )
+                                }
+                                className={inputClasses}
+                              />
+                            </td>
 
-                          <td className="px-4 py-3 min-w-[120px]">
-                            <input
-                              type="number"
-                              min="0"
-                              value={row.quantityIssued}
-                              onChange={(event) =>
-                                handleDetailChange(
-                                  index,
-                                  "quantityIssued",
-                                  event.target.value,
-                                )
-                              }
-                              className={inputClasses}
-                            />
-                          </td>
+                            <td className="px-4 py-3 min-w-[120px]">
+                              <input
+                                type="number"
+                                min={rowInitialIssued}
+                                disabled={isAlreadyIssuedStatus}
+                                value={row.quantityIssued}
+                                onChange={(event) =>
+                                  handleDetailChange(
+                                    index,
+                                    "quantityIssued",
+                                    event.target.value,
+                                  )
+                                }
+                                className={inputClasses}
+                              />
+                            </td>
 
-                          <td className="px-4 py-3 text-right">
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveRow(index)}
-                              title="Delete row"
-                              className="erp-delete-icon-button"
-                            >
-                              <Trash2 size={16} />
-                            </button>
-                          </td>
-                        </tr>
-                      ))}
+                            <td className="px-4 py-3 text-right">
+                              {!lockRowIdentity && !isViewMode && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleRemoveRow(index)}
+                                  title="Delete row"
+                                  className="erp-delete-icon-button"
+                                >
+                                  <Trash2 size={16} />
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -626,7 +661,7 @@ export default function ServicepartsrequisitionsForm({
                     name="warehouseId"
                     value={formData.warehouseId}
                     onChange={handleChange}
-                    disabled={loadingOptions}
+                    disabled={loadingOptions || hasAnyIssuedStock}
                     className={inputClasses}
                   >
                     <option value="">Select Warehouse...</option>
@@ -646,8 +681,12 @@ export default function ServicepartsrequisitionsForm({
                     onChange={handleChange}
                     className={inputClasses}
                   >
-                    <option value="REQUESTED">Requested</option>
-                    <option value="PARTIALLY_ISSUED">Partially Issued</option>
+                    {!hasAnyIssuedStock && (
+                      <option value="REQUESTED">Requested</option>
+                    )}
+                    {!isAlreadyIssuedStatus && (
+                      <option value="PARTIALLY_ISSUED">Partially Issued</option>
+                    )}
                     <option value="ISSUED">Issued</option>
                     <option value="CANCELLED">Cancelled</option>
                   </select>

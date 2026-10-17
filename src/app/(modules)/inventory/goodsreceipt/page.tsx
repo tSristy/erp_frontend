@@ -60,17 +60,25 @@ export default function GoodsReceiptListPage() {
     };
   }, [currentPage, searchTerm]);
 
-  const goToManage = (mode: "create" | "edit" | "view", item?: any) => {
+  const isDraftRecord = (record?: GoodsReceiptRecord) =>
+    String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
+
+  const goToManage = (mode: "create" | "edit" | "view", item?: GoodsReceiptRecord) => {
     if (mode === "create") {
       router.push(`/inventory/goodsreceipt/new`);
     } else if (item && item.id) {
-      router.push(`/inventory/goodsreceipt/${item.id}?mode=${mode}`);
+      const effectiveMode = mode === "edit" && !isDraftRecord(item) ? "view" : mode;
+      router.push(`/inventory/goodsreceipt/${item.id}?mode=${effectiveMode}`);
     }
   };
 
 
   const handleDelete = async (record: GoodsReceiptRecord) => {
     if (!record.id) return;
+    if (!isDraftRecord(record)) {
+      alert("Only DRAFT goods receipts can be deleted. Create a Purchase Return for POSTED receipts.");
+      return;
+    }
     if (!confirm("Are you sure you want to delete this goods receipt?")) return;
 
     try {
@@ -131,7 +139,9 @@ export default function GoodsReceiptListPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
+          canEditRow={isDraftRecord}
           onDelete={handleDelete}
+          canDeleteRow={isDraftRecord}
           onView={(item) => goToManage("view", item)}
           onPrint={(item) => window.open(`/print/inventory/goods-receipt/${item.id}`, '_blank')}
         />

@@ -224,12 +224,17 @@ function mergeDeliveryOptions(
 
 export default function DeliveryNoteForm({ mode = "create", id = null }: DeliveryNoteFormProps) {
   const router = useRouter();
-  const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<DeliveryFormData>(emptyDeliveryFormData);
   const [selectOptions, setSelectOptions] = useState<SelectOptionsState>(emptySelectOptions);
   const [variantsMap, setVariantsMap] = useState<Record<string, DeliverySelectOption[]>>({});
-  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [loading, setLoading] = useState(mode === "edit" || mode === "view");
+  const isLockedNonDraft =
+    mode === "edit" &&
+    !loading &&
+    Boolean(formData.status) &&
+    String(formData.status).toUpperCase() !== "DRAFT";
+  const isViewMode = mode === "view" || isLockedNonDraft;
+  const isEditMode = mode === "edit" && !isLockedNonDraft;
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
@@ -372,7 +377,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     let cancelled = false;
 
     async function loadDelivery() {
-      if ((!isEditMode && !isViewMode) || !id) {
+      if ((mode !== "edit" && mode !== "view") || !id) {
         let nextNo = "";
         try {
           nextNo = await fetchNextDeliveryNo();
@@ -451,7 +456,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     return () => {
       cancelled = true;
     };
-  }, [id, isEditMode, isViewMode]);
+  }, [id, mode]);
 
   const applySalesOrderToDelivery = async (
     salesOrderId: string,

@@ -21,10 +21,15 @@ type StockReclassificationFormProps = {
 export default function StockReclassificationForm({ mode = "create", id = null }: StockReclassificationFormProps) {
   const router = useRouter();
 
-  const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<StockReclassificationFormData>(emptyStockReclassificationFormData);
-  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [loading, setLoading] = useState(mode === "edit" || mode === "view");
+  const isLockedNonDraft =
+    mode === "edit" &&
+    !loading &&
+    Boolean(formData.status) &&
+    String(formData.status).toUpperCase() !== "DRAFT";
+  const isViewMode = mode === "view" || isLockedNonDraft;
+  const isEditMode = mode === "edit" && !isLockedNonDraft;
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] = useState({
@@ -63,7 +68,7 @@ export default function StockReclassificationForm({ mode = "create", id = null }
     let cancelled = false;
 
     async function loadStockReclassification() {
-      if (!id || (!isEditMode && !isViewMode)) {
+      if (!id || (mode !== "edit" && mode !== "view")) {
         setFormData(emptyStockReclassificationFormData);
         setLoading(false);
         return;
@@ -93,7 +98,7 @@ export default function StockReclassificationForm({ mode = "create", id = null }
     return () => {
       cancelled = true;
     };
-  }, [id, isEditMode, isViewMode]);
+  }, [id, mode]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Stock Reclassification";

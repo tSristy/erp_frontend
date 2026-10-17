@@ -136,7 +136,22 @@ export default function PartsRequisitionsPage() {
     };
   }, [currentPage, searchTerm, reloadKey]);
 
-  async function handleDelete(record: { id: string | number }) {
+  const isEditableRequisition = (record?: ServicePartsRequisitionRecord) =>
+    String(record?.status || "").toUpperCase() !== "CANCELLED";
+
+  const isDeletableRequisition = (record?: ServicePartsRequisitionRecord) => {
+    if (String(record?.status || "").toUpperCase() !== "REQUESTED") return false;
+    const anyIssued = (record?.details || []).some(
+      (d) => Number(d.quantityIssued || 0) > 0,
+    );
+    return !anyIssued;
+  };
+
+  async function handleDelete(record: ServicePartsRequisitionRecord) {
+    if (!isDeletableRequisition(record)) {
+      setError("Only REQUESTED parts requisitions with no issued stock can be deleted.");
+      return;
+    }
     if (deletingId !== null || !window.confirm("Delete this parts requisition? This action cannot be undone.")) {
       return;
     }
@@ -214,9 +229,17 @@ export default function PartsRequisitionsPage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={(record) => router.push(`/service-crm/servicepartsrequisitions/${record.id}`)}
+          onEdit={(record) =>
+            router.push(
+              isEditableRequisition(record)
+                ? `/service-crm/servicepartsrequisitions/${record.id}`
+                : `/service-crm/servicepartsrequisitions/${record.id}/view`,
+            )
+          }
           onView={(record) => router.push(`/service-crm/servicepartsrequisitions/${record.id}/view`)}
           onDelete={(record) => void handleDelete(record)}
+          canEditRow={isEditableRequisition}
+          canDeleteRow={isDeletableRequisition}
           showDeleteIcon
         />
       )}

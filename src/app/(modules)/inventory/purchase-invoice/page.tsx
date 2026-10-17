@@ -60,15 +60,23 @@ export default function PurchaseInvoicePage() {
     };
   }, [currentPage, searchTerm]);
 
+  const isDraftRecord = (item?: PurchaseInvoiceRecord) =>
+    String(item?.status || "DRAFT").toUpperCase() === "DRAFT";
+
   const goToManage = (mode: "create" | "edit" | "view", item?: PurchaseInvoiceRecord) => {
     if (mode === "create") {
       router.push(`/inventory/purchase-invoice/new`);
     } else if (item?.id) {
-      router.push(`/inventory/purchase-invoice/${item.id}?mode=${mode}`);
+      const effectiveMode = mode === "edit" && !isDraftRecord(item) ? "view" : mode;
+      router.push(`/inventory/purchase-invoice/${item.id}?mode=${effectiveMode}`);
     }
   };
 
   const handleDelete = async (item: PurchaseInvoiceRecord) => {
+    if (!isDraftRecord(item)) {
+      alert("Only DRAFT purchase invoices can be deleted.");
+      return;
+    }
     if (!confirm(`Delete purchase invoice ${item.invoiceNo || item.id}?`)) return;
 
     try {
@@ -129,8 +137,10 @@ export default function PurchaseInvoicePage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
+          canEditRow={isDraftRecord}
           onView={(item) => goToManage("view", item)}
           onDelete={handleDelete}
+          canDeleteRow={isDraftRecord}
           showDeleteIcon
         />
       )}

@@ -64,11 +64,15 @@ function createEmptyDetail(id = Date.now()): GoodsReceiptDetailFormData {
 
 export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const router = useRouter();
-  const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
-
   const [formData, setFormData] = useState<GoodsReceiptFormData>(emptyGoodsReceiptFormData);
   const [loading, setLoading] = useState(Boolean(id && mode !== "create"));
+  const isLockedNonDraft =
+    mode === "edit" &&
+    !loading &&
+    Boolean(formData.status) &&
+    formData.status.toUpperCase() !== "DRAFT";
+  const isViewMode = mode === "view" || isLockedNonDraft;
+  const isEditMode = mode === "edit" && !isLockedNonDraft;
   const [saving, setSaving] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
   const [isReturning, setIsReturning] = useState(false);

@@ -50,10 +50,18 @@ export default function PurchaseInvoiceForm({ mode = "create", id = null }: Purc
   return <PurchaseInvoiceManageForm key={`${mode}:${id ?? "new"}`} id={id} pageTitle={pageTitle} isViewMode={isViewMode} isEditMode={isEditMode} />;
 }
 
-function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { id: string | null; pageTitle: string; isViewMode: boolean; isEditMode: boolean; }) {
+function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode: initialIsViewMode, isEditMode: initialIsEditMode }: { id: string | null; pageTitle: string; isViewMode: boolean; isEditMode: boolean; }) {
   const router = useRouter();
   const [formData, setFormData] = useState<PurchaseInvoiceFormData>(emptyPurchaseInvoiceFormData);
-  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [loading, setLoading] = useState(initialIsEditMode || initialIsViewMode);
+  const isLockedNonDraft =
+    initialIsEditMode &&
+    !loading &&
+    Boolean(formData.status) &&
+    String(formData.status).toUpperCase() !== "DRAFT";
+  const isViewMode = initialIsViewMode || isLockedNonDraft;
+  const isEditMode = initialIsEditMode && !isLockedNonDraft;
+  const pageTitle = isLockedNonDraft ? "View Purchase Invoice" : initialPageTitle;
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] = useState({
@@ -124,7 +132,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
   useEffect(() => {
     let cancelled = false;
     async function loadPurchaseInvoice() {
-      if (!id || (!isEditMode && !isViewMode)) {
+      if (!id || (!initialIsEditMode && !initialIsViewMode)) {
         setFormData(emptyPurchaseInvoiceFormData);
         setLoading(false);
         return;
@@ -161,7 +169,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle, isViewMode, isEditMode }: { 
     }
     loadPurchaseInvoice();
     return () => { cancelled = true; };
-  }, [id, isEditMode, isViewMode]);
+  }, [id, initialIsEditMode, initialIsViewMode]);
 
   const updateForm = <K extends keyof PurchaseInvoiceFormData>(key: K, value: PurchaseInvoiceFormData[K]) => setFormData((previous) => ({ ...previous, [key]: value }));
 

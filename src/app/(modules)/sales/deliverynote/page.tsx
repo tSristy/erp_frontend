@@ -115,12 +115,19 @@ export default function DeliveryNotePage() {
     };
   }, [currentPage, searchTerm, reloadKey]);
 
+  const isDraftRecord = (record?: DeliveryRecord) =>
+    String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
+
   const goToNew = () => {
     router.push("/sales/deliverynote/new");
   };
 
-  const goToEdit = (id: number) => {
-    router.push(`/sales/deliverynote/${id}`);
+  const goToEdit = (record: DeliveryRecord) => {
+    if (!isDraftRecord(record)) {
+      router.push(`/sales/deliverynote/${record.id}?mode=view`);
+      return;
+    }
+    router.push(`/sales/deliverynote/${record.id}`);
   };
 
   const goToView = (id: number) => {
@@ -128,6 +135,10 @@ export default function DeliveryNotePage() {
   };
 
   const handleDelete = async (record: DeliveryRecord) => {
+    if (!isDraftRecord(record)) {
+      setErrorMessage("Only DRAFT delivery notes can be deleted. Create a Sales Return for SHIPPED deliveries.");
+      return;
+    }
     const confirmed = window.confirm(`Delete delivery ${record.deliveryNo || record.id}?`);
     if (!confirmed) return;
 
@@ -203,8 +214,10 @@ export default function DeliveryNotePage() {
           onPageChange={setCurrentPage}
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
-          onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
+          onEdit={canEdit ? (record) => goToEdit(record) : undefined}
+          canEditRow={isDraftRecord}
           onDelete={canDelete ? handleDelete : undefined}
+          canDeleteRow={isDraftRecord}
           onView={(record) => goToView(record.id)}
           onPrint={(record) => window.open(`/print/sales/delivery/${record.id}`, '_blank')}
         />

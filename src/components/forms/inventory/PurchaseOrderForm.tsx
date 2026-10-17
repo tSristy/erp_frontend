@@ -52,10 +52,15 @@ function formatVariantOptions(variants: any[]): InventorySelectOption[] {
 export default function PurchaseOrderForm({ mode = "create", id = null }: PurchaseOrderFormProps) {
   const router = useRouter();
 
-  const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<PurchaseOrderFormDataExtended>(emptyPurchaseOrderFormData);
-  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [loading, setLoading] = useState(mode === "edit" || mode === "view");
+  const isLockedNonDraft =
+    mode === "edit" &&
+    !loading &&
+    Boolean(formData.status) &&
+    String(formData.status).toUpperCase() !== "DRAFT";
+  const isViewMode = mode === "view" || isLockedNonDraft;
+  const isEditMode = mode === "edit" && !isLockedNonDraft;
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [variantsMap, setVariantsMap] = useState<Record<string, InventorySelectOption[]>>({});
@@ -128,7 +133,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     let cancelled = false;
 
     async function loadPurchaseOrder() {
-      if (!id || (!isEditMode && !isViewMode)) {
+      if (!id || (mode !== "edit" && mode !== "view")) {
         setFormData(emptyPurchaseOrderFormData);
         setLoading(false);
         return;
@@ -184,7 +189,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     return () => {
       cancelled = true;
     };
-  }, [id, isEditMode, isViewMode]);
+  }, [id, mode]);
 
   // Auto-calculation for VAT, VDS, TDS, and Totals
   useEffect(() => {
