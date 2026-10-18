@@ -23,6 +23,8 @@ export default function PurchaseInvoicePage() {
     { header: "Date", key: "invoiceDate", className: "text-slate-500 font-semibold" },
     { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor || "—"}</span> },
     { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
+    { header: "GRN No", key: "grnNo", render: (item) => <span className="font-semibold text-slate-900">{item.grnNo || "—"}</span> },
+    { header: "PO NO", key: "poNo", render: (item) => <span className="font-semibold text-slate-900">{item.poNo || "—"}</span> },
     { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> }
   ];
 

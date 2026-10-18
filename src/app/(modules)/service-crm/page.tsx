@@ -171,6 +171,10 @@ export default function ServiceCrmDashboard() {
                   <span>Service Estimates</span>
                   <ArrowRight size={18} />
                 </button>
+                <button onClick={() => router.push("/service-crm/technician-stock")} className="w-full flex items-center justify-between bg-accent-blue/80 hover:bg-accent-blue transition-colors p-4 rounded-2xl font-bold">
+                  <span>Technician Spare Parts Stock</span>
+                  <ArrowRight size={18} />
+                </button>
               </div>
             </div>
           </div>

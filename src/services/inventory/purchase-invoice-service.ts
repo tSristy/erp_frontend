@@ -135,6 +135,45 @@ function readInvoiceNumber(item: UnknownRecord) {
   );
 }
 
+function readGrnNumber(item: UnknownRecord) {
+  const grn = item.goodsReceipt ?? item.grn;
+  const grnRecord = grn && typeof grn === "object" ? (grn as UnknownRecord) : undefined;
+  return toStringValue(
+    item.grnNo ??
+      item.goodsReceiptNo ??
+      item.receiptNo ??
+      grnRecord?.grnNo ??
+      grnRecord?.goodsReceiptNo ??
+      grnRecord?.receiptNo ??
+      grnRecord?.documentNo ??
+      grnRecord?.number ??
+      grnRecord?.code ??
+      (typeof grn === "string" ? grn : undefined),
+  );
+}
+
+function readPoNumber(item: UnknownRecord) {
+  const grn = item.goodsReceipt ?? item.grn;
+  const grnRecord = grn && typeof grn === "object" ? (grn as UnknownRecord) : undefined;
+  const po = item.purchaseOrder ?? item.po ?? grnRecord?.purchaseOrder ?? grnRecord?.po;
+  const poRecord = po && typeof po === "object" ? (po as UnknownRecord) : undefined;
+  return toStringValue(
+    item.poNo ??
+      item.purchaseOrderNo ??
+      item.orderNo ??
+      grnRecord?.poNo ??
+      grnRecord?.purchaseOrderNo ??
+      grnRecord?.orderNo ??
+      poRecord?.poNo ??
+      poRecord?.purchaseOrderNo ??
+      poRecord?.orderNo ??
+      poRecord?.documentNo ??
+      poRecord?.number ??
+      poRecord?.code ??
+      (typeof po === "string" ? po : undefined),
+  );
+}
+
 
 export const emptyPurchaseInvoiceFormData: PurchaseInvoiceFormData = {
   invoiceNo: "",
@@ -172,12 +211,20 @@ export function createPurchaseInvoiceDetail(id: string | number) {
 export function mapPurchaseInvoiceRecord(record: unknown, index = 0): PurchaseInvoiceRecord {
   const item = (record || {}) as UnknownRecord;
   const vendor = item.vendor ?? item.businessPartner ?? item.supplier;
+  const grn = item.goodsReceipt ?? item.grn;
+  const grnRecord = grn && typeof grn === "object" ? (grn as UnknownRecord) : undefined;
+  const po = item.purchaseOrder ?? item.po ?? grnRecord?.purchaseOrder ?? grnRecord?.po;
+
   return {
     id: toStringValue(item.id, `purchase-invoice-${index + 1}`),
     invoiceNo: readInvoiceNumber(item),
     invoiceDate: toStringValue(item.invoiceDate ?? item.billDate ?? item.postingDate),
     vendor: readEntityLabel(vendor ?? item.vendorName ?? item.supplierName),
     vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
+    goodsReceiptId: readEntityValue(grn ?? item.goodsReceiptId, ["id"]),
+    purchaseOrderId: readEntityValue(po ?? item.purchaseOrderId ?? grnRecord?.purchaseOrderId, ["id"]),
+    grnNo: readGrnNumber(item),
+    poNo: readPoNumber(item),
     totalAmount: toNumberValue(item.totalAmount ?? item.netAmount ?? item.amount),
     status: toStringValue(item.status, "DRAFT"),
   };
@@ -196,6 +243,8 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
     vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
     purchaseOrderId: readEntityValue(po ?? item.purchaseOrderId ?? grn?.purchaseOrderId, ["id"]),
     goodsReceiptId: readEntityValue(grn ?? item.goodsReceiptId, ["id"]),
+    grnNo: readGrnNumber(item),
+    poNo: readPoNumber(item),
     totalAmount: toStringValue(item.totalAmount ?? item.netAmount ?? item.amount, "0"),
     taxAmount: toStringValue(item.taxAmount, "0"),
     discountAmount: toStringValue(item.discountAmount, "0"),
@@ -248,7 +297,53 @@ export async function fetchPurchaseInvoices(params: FetchPurchaseInvoiceParams =
   const result = await api.get(request.endpoint, { params: request.params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch purchase invoices"));
   const response = normalizeListResponse<unknown>(result.data);
-  return { data: response.data.map(mapPurchaseInvoiceRecord), total: response.total };
+  const records = response.data.map(mapPurchaseInvoiceRecord);
+
+  const needsGrnLookup = records.some((r) => (!r.grnNo && r.goodsReceiptId) || (!r.poNo && (r.goodsReceiptId || r.grnNo)));
+  const needsPoLookup = needsGrnLookup || records.some((r) => !r.poNo && r.purchaseOrderId);
+
+  if (needsGrnLookup || needsPoLookup) {
+    try {
+      const [{ fetchGoodsReceipts }, { fetchPurchaseOrders }] = await Promise.all([
+        import("@/services/inventory/goods-receipt-service"),
+        import("@/services/inventory/purchase-order-service"),
+      ]);
+      const [grnRes, poRes] = await Promise.allSettled([
+        needsGrnLookup ? fetchGoodsReceipts({ page: 1, limit: 500 }) : Promise.resolve({ data: [], total: 0 }),
+        needsPoLookup ? fetchPurchaseOrders({ page: 1, limit: 500 }) : Promise.resolve({ data: [], total: 0 }),
+      ]);
+
+      const grns = grnRes.status === "fulfilled" ? grnRes.value.data : [];
+      const pos = poRes.status === "fulfilled" ? poRes.value.data : [];
+
+      const grnById = new Map(grns.map((g) => [String(g.id), g]));
+      const grnByNo = new Map(grns.filter((g) => g.grnNo).map((g) => [String(g.grnNo), g]));
+      const poById = new Map(pos.map((p) => [String(p.id), p]));
+
+      for (const record of records) {
+        const matchedGrn =
+          (record.goodsReceiptId ? grnById.get(String(record.goodsReceiptId)) : undefined) ??
+          (record.grnNo ? grnByNo.get(String(record.grnNo)) : undefined);
+
+        if (!record.grnNo && matchedGrn?.grnNo) {
+          record.grnNo = String(matchedGrn.grnNo);
+        }
+        if (!record.purchaseOrderId && matchedGrn?.purchaseOrderId) {
+          record.purchaseOrderId = String(matchedGrn.purchaseOrderId);
+        }
+        if (!record.poNo && record.purchaseOrderId) {
+          const matchedPo = poById.get(String(record.purchaseOrderId));
+          if (matchedPo?.poNo) {
+            record.poNo = String(matchedPo.poNo);
+          }
+        }
+      }
+    } catch (error) {
+      console.warn("Failed to enrich purchase invoice GRN/PO numbers:", error);
+    }
+  }
+
+  return { data: records, total: response.total };
 }
 
 export async function getPurchaseInvoiceById(id: string | number): Promise<PurchaseInvoiceFormData> {

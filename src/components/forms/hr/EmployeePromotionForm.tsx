@@ -3,7 +3,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { BadgeCheck, ChevronDown, Save, Undo2 } from "lucide-react";
+import { BadgeCheck, ChevronDown, Printer, Save, Undo2 } from "lucide-react";
 import type { EmployeePromotionFormData } from "@/types/hr/employee-promotion";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
@@ -225,6 +225,16 @@ export default function EmployeePromotionForm({
         </div>
 
         <div className="flex gap-3">
+          {id && (
+            <button
+              type="button"
+              onClick={() => window.open(`/print/hr/employee-promotion/${encodeURIComponent(String(id))}`, "_blank")}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-2 text-xs font-bold uppercase text-slate-700 hover:bg-slate-50 hover:cursor-pointer"
+            >
+              <Printer size={16} />
+              Print
+            </button>
+          )}
           <button
             type="button"
             onClick={() => router.back()}

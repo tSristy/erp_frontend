@@ -31,12 +31,15 @@ export interface LandedCostVoucherPayload {
   postingDate?: string;
   referenceNo?: string;
   goodsReceiptId?: number;
+  goodsReceipt?: { id: number };
   totalSecondaryCost?: number;
   details?: Array<{
     id?: number;
     costHeadId: number;
+    costHead?: { id: number };
     amount: number;
     relatedInvoiceId?: number;
+    relatedInvoice?: { id: number };
   }>;
 }
 

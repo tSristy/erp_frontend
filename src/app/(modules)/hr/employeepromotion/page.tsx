@@ -204,6 +204,7 @@ export default function EmployeePromotionPage() {
         onEdit={r => go("edit", r.id)}
         onDelete={del}
         onView={r => go("view", r.id)}
+        onPrint={r => window.open(`/print/hr/employee-promotion/${encodeURIComponent(String(r.id))}`, "_blank")}
       />
     }
   </div>;

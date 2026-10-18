@@ -163,20 +163,28 @@ export function mapLandedCostVoucherToFormData(record: unknown): LandedCostVouch
 }
 
 export function buildLandedCostVoucherPayload(formData: LandedCostVoucherFormData): LandedCostVoucherPayload {
+  const goodsReceiptId = toNullableNumber(formData.goodsReceipt);
   return cleanPayload({
     voucherNo: toNullableString(formData.voucherNo),
     postingDate: toNullableString(formData.postingDate),
     referenceNo: toNullableString(formData.referenceNo),
-    goodsReceiptId: toNullableNumber(formData.goodsReceipt),
+    goodsReceiptId,
+    goodsReceipt: goodsReceiptId ? { id: goodsReceiptId } : undefined,
     totalSecondaryCost: toNullableNumber(formData.totalSecondaryCost),
     details: formData.details
       .filter((d) => toNullableNumber(d.costHead))
-      .map((d) => ({
-        id: toNullableNumber(String(d.id)),
-        costHeadId: Number(d.costHead),
-        amount: Number(d.amount) || 0,
-        relatedInvoiceId: toNullableNumber(d.relatedInvoice ?? ""),
-      })),
+      .map((d) => {
+        const costHeadId = Number(d.costHead);
+        const relatedInvoiceId = toNullableNumber(d.relatedInvoice ?? "");
+        return {
+          id: toNullableNumber(String(d.id)),
+          costHeadId,
+          costHead: { id: costHeadId },
+          amount: Number(d.amount) || 0,
+          relatedInvoiceId,
+          relatedInvoice: relatedInvoiceId ? { id: relatedInvoiceId } : undefined,
+        };
+      }),
   });
 }
 

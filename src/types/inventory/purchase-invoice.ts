@@ -4,6 +4,10 @@ export interface PurchaseInvoiceRecord {
   invoiceDate: string;
   vendor: string;
   vendorId?: string;
+  goodsReceiptId?: string;
+  purchaseOrderId?: string;
+  grnNo: string;
+  poNo: string;
   totalAmount: number;
   status: string;
 }
@@ -24,6 +28,8 @@ export interface PurchaseInvoiceFormData {
   vendorId: string;
   purchaseOrderId: string;
   goodsReceiptId: string;
+  grnNo?: string;
+  poNo?: string;
   totalAmount: string;
   taxAmount: string;
   discountAmount: string;

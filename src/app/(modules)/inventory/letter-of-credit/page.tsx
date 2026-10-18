@@ -4,7 +4,7 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus, Search } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import ListToolbar from "@/components/ui/ListToolbar";
+import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { LetterOfCreditRecord } from "@/types/inventory/letter-of-credit";
 import { deleteLetterOfCredit, fetchLetterOfCredits } from "@/services/inventory/letter-of-credit-service";
@@ -14,6 +14,7 @@ export default function LetterOfCreditPage() {
   const [data, setData] = useState<LetterOfCreditRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
+  const [listFilters, setListFilters] = useState<ListFilterValues>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
@@ -79,6 +80,8 @@ export default function LetterOfCreditPage() {
     }
   };
 
+  const filteredData = applyListFilters(data, listFilters);
+
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
       <div className="mb-10 flex items-center justify-between">
@@ -100,9 +103,7 @@ export default function LetterOfCreditPage() {
         </button>
       </div>
 
-      
-
-            <ListToolbar
+      <ListToolbar
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);
@@ -110,6 +111,12 @@ export default function LetterOfCreditPage() {
         }}
         searchPlaceholder="Search records..."
         records={data}
+        filterLabels={["Status"]}
+        filterValues={listFilters}
+        onFilterChange={(values) => {
+          setListFilters(values);
+          setCurrentPage(1);
+        }}
       />
 
       {loading ? (
@@ -121,7 +128,7 @@ export default function LetterOfCreditPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={data}
+          data={filteredData}
           currentPage={currentPage}
           totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
           onPageChange={setCurrentPage}

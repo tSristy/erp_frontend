@@ -2,10 +2,11 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import * as LucideIcons from 'lucide-react';
 import { 
   Package, ShoppingCart, CreditCard, ShieldCheck, //Settings, 
   Target, Headset, Factory, Store, Utensils, Users, ArrowLeft,
-  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut, Building2, Workflow
+  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut, Building2, Workflow, Truck
 } from 'lucide-react';
 import { fetchMenusAction, logoutAction } from '@/app/actions';
 
@@ -36,7 +37,8 @@ const IconMap: Record<string, React.ReactNode> = {
   Workflow: <Workflow size={18} />,
   Warehouse: <Warehouse size={18} />,
   BarChart2: <BarChart2 size={18} />,
-  LayoutDashboard: <LayoutDashboard size={18} />
+  LayoutDashboard: <LayoutDashboard size={18} />,
+  Truck: <Truck size={18} />,
 };
 
 const HeaderIconMap: Record<string, React.ReactNode> = {
@@ -52,8 +54,26 @@ const HeaderIconMap: Record<string, React.ReactNode> = {
   Utensils: <Utensils size={24} className="text-accent-blue" />,
   Users: <Users size={24} className="text-accent-blue" />,
   Building2: <Building2 size={24} className="text-accent-blue" />,
-  Workflow: <Workflow size={24} className="text-accent-blue" />
+  Workflow: <Workflow size={24} className="text-accent-blue" />,
+  Truck: <Truck size={24} className="text-accent-blue" />,
 };
+
+function renderMenuIcon(iconName?: string): React.ReactNode {
+  const trimmed = iconName?.trim();
+  if (!trimmed) return <MenuIcon size={18} />;
+  if (IconMap[trimmed]) return IconMap[trimmed];
+
+  const icons = LucideIcons as unknown as Record<string, React.ComponentType<{ size?: number }>>;
+  const DynamicIcon =
+    icons[trimmed] ||
+    icons[trimmed.charAt(0).toUpperCase() + trimmed.slice(1)];
+
+  if (DynamicIcon) {
+    return <DynamicIcon size={18} />;
+  }
+
+  return <MenuIcon size={18} />;
+}
 
 interface ModuleSidebarProps {
   moduleRoute: string;
@@ -70,10 +90,26 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
       .then(data => {
         // Hide report menus from the sidebar since they belong in the Reports Dashboard
         // We keep the main "Reports" dashboard link itself
-        const sidebarMenus = data.filter((m: MenuDTO) => {
+        const sidebarMenus: MenuDTO[] = data.filter((m: MenuDTO) => {
           if (m.path === `${moduleRoute}/reports`) return true;
           return !m.isReportMenu;
         });
+
+        if (
+          moduleRoute === "service-crm" &&
+          !sidebarMenus.some((m) => m.path.includes("technician-stock"))
+        ) {
+          sidebarMenus.push({
+            id: 999201,
+            code: "SERVICE_TECHNICIAN_STOCK",
+            name: "Technician Stock",
+            path: "/service-crm/technician-stock",
+            icon: "Wrench",
+            displayOrder: 95,
+            parentId: null,
+          });
+        }
+
         setMenus(sidebarMenus);
       })
       .catch(err => console.error("Failed to load menus", err));
@@ -111,7 +147,7 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
                     : 'text-text-secondary hover:bg-bg-hover'
                 }`}
               >
-                {IconMap[menu.icon] || <MenuIcon size={18} />}
+                {renderMenuIcon(menu.icon)}
                 {menu.name}
               </Link>
             );

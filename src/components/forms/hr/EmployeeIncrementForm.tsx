@@ -3,7 +3,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Save, TrendingUp, Undo2 } from "lucide-react";
+import { ChevronDown, Printer, Save, TrendingUp, Undo2 } from "lucide-react";
 import type { EmployeeIncrementFormData } from "@/types/hr/employee-increment";
 import type { HrFormMode, HrSelectOption } from "@/types/hr/hr";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
@@ -191,6 +191,16 @@ export default function EmployeeIncrementForm({
         </div>
 
         <div className="flex gap-3">
+          {id && (
+            <button
+              type="button"
+              onClick={() => window.open(`/print/hr/employee-increment/${encodeURIComponent(String(id))}`, "_blank")}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-5 py-2 text-xs font-bold uppercase text-slate-700 hover:bg-slate-50 hover:cursor-pointer"
+            >
+              <Printer size={16} />
+              Print
+            </button>
+          )}
           <button
             type="button"
             onClick={() => router.back()}

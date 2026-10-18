@@ -2,10 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Save, Undo2, ClipboardList, CheckCircle } from "lucide-react";
+import { Loader2, Save, Undo2, ClipboardList, CheckCircle, Wrench, Package } from "lucide-react";
 import type { ServiceOrderFormData } from "@/types/service-crm/service-order";
+import type { TechnicianStockBalanceItem } from "@/types/service-crm/technician-stock";
 import { createServiceOrder, getServiceOrderById, updateServiceOrder } from "@/services/service-crm/service-order-service";
 import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
+import { calculateTechnicianStockBalances } from "@/services/service-crm/technician-stock-service";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 
@@ -36,6 +38,7 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
 
   const [requestOptions, setRequestOptions] = useState<{ value: string; label: string }[]>([]);
   const [employeeOptions, setEmployeeOptions] = useState<{ value: string; label: string; meta?: string }[]>([]);
+  const [techBalances, setTechBalances] = useState<TechnicianStockBalanceItem[]>([]);
   const [orderNumber, setOrderNumber] = useState("");
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
@@ -46,13 +49,15 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
     let cancelled = false;
     async function loadOptions() {
       try {
-        const [reqs, emps] = await Promise.all([
+        const [reqs, emps, ledger] = await Promise.all([
           fetchServiceRequestOptions().catch(() => []),
           fetchEmployeeOptions().catch(() => []),
+          calculateTechnicianStockBalances().catch(() => ({ balances: [], movements: [] })),
         ]);
         if (!cancelled) {
           setRequestOptions(reqs);
           setEmployeeOptions(emps);
+          setTechBalances(ledger.balances);
         }
       } catch (err) {
         console.error("Failed to load options", err);
@@ -224,7 +229,7 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
             </section>
           </div>
 
-          <aside className="lg:col-span-4">
+          <aside className="lg:col-span-4 space-y-6">
             <section className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
               <div className="mb-3 flex items-center gap-2">
                 <CheckCircle size={18} className="text-emerald-500" />
@@ -265,6 +270,110 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
                   <textarea name="qcNotes" value={formData.qcNotes} onChange={handleChange} rows={4} className={inputClasses} placeholder="Inspection remarks..." />
                 </div>
               </div>
+            </section>
+
+            {/* Technician Spare Parts Kit Section */}
+            <section className="rounded-2xl border border-blue-100 bg-gradient-to-b from-blue-50/60 to-white p-6 shadow-sm">
+              <div className="mb-3 flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Wrench size={18} className="text-accent-blue" />
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                    Technician Spare Parts Kit
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => router.push("/service-crm/technician-stock")}
+                  className="text-[11px] font-bold text-accent-blue hover:underline"
+                >
+                  Sub-Ledger →
+                </button>
+              </div>
+              <p className="mb-4 text-xs text-slate-500">
+                Spare parts currently carried by the assigned technician.
+              </p>
+
+              {!formData.assignedTechnicianId ? (
+                <div className="rounded-xl border border-dashed border-slate-200 bg-white/80 p-4 text-center text-xs text-slate-500">
+                  Assign a technician above to inspect their in-hand spare parts kit.
+                </div>
+              ) : (
+                (() => {
+                  const items = techBalances.filter(
+                    (b) =>
+                      String(b.technicianId) === String(formData.assignedTechnicianId) &&
+                      b.inHandQuantity > 0
+                  );
+                  return (
+                    <div className="space-y-3">
+                      {items.length === 0 ? (
+                        <div className="rounded-xl border border-dashed border-blue-200 bg-white/80 p-4 text-center">
+                          <Package className="mx-auto mb-1 h-5 w-5 text-slate-400" />
+                          <p className="text-xs font-medium text-slate-600">
+                            No spare parts currently in hand for this technician.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="max-h-52 space-y-2 overflow-y-auto pr-1">
+                          {items.map((item) => (
+                            <div
+                              key={`${item.productId}-${item.variantId || "base"}`}
+                              className="flex items-center justify-between rounded-xl border border-slate-200/80 bg-white px-3 py-2 text-xs"
+                            >
+                              <div className="min-w-0">
+                                <p className="truncate font-semibold text-slate-800">
+                                  {item.productName}
+                                </p>
+                                {item.variantLabel && item.variantLabel !== "Standard" && (
+                                  <p className="truncate text-[10px] text-slate-500">
+                                    {item.variantLabel}
+                                  </p>
+                                )}
+                              </div>
+                              <span className="ml-2 shrink-0 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700">
+                                {item.inHandQuantity} in hand
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+
+                      <div className="flex flex-col gap-2 pt-2">
+                        {id && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              router.push(
+                                `/service-crm/servicepartsrequisitions/new?serviceOrderId=${encodeURIComponent(
+                                  String(id)
+                                )}&requestedById=${encodeURIComponent(
+                                  String(formData.assignedTechnicianId)
+                                )}`
+                              )
+                            }
+                            className="w-full rounded-xl bg-accent-blue px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-blue-700"
+                          >
+                            Consume / Request Parts for This Job
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            router.push(
+                              `/service-crm/technician-stock/new?type=KIT_ISSUE&technicianId=${encodeURIComponent(
+                                String(formData.assignedTechnicianId)
+                              )}`
+                            )
+                          }
+                          className="w-full rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-accent-blue transition-colors hover:bg-blue-50"
+                        >
+                          + Issue / Replenish Technician Kit
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })()
+              )}
             </section>
           </aside>
         </div>

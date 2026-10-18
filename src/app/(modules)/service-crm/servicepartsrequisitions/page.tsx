@@ -184,14 +184,23 @@ export default function PartsRequisitionsPage() {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => router.push("/service-crm/servicepartsrequisitions/new")}
-          className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
-        >
-          <Plus size={16} strokeWidth={3} />
-          Create new
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={() => router.push("/service-crm/technician-stock")}
+            className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold uppercase text-slate-700 transition-all hover:bg-slate-50"
+          >
+            Technician Stock Sub-Ledger
+          </button>
+          <button
+            type="button"
+            onClick={() => router.push("/service-crm/servicepartsrequisitions/new")}
+            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700"
+          >
+            <Plus size={16} strokeWidth={3} />
+            Create new
+          </button>
+        </div>
       </div>
 
       {error && (

@@ -152,11 +152,11 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
             const newOptions = { ...prev };
 
             if (record.goodsReceiptId && !prev.goodsReceipts.find(g => g.value === record.goodsReceiptId)) {
-              newOptions.goodsReceipts = [...prev.goodsReceipts, { value: record.goodsReceiptId, label: `GRN ${record.goodsReceiptId}`, vendorId: record.vendorId }];
+              newOptions.goodsReceipts = [...prev.goodsReceipts, { value: record.goodsReceiptId, label: record.grnNo || `GRN ${record.goodsReceiptId}`, vendorId: record.vendorId }];
             }
 
             if (record.purchaseOrderId && !prev.purchaseOrders.find(p => p.value === record.purchaseOrderId)) {
-              newOptions.purchaseOrders = [...prev.purchaseOrders, { value: record.purchaseOrderId, label: `PO ${record.purchaseOrderId}` }];
+              newOptions.purchaseOrders = [...prev.purchaseOrders, { value: record.purchaseOrderId, label: record.poNo || `PO ${record.purchaseOrderId}` }];
             }
 
             return newOptions;
