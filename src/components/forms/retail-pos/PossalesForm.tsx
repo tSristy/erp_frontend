@@ -8,6 +8,7 @@ import type { RetailDiscountFormData, RetailSalesDependencies, RetailTransaction
 import { WALK_IN_CUSTOMER, calculateRetailLineTotal, calculateRetailSalesTotals, createRetailDetail, createRetailDiscount, createRetailPayment, createRetailSale, emptyRetailSalesFormData, fetchRetailSalesDependencies, getRetailTransactionById, retailPaymentModeOptions, updateRetailSale } from "@/services/retail-pos/retail-transaction-service";
 import { getProductById } from "@/services/inventory/product-service";
 import { getCurrentStockSerialNo } from "@/services/inventory/inventory-report-service";
+import { fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
 
 function formatVariantOptions(variants: any[]) {
   return (variants || []).map((v: any) => {
@@ -96,6 +97,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
   const [serialManagedMap, setSerialManagedMap] = useState<Record<string, boolean>>({});
   const [stockSerialsMap, setStockSerialsMap] = useState<Record<string, string[]>>({});
   const [serialInputMap, setSerialInputMap] = useState<Record<number, string>>({});
+  const [advanceReceipts, setAdvanceReceipts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -259,9 +261,10 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
           ? Promise.resolve(cloneEmptyFormData())
           : getRetailTransactionById(id || "");
 
-        const [loadedDependencies, loadedRecord] = await Promise.all([
+        const [loadedDependencies, loadedRecord, receiptsResult] = await Promise.all([
           dependenciesPromise,
           recordPromise,
+          fetchPaymentReceipts({ limit: 500 }).catch(() => ({ data: [] })),
         ]);
 
         const pids = Array.from(
@@ -273,6 +276,9 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
         if (cancelled) return;
         setDependencies(loadedDependencies);
+        if (Array.isArray(receiptsResult?.data)) {
+          setAdvanceReceipts(receiptsResult.data);
+        }
         setFinancialPreviewMode(true);
         const syncedRecord = synchronizeTotals(loadedRecord);
         setFormData(syncedRecord);
@@ -492,18 +498,22 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
     });
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function submitSaleWithStatus(targetStatus: "PENDING" | "COMPLETED") {
     if (isViewMode || saving) return;
 
     try {
       setSaving(true);
       setErrorMessage("");
 
+      const dataToSave: RetailTransactionFormData = {
+        ...formData,
+        status: targetStatus,
+      };
+
       if (isEditMode) {
-        await updateRetailSale(id || "", formData);
+        await updateRetailSale(id || "", dataToSave);
       } else {
-        await createRetailSale(formData);
+        await createRetailSale(dataToSave);
       }
 
       router.push("/retail-pos/possales");
@@ -514,6 +524,14 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
     } finally {
       setSaving(false);
     }
+  }
+
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const hasSelectedProduct = formData.details.some((d) => Boolean(d.product));
+    const targetStatus =
+      !hasSelectedProduct || totals.due > 0.009 ? "PENDING" : "COMPLETED";
+    await submitSaleWithStatus(targetStatus);
   }
 
   if (loading) {
@@ -573,13 +591,24 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
             <Undo2 size={16} /> Back
           </button>
           {!isViewMode && (
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              <Save size={16} /> {saving ? "Saving..." : isEditMode ? "Update Sale" : "Complete Sale"}
-            </button>
+            <>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void submitSaleWithStatus("PENDING")}
+                className="flex items-center gap-2 rounded-lg border border-emerald-600 bg-emerald-50 px-4 py-2 text-xs font-bold uppercase text-emerald-700 shadow-sm transition-colors hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <CreditCard size={16} /> {saving ? "Saving..." : "Save Advance Order"}
+              </button>
+              <button
+                type="button"
+                disabled={saving}
+                onClick={() => void submitSaleWithStatus("COMPLETED")}
+                className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-colors hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                <Save size={16} /> {saving ? "Saving..." : isEditMode ? "Complete / Settle Sale" : "Complete Sale"}
+              </button>
+            </>
           )}
         </div>
       </div>
@@ -1090,14 +1119,81 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                       </div>
                     </Field>
 
-                    <Field label="Reference Number">
-                      <input
-                        value={payment.referenceNumber}
-                        disabled={isViewMode}
-                        onChange={(event) => updatePayment(payment.id, "referenceNumber", event.target.value)}
-                        placeholder="Card/MFS reference"
-                        className="field-input"
-                      />
+                    <Field
+                      label={
+                        payment.paymentMode === "ADVANCE_RECEIPT"
+                          ? "Advance Receipt No"
+                          : "Reference Number"
+                      }
+                    >
+                      {payment.paymentMode === "ADVANCE_RECEIPT" &&
+                      advanceReceipts.length > 0 ? (
+                        <select
+                          value={payment.referenceNumber}
+                          disabled={isViewMode}
+                          onChange={(event) => {
+                            const recNo = event.target.value;
+                            updatePayment(payment.id, "referenceNumber", recNo);
+                            const found = advanceReceipts.find(
+                              (r) => String(r.receiptNo) === recNo,
+                            );
+                            if (found) {
+                              const avail =
+                                Number(found.totalAmount || 0) -
+                                Number(found.utilizedAmount || 0);
+                              const suggested =
+                                totals.total > 0 ? Math.min(avail, totals.total) : avail;
+                              updatePayment(payment.id, "amount", suggested);
+                            }
+                          }}
+                          className="field-input"
+                        >
+                          <option value="">Select Advance Receipt...</option>
+                          {advanceReceipts
+                            .filter((r) => {
+                              const rem =
+                                Number(r.totalAmount || 0) -
+                                Number(r.utilizedAmount || 0);
+                              if (rem <= 0) return false;
+                              if (
+                                formData.customer &&
+                                formData.customer !== WALK_IN_CUSTOMER &&
+                                r.customer?.id
+                              ) {
+                                return String(r.customer.id) === String(formData.customer);
+                              }
+                              return true;
+                            })
+                            .map((r) => {
+                              const avail =
+                                Number(r.totalAmount || 0) -
+                                Number(r.utilizedAmount || 0);
+                              const payer =
+                                r.customer?.name ||
+                                r.walkInCustomerName ||
+                                "Walk-in";
+                              return (
+                                <option key={r.id || r.receiptNo} value={r.receiptNo}>
+                                  {r.receiptNo} — {payer} (Avail: {formatCurrency(avail)})
+                                </option>
+                              );
+                            })}
+                        </select>
+                      ) : (
+                        <input
+                          value={payment.referenceNumber}
+                          disabled={isViewMode}
+                          onChange={(event) =>
+                            updatePayment(payment.id, "referenceNumber", event.target.value)
+                          }
+                          placeholder={
+                            payment.paymentMode === "ADVANCE_RECEIPT"
+                              ? "Enter Advance Receipt No"
+                              : "Card/MFS reference"
+                          }
+                          className="field-input"
+                        />
+                      )}
                     </Field>
                   </div>
                 </div>

@@ -2,9 +2,8 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ManufacturingOrderRecord } from "@/types/production/manufacturing-order";
 import {
@@ -16,6 +15,13 @@ function getStatusVariant(status: string) {
   if (status === "COMPLETED") return "success";
   if (status === "IN_PROGRESS") return "blue";
   if (status === "CANCELLED") return "error";
+  return "neutral";
+}
+
+function getQcStatusVariant(qcStatus?: string) {
+  if (qcStatus === "PASSED") return "success";
+  if (qcStatus === "PARTIALLY_PASSED") return "warning";
+  if (qcStatus === "FAILED") return "error";
   return "neutral";
 }
 
@@ -84,6 +90,15 @@ const columns: Column<ManufacturingOrderRecord>[] = [
     ),
   },
   {
+    header: "QC Status",
+    key: "qcStatus",
+    render: (record) => (
+      <Badge variant={getQcStatusVariant(record.qcStatus)}>
+        {(record.qcStatus || "PENDING").replace(/_/g, " ")}
+      </Badge>
+    ),
+  },
+  {
     header: "Planned Qty",
     key: "plannedQuantity",
     render: (record) => (
@@ -107,10 +122,11 @@ export default function ManufacturingOrdersPage() {
   const router = useRouter();
   const [data, setData] = useState<ManufacturingOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
 
   const itemsPerPage = 10;
   const permissions = [
@@ -123,32 +139,41 @@ export default function ManufacturingOrdersPage() {
   const canEdit = permissions.includes("manufacturing-edit");
   const canDelete = permissions.includes("manufacturing-delete");
 
-    const loadRecords = useCallback(async () => {
-    try {
-      setLoading(true);
-      setErrorMessage("");
-
-      const result = await fetchManufacturingOrders({
-        page: currentPage,
-        limit: itemsPerPage,
-        search: searchTerm,
-      });
-      
-      setData(result.data);
-      setTotalItems(result.total || result.data.length);
-    } catch (error) {
-      console.error("Failed to load:", error);
-      setData([]);
-      setTotalItems(0);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to load.");
-    } finally {
-      setLoading(false);
-    }
-  }, [currentPage, searchTerm]);
-
   useEffect(() => {
-    loadRecords();
-  }, [loadRecords]);
+    let cancelled = false;
+    async function fetchOrders() {
+      try {
+        setLoading(true);
+        setErrorMessage("");
+
+        const result = await fetchManufacturingOrders({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
+        if (cancelled) return;
+        setData(result.data);
+        setTotalItems(result.total || result.data.length);
+      } catch (error) {
+        console.error("Failed to load:", error);
+        if (!cancelled) {
+          setData([]);
+          setTotalItems(0);
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void fetchOrders();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, searchTerm, reloadKey]);
+
+  const loadRecords = useCallback(async () => {
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   const isPlannedRecord = (record?: ManufacturingOrderRecord) =>
     String(record?.status || "").toUpperCase() === "PLANNED";

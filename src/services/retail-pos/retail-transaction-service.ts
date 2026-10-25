@@ -532,7 +532,17 @@ export function mapRetailTransactionRecord(record: unknown, index = 0): RetailTr
     financials.grandTotal > 0
       ? financials.grandTotal
       : Math.max(0, (financials.subtotal || detailSubtotal) - financials.discountTotal);
-  const paidAmount = financials.amountPaid > 0 ? financials.amountPaid : grandTotal;
+  const statusStr = toStringValue(item.status, "COMPLETED").toUpperCase();
+  const paidAmount =
+    financials.amountPaid > 0
+      ? financials.amountPaid
+      : statusStr === "PENDING"
+        ? 0
+        : grandTotal;
+  const dueAmount =
+    financials.amountDue > 0
+      ? financials.amountDue
+      : Math.max(0, grandTotal - paidAmount);
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -559,6 +569,7 @@ export function mapRetailTransactionRecord(record: unknown, index = 0): RetailTr
     totalAmount: grandTotal,
     discountAmount: financials.discountTotal,
     paidAmount,
+    dueAmount,
     itemCount: details.length,
   };
 }
@@ -699,7 +710,14 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     throw new Error("Select a valid backend Customer.");
   }
 
-  const details = formData.details.map((detail, index) => {
+  const targetStatus = String(formData.status || "COMPLETED").toUpperCase();
+  const isAdvanceOrder = targetStatus === "PENDING";
+
+  const activeDetails = isAdvanceOrder
+    ? formData.details.filter((d) => Boolean(toOptionalNumber(d.product)))
+    : formData.details;
+
+  const details = activeDetails.map((detail, index) => {
     const productId = toOptionalNumber(detail.product);
     const variantId = toOptionalNumber(detail.variantId || detail.variant);
     const variantReference = variantId ? { id: variantId } : undefined;
@@ -751,9 +769,11 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     });
   });
 
-  if (!details.length) throw new Error("Add at least one Product line.");
+  if (!isAdvanceOrder && !details.length) {
+    throw new Error("Add at least one Product line.");
+  }
 
-  const totals = calculateRetailSalesTotals(formData);
+  const totals = calculateRetailSalesTotals({ ...formData, details: activeDetails });
   if (formData.discountAmount < 0) throw new Error("Global discount cannot be negative.");
   if (formData.discountAmount > totals.subtotal) {
     throw new Error("Global discount cannot exceed the subtotal.");
@@ -776,9 +796,19 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
   if (!payments.length) throw new Error("Add at least one Payment.");
 
   const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
-  if (Math.abs(paidAmount - totals.total) > 0.009) {
+
+  if (isAdvanceOrder && !details.length && paidAmount <= 0) {
+    throw new Error("Enter an advance payment amount greater than zero when saving without products.");
+  }
+
+  if (!isAdvanceOrder && Math.abs(paidAmount - totals.total) > 0.009) {
     throw new Error(
-      `Payment total (${paidAmount.toFixed(2)}) must match the transaction total (${totals.total.toFixed(2)}).`,
+      `Payment total (${paidAmount.toFixed(2)}) must match the transaction total (${totals.total.toFixed(2)}) to complete the sale, or click "Save as Advance Order".`,
+    );
+  }
+  if (isAdvanceOrder && details.length > 0 && paidAmount > totals.total + 0.009) {
+    throw new Error(
+      `Advance payment (${paidAmount.toFixed(2)}) cannot exceed the transaction total (${totals.total.toFixed(2)}).`,
     );
   }
 
@@ -793,6 +823,7 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     id: toOptionalNumber(formData.id),
     type: "SALES",
     transactionType: "SALES",
+    status: isAdvanceOrder ? "PENDING" : "COMPLETED",
     transactionNo: toOptionalString(formData.transactionNo),
     transactionDate: formData.transactionDate,
     customer: customerId ? { id: customerId } : undefined,
@@ -1522,6 +1553,7 @@ export const retailPaymentModeOptions = [
   { value: "CASH", label: "Cash" },
   { value: "CARD", label: "Card" },
   { value: "MFS", label: "MFS (bKash/Nagad)" },
+  { value: "ADVANCE_RECEIPT", label: "Advance Receipt / Deposit" },
   { value: "DUE", label: "Due / Credit" },
   { value: "LOYALTY_POINTS", label: "Loyalty Points" },
 ];

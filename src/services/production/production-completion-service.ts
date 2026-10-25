@@ -13,7 +13,7 @@ import type {
   ProductionCompletionResult,
 } from "@/types/production/production-completion";
 
-const COMPLETION_BASE_PATH = "/api/v1/production-orders";
+const COMPLETION_BASE_PATH = "/api/v1/production/production-orders";
 const DEFAULT_ORDER_LIMIT = 500;
 
 const COMPLETABLE_STATUSES: ManufacturingOrderStatus[] = [
@@ -158,13 +158,29 @@ export async function getProductionCompletionOrderById(
   return order;
 }
 
+export interface ProductionCompletionOptions {
+  rejectedQty?: string | number;
+  qcInspectorId?: string | number | null;
+  qcNotes?: string;
+}
+
 export async function completeProductionOrder(
   manufacturingOrderId: string | number,
   producedQty: string | number,
+  options: ProductionCompletionOptions = {},
 ): Promise<ProductionCompletionResult> {
   const orderId = requireManufacturingOrderId(manufacturingOrderId);
   const quantity = requireProducedQuantity(producedQty);
   const endpoint = `${COMPLETION_BASE_PATH}/${orderId}/complete`;
+
+  const rejectedNumeric = Number(options.rejectedQty ?? 0);
+  const rejectedQty =
+    Number.isFinite(rejectedNumeric) && rejectedNumeric > 0 ? rejectedNumeric : 0;
+  const inspectorId =
+    options.qcInspectorId && Number(options.qcInspectorId) > 0
+      ? Number(options.qcInspectorId)
+      : undefined;
+  const qcNotes = (options.qcNotes || "").trim() || undefined;
 
   const result = await api.post(
     endpoint,
@@ -172,6 +188,9 @@ export async function completeProductionOrder(
     {
       params: {
         producedQty: quantity,
+        ...(rejectedQty > 0 ? { rejectedQty } : {}),
+        ...(inspectorId ? { qcInspectorId: inspectorId } : {}),
+        ...(qcNotes ? { qcNotes } : {}),
       },
     },
   );

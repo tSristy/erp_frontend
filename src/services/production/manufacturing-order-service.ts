@@ -15,6 +15,7 @@ import type {
   ManufacturingOrderPayload,
   ManufacturingOrderRecord,
   ManufacturingOrderStatus,
+  ManufacturingQcStatus,
 } from "@/types/production/manufacturing-order";
 import { fetchRoutingOptions } from "@/services/production/routing-service";
 
@@ -36,6 +37,13 @@ const VALID_STATUSES: ManufacturingOrderStatus[] = [
   "CANCELLED",
 ];
 
+const VALID_QC_STATUSES: ManufacturingQcStatus[] = [
+  "PENDING",
+  "PASSED",
+  "PARTIALLY_PASSED",
+  "FAILED",
+];
+
 export function createEmptyManufacturingOrderFormData(): ManufacturingOrderFormData {
   return {
     orderNo: "",
@@ -46,6 +54,14 @@ export function createEmptyManufacturingOrderFormData(): ManufacturingOrderFormD
     plannedQuantity: "1",
     producedQuantity: "0",
     status: "PLANNED",
+    batchId: "",
+    routingId: "",
+    serialNumbers: [],
+    qcStatus: "PENDING",
+    qcInspectorId: "",
+    qcPassedQuantity: "0",
+    qcRejectedQuantity: "0",
+    qcNotes: "",
   };
 }
 
@@ -180,6 +196,13 @@ function normalizeStatus(value: unknown): ManufacturingOrderStatus {
     : "PLANNED";
 }
 
+function normalizeQcStatus(value: unknown): ManufacturingQcStatus {
+  const normalized = toStringValue(value, "PENDING").trim().toUpperCase();
+  return VALID_QC_STATUSES.includes(normalized as ManufacturingQcStatus)
+    ? (normalized as ManufacturingQcStatus)
+    : "PENDING";
+}
+
 function requireText(value: string, fieldName: string) {
   const normalized = value.trim();
   if (!normalized) throw new Error(`${fieldName} is required.`);
@@ -288,6 +311,22 @@ export function mapManufacturingOrderRecord(record: unknown): ManufacturingOrder
         ? null
         : toNumberValue(producedQuantity, 0),
     status: normalizeStatus(item.status ?? item.orderStatus),
+    batchId: toStringValue(item.batchId),
+    routingId: toStringValue(item.routingId),
+    serialNumbers: Array.isArray(item.serialNumbers)
+      ? item.serialNumbers.map((s) => String(s))
+      : [],
+    qcStatus: normalizeQcStatus(item.qcStatus),
+    qcInspectorId: toStringValue(item.qcInspectorId),
+    qcPassedQuantity:
+      item.qcPassedQuantity === null || item.qcPassedQuantity === undefined
+        ? 0
+        : toNumberValue(item.qcPassedQuantity, 0),
+    qcRejectedQuantity:
+      item.qcRejectedQuantity === null || item.qcRejectedQuantity === undefined
+        ? 0
+        : toNumberValue(item.qcRejectedQuantity, 0),
+    qcNotes: toStringValue(item.qcNotes),
   };
 }
 
@@ -313,6 +352,11 @@ export function mapManufacturingOrderToFormData(record: unknown): ManufacturingO
     batchId: mapped.batchId || "",
     routingId: mapped.routingId || "",
     serialNumbers: mapped.serialNumbers || [],
+    qcStatus: mapped.qcStatus || "PENDING",
+    qcInspectorId: mapped.qcInspectorId || "",
+    qcPassedQuantity: toStringValue(mapped.qcPassedQuantity, "0"),
+    qcRejectedQuantity: toStringValue(mapped.qcRejectedQuantity, "0"),
+    qcNotes: mapped.qcNotes || "",
   };
 }
 
@@ -333,6 +377,7 @@ export function buildManufacturingOrderPayload(
     "Produced Quantity",
   );
   const routingId = formData.routingId ? Number(formData.routingId) : undefined;
+  const qcInspectorId = formData.qcInspectorId ? Number(formData.qcInspectorId) : null;
 
   return {
     orderNo,
@@ -344,6 +389,11 @@ export function buildManufacturingOrderPayload(
     producedQuantity,
     status: normalizeStatus(formData.status),
     ...(routingId && !isNaN(routingId) ? { routingId } : {}),
+    qcStatus: normalizeQcStatus(formData.qcStatus),
+    qcInspectorId: qcInspectorId && !isNaN(qcInspectorId) ? qcInspectorId : null,
+    qcPassedQuantity: toNumberValue(formData.qcPassedQuantity, 0),
+    qcRejectedQuantity: toNumberValue(formData.qcRejectedQuantity, 0),
+    qcNotes: (formData.qcNotes || "").trim(),
   };
 }
 

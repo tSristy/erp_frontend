@@ -13,6 +13,7 @@ export const restaurantSelectOptions = {
     { value: "CASH", label: "Cash" },
     { value: "CARD", label: "Card" },
     { value: "MFS", label: "MFS (Bkash/Nagad)" },
+    { value: "ADVANCE_RECEIPT", label: "Advance Receipt / Deposit" },
     { value: "LOYALTY_POINTS", label: "Loyalty Points" },
   ],
   orderTypes: [
@@ -57,6 +58,8 @@ export const emptyRestaurantFormData = (type: RestaurantTransactionType = "SALES
   orderNo: "",
   orderDate: "",
   customer: "",
+  walkInCustomerName: "",
+  walkInCustomerPhone: "",
   warehouse: "3",
   status: "NEW",
   orderType: "DINE_IN",

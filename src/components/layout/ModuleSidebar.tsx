@@ -6,7 +6,7 @@ import * as LucideIcons from 'lucide-react';
 import { 
   Package, ShoppingCart, CreditCard, ShieldCheck, //Settings, 
   Target, Headset, Factory, Store, Utensils, Users, ArrowLeft,
-  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut, Building2, Workflow, Truck
+  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut, Building2, Workflow, Truck, Landmark
 } from 'lucide-react';
 import { fetchMenusAction, logoutAction } from '@/app/actions';
 
@@ -39,6 +39,7 @@ const IconMap: Record<string, React.ReactNode> = {
   BarChart2: <BarChart2 size={18} />,
   LayoutDashboard: <LayoutDashboard size={18} />,
   Truck: <Truck size={18} />,
+  Landmark: <Landmark size={18} />,
 };
 
 const HeaderIconMap: Record<string, React.ReactNode> = {
@@ -56,6 +57,7 @@ const HeaderIconMap: Record<string, React.ReactNode> = {
   Building2: <Building2 size={24} className="text-accent-blue" />,
   Workflow: <Workflow size={24} className="text-accent-blue" />,
   Truck: <Truck size={24} className="text-accent-blue" />,
+  Landmark: <Landmark size={24} className="text-accent-blue" />,
 };
 
 function renderMenuIcon(iconName?: string): React.ReactNode {
@@ -108,6 +110,80 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
             displayOrder: 95,
             parentId: null,
           });
+        }
+
+        if (
+          moduleRoute === "manufacturing" &&
+          !sidebarMenus.some((m) => m.path.includes("manufacturing/qc"))
+        ) {
+          sidebarMenus.push({
+            id: 999202,
+            code: "MANUFACTURING_QC",
+            name: "Quality Control",
+            path: "/manufacturing/qc",
+            icon: "ShieldCheck",
+            displayOrder: 7,
+            parentId: null,
+          });
+        }
+
+        if (moduleRoute === "asset-management" && sidebarMenus.length === 0) {
+          sidebarMenus.push(
+            {
+              id: 999301,
+              code: "ASSET_DASHBOARD",
+              name: "Dashboard",
+              path: "/asset-management",
+              icon: "Landmark",
+              displayOrder: 1,
+              parentId: null,
+            },
+            {
+              id: 999302,
+              code: "ASSET_CATEGORIES",
+              name: "Asset Categories",
+              path: "/asset-management/categories",
+              icon: "List",
+              displayOrder: 2,
+              parentId: null,
+            },
+            {
+              id: 999303,
+              code: "ASSET_REGISTER",
+              name: "Fixed Assets",
+              path: "/asset-management/assets",
+              icon: "Box",
+              displayOrder: 3,
+              parentId: null,
+            },
+            {
+              id: 999304,
+              code: "ASSET_DEPRECIATION",
+              name: "Depreciation",
+              path: "/asset-management/depreciation",
+              icon: "TrendingDown",
+              displayOrder: 4,
+              parentId: null,
+            },
+            {
+              id: 999305,
+              code: "ASSET_TRANSFERS",
+              name: "Asset Transfers",
+              path: "/asset-management/transfers",
+              icon: "ArrowRightLeft",
+              displayOrder: 5,
+              parentId: null,
+            },
+            {
+              id: 999306,
+              code: "ASSET_DISPOSALS",
+              name: "Asset Disposals",
+              path: "/asset-management/disposals",
+              icon: "Trash2",
+              displayOrder: 6,
+              parentId: null,
+            },
+          );
         }
 
         setMenus(sidebarMenus);

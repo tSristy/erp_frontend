@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { 
   Package, ShoppingCart, CreditCard, BarChart3, 
   Settings, Search, LayoutGrid, LayoutDashboard, Sliders, ShieldCheck,
-  Target, Headset, Factory, Store, Utensils, Users, HelpCircle, LogOut, Building2, Workflow
+  Target, Headset, Factory, Store, Utensils, Users, HelpCircle, LogOut, Building2, Workflow, Landmark
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { logoutAction } from '@/app/actions';
@@ -32,18 +32,33 @@ const IconMap: Record<string, React.ReactNode> = {
   Utensils: <Utensils size={24} />,
   Users: <Users size={24} />,
   Building2: <Building2 size={24} />,
-  Workflow: <Workflow size={24} />
+  Workflow: <Workflow size={24} />,
+  Landmark: <Landmark size={24} />
 };
 
 export default function ControlCenterClient({ initialModules }: { initialModules: Module[] }) {
   const [searchQuery, setSearchQuery] = useState('');
 
+  const allModules = useMemo(() => {
+    const list = [...initialModules];
+    if (!list.some((m) => m.url === "asset-management" || m.url === "/asset-management")) {
+      list.push({
+        id: 999301,
+        name: "Fixed Asset Management",
+        description: "Track fixed assets, depreciation, transfers, and disposals.",
+        url: "asset-management",
+        icon: "Landmark",
+      });
+    }
+    return list;
+  }, [initialModules]);
+
   const filteredModules = useMemo(() => {
-    return initialModules.filter(m => 
+    return allModules.filter(m => 
       m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       m.description.toLowerCase().includes(searchQuery.toLowerCase())
     );
-  }, [searchQuery, initialModules]);
+  }, [searchQuery, allModules]);
 
   return (
     <div className="min-h-screen bg-bg-deep text-text-primary font-sans flex flex-col">

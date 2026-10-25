@@ -101,6 +101,17 @@ export default function ServiceOrdersPage() {
         );
       },
     },
+    {
+      header: "QC Inspector",
+      key: "qcInspectorId",
+      render: (record) => (
+        <span className="text-slate-600">
+          {record.qcInspectorId
+            ? employeeMap[String(record.qcInspectorId)] || `Emp #${record.qcInspectorId}`
+            : "—"}
+        </span>
+      ),
+    },
   ], [employeeMap]);
 
   useEffect(() => {

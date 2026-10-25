@@ -7,6 +7,7 @@ import { restaurantSelectOptions, emptyRestaurantFormData } from "@/services/res
 import { extractProductPrice } from "@/services/inventory/product-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
+import { fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
 import type { HrSelectOption } from "@/types/hr/hr";
 import { api } from "@/utils/api.service";
@@ -20,11 +21,15 @@ function TerminalContent() {
   const [order, setOrder] = useState<RestaurantOrderFormData | null>(null);
   const [activeCategory, setActiveCategory] = useState<string>("All");
   const [showSettlement, setShowSettlement] = useState(false);
+  const [settlementMode, setSettlementMode] = useState<"ADVANCE" | "SETTLE">("SETTLE");
+  const [paymentMode, setPaymentMode] = useState<string>("CASH");
+  const [referenceNumber, setReferenceNumber] = useState<string>("");
   const [tenderedAmount, setTenderedAmount] = useState<string>("");
 
   const [products, setProducts] = useState<any[]>([]);
   const [waiters, setWaiters] = useState<HrSelectOption[]>([]);
   const [customers, setCustomers] = useState<{ value: string; label: string }[]>([]);
+  const [advanceReceipts, setAdvanceReceipts] = useState<any[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -54,6 +59,15 @@ function TerminalContent() {
           }
         } catch (e) {
           console.error("Failed to load customers", e);
+        }
+
+        try {
+          const recResult = await fetchPaymentReceipts({ limit: 500 });
+          if (Array.isArray(recResult.data)) {
+            setAdvanceReceipts(recResult.data);
+          }
+        } catch (e) {
+          console.error("Failed to load advance receipts", e);
         }
 
         if (orderId) {
@@ -191,6 +205,8 @@ function TerminalContent() {
       warehouse: whId ? { id: Number(whId) } : null,
       customerId: custId,
       customer: custId ? { id: custId } : null,
+      walkInCustomerName: sourceOrder.walkInCustomerName || null,
+      walkInCustomerPhone: sourceOrder.walkInCustomerPhone || null,
       waiterId: sourceOrder.waiterId ? Number(sourceOrder.waiterId) : null,
       details: (sourceOrder.details || []).map(d => {
         const prodId = Number((d as any).productId || (typeof d.product === "number" ? d.product : undefined)) || 
@@ -269,29 +285,75 @@ function TerminalContent() {
     }
   };
 
+  const alreadyPaidAmount = useMemo(() => {
+    if (!order || !Array.isArray(order.payments)) return 0;
+    return Number(
+      order.payments.reduce((sum, p) => sum + Number(p.amount || 0), 0).toFixed(2),
+    );
+  }, [order]);
+
+  const balanceDue = useMemo(() => {
+    if (!order) return 0;
+    return Math.max(0, Number(((order.totalAmount || 0) - alreadyPaidAmount).toFixed(2)));
+  }, [order, alreadyPaidAmount]);
+
+  const availableCustomerReceipts = useMemo(() => {
+    if (!order) return [];
+    const selectedCustId = order.customer ? String(order.customer) : "";
+    return advanceReceipts.filter((r) => {
+      const rem = Number(r.totalAmount || 0) - Number(r.utilizedAmount || 0);
+      if (rem <= 0) return false;
+      const rCustId = r.customer?.id ? String(r.customer.id) : "";
+      if (selectedCustId) {
+        return rCustId === selectedCustId;
+      }
+      return true;
+    });
+  }, [advanceReceipts, order]);
+
   const handleSettlePayment = async () => {
     if (!order) return;
     const tendered = Number(tenderedAmount);
-    if (tendered < order.totalAmount) {
-      alert("Tendered amount is less than total!");
+    if (settlementMode === "ADVANCE" && tendered <= 0) {
+      alert("Advance payment amount must be greater than zero!");
       return;
     }
-    
+    if (settlementMode === "SETTLE" && balanceDue > 0 && tendered < balanceDue) {
+      alert("Tendered amount is less than the remaining balance due!");
+      return;
+    }
+
+    const amountToRecord =
+      settlementMode === "SETTLE"
+        ? balanceDue
+        : order.details.length === 0 || balanceDue <= 0
+        ? tendered
+        : Math.min(tendered, balanceDue);
+
     try {
       let currentOrder = order;
-      const payload = prepareOrderPayload(order, "SERVED");
+      const defaultStatus = settlementMode === "ADVANCE" ? "PENDING" : "SERVED";
+      const payload = prepareOrderPayload(order, defaultStatus);
       const createRes = await api.post("/api/v1/pos/restaurant/orders", payload);
       if (createRes.success && createRes.data) {
         currentOrder = createRes.data;
         setOrder(currentOrder);
       } else {
-        alert(createRes.message || "Failed to settle payment");
+        alert(createRes.message || "Failed to save order before payment");
         return;
       }
-      await api.post(`/api/v1/pos/restaurant/orders/${currentOrder.id}/settle`, {
-        paymentMode: "CASH",
-        amount: tendered
+      const settleRes = await api.post(`/api/v1/pos/restaurant/orders/${currentOrder.id}/settle`, {
+        paymentMode: paymentMode || "CASH",
+        amount: amountToRecord,
+        referenceNumber: referenceNumber.trim() || null,
       });
+
+      if (settlementMode === "ADVANCE" && settleRes.success && settleRes.data) {
+        setOrder(settleRes.data);
+        setShowSettlement(false);
+        return;
+      }
+
       const returnOutlet = searchParams.get("warehouseId") || order?.warehouse;
       const returnUrl = returnOutlet ? `/restaurant-pos/tables?warehouseId=${encodeURIComponent(String(returnOutlet))}` : "/restaurant-pos/tables";
       router.push(returnUrl);
@@ -482,72 +544,244 @@ function TerminalContent() {
 
         {/* Ticket Footer / Checkout */}
         <div className="bg-white p-6 border-t border-slate-100 shadow-[0_-10px_30px_rgba(0,0,0,0.03)] rounded-t-3xl mt-2">
-          <div className="flex justify-between items-center mb-6">
-            <span className="text-sm font-bold text-slate-500">Total Amount</span>
-            <span className="text-3xl font-black text-slate-900">৳{order.totalAmount}</span>
+          <div className="space-y-1.5 mb-5">
+            <div className="flex justify-between items-center">
+              <span className="text-xs font-bold text-slate-500">Total Bill</span>
+              <span className="text-xl font-black text-slate-900">৳{order.totalAmount}</span>
+            </div>
+            {alreadyPaidAmount > 0 && (
+              <div className="flex justify-between items-center">
+                <span className="text-xs font-bold text-emerald-600">Advance Paid</span>
+                <span className="text-sm font-black text-emerald-600">- ৳{alreadyPaidAmount}</span>
+              </div>
+            )}
+            <div className="flex justify-between items-center border-t border-slate-100 pt-1.5">
+              <span className="text-sm font-bold text-slate-700">Balance Due</span>
+              <span className="text-2xl font-black text-rose-600">৳{balanceDue}</span>
+            </div>
           </div>
-          
-          <div className="flex flex-col gap-3">
-            <button 
+
+          <div className="flex flex-col gap-2.5">
+            <button
               onClick={handleSendToKitchen}
               disabled={order.details.length === 0 || submitting}
-              className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 py-4 text-sm font-bold text-white transition-all hover:bg-orange-600 disabled:opacity-50 shadow-lg shadow-orange-500/20 active:scale-[0.98]"
+              className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-orange-500 py-3.5 text-sm font-bold text-white transition-all hover:bg-orange-600 disabled:opacity-50 shadow-lg shadow-orange-500/20 active:scale-[0.98]"
             >
               <Send size={18} className={`transition-transform ${submitting ? "animate-pulse" : "group-hover:translate-x-1"}`} />
               {submitting ? "Sending..." : "Send to Kitchen (KOT)"}
             </button>
 
-            <button 
-              disabled={order.details.length === 0}
-              onClick={() => { setTenderedAmount(order.totalAmount.toString()); setShowSettlement(true); }}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl bg-slate-900 py-4 text-sm font-bold text-white transition-all hover:bg-slate-800 disabled:opacity-50 shadow-lg shadow-slate-900/20 active:scale-[0.98]"
-            >
-              <CreditCard size={18} />
-              Settle Payment
-            </button>
+            <div className="grid grid-cols-2 gap-2.5">
+              <button
+                type="button"
+                disabled={submitting || (order.details.length > 0 && balanceDue <= 0)}
+                onClick={() => {
+                  setSettlementMode("ADVANCE");
+                  setPaymentMode("CASH");
+                  setReferenceNumber("");
+                  setTenderedAmount("");
+                  setShowSettlement(true);
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-2xl border-2 border-emerald-600 bg-emerald-50 py-3.5 text-xs font-bold text-emerald-700 transition-all hover:bg-emerald-100 disabled:opacity-50"
+              >
+                <CreditCard size={15} />
+                Take Advance
+              </button>
+
+              <button
+                type="button"
+                disabled={order.details.length === 0 || submitting}
+                onClick={() => {
+                  setSettlementMode("SETTLE");
+                  setPaymentMode("CASH");
+                  setReferenceNumber("");
+                  setTenderedAmount(balanceDue.toString());
+                  setShowSettlement(true);
+                }}
+                className="flex items-center justify-center gap-1.5 rounded-2xl bg-slate-900 py-3.5 text-xs font-bold text-white transition-all hover:bg-slate-800 disabled:opacity-50 shadow-lg shadow-slate-900/20"
+              >
+                <CreditCard size={15} />
+                Settle Bill
+              </button>
+            </div>
           </div>
         </div>
 
       </div>
 
-      {/* Settlement Modal Overlay */}
+      {/* Settlement / Advance Modal Overlay */}
       {showSettlement && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 backdrop-blur-sm p-4">
           <div className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl">
-            <h2 className="mb-6 text-2xl font-black text-slate-900 text-center">Settle Bill</h2>
-            
-            <div className="mb-6 rounded-2xl bg-slate-50 p-6 text-center border border-slate-100">
-              <span className="text-sm font-bold text-slate-500 uppercase tracking-wider block mb-1">Total Due</span>
-              <span className="text-4xl font-black text-rose-600">৳{order.totalAmount}</span>
-            </div>
+            <h2 className="mb-4 text-2xl font-black text-slate-900 text-center">
+              {settlementMode === "ADVANCE" ? "Take Advance Payment" : "Settle Final Bill"}
+            </h2>
 
-            <div className="mb-8">
-              <label className="mb-2 block text-sm font-bold text-slate-700">Tendered Cash Amount (৳)</label>
-              <input 
-                type="number" 
-                value={tenderedAmount}
-                onChange={(e) => setTenderedAmount(e.target.value)}
-                className="w-full rounded-2xl border-2 border-slate-200 p-4 text-center text-2xl font-bold outline-none transition-all focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10"
-                autoFocus
-              />
-              <div className="mt-3 flex justify-between px-2 text-sm font-bold">
-                <span className="text-slate-500">Change Due:</span>
-                <span className="text-emerald-600">৳{Math.max(0, Number(tenderedAmount) - order.totalAmount)}</span>
+            <div className="mb-5 rounded-2xl bg-slate-50 p-4 border border-slate-100 space-y-1.5">
+              <div className="flex justify-between text-xs font-bold text-slate-500">
+                <span>Total Bill:</span>
+                <span>৳{order.totalAmount}</span>
+              </div>
+              {alreadyPaidAmount > 0 && (
+                <div className="flex justify-between text-xs font-bold text-emerald-600">
+                  <span>Advance Already Paid:</span>
+                  <span>- ৳{alreadyPaidAmount}</span>
+                </div>
+              )}
+              <div className="flex justify-between items-center border-t border-slate-200 pt-2">
+                <span className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                  Balance Due
+                </span>
+                <span className="text-2xl font-black text-rose-600">৳{balanceDue}</span>
               </div>
             </div>
 
+            {!order.customer && (
+              <div className="mb-4 grid grid-cols-2 gap-3">
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600">
+                    Walk-in Name
+                  </label>
+                  <input
+                    type="text"
+                    value={order.walkInCustomerName || ""}
+                    onChange={(e) =>
+                      setOrder((prev) =>
+                        prev ? { ...prev, walkInCustomerName: e.target.value } : prev,
+                      )
+                    }
+                    placeholder="Customer name"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium outline-none focus:border-slate-900"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-600">
+                    Mobile No.
+                  </label>
+                  <input
+                    type="text"
+                    value={order.walkInCustomerPhone || ""}
+                    onChange={(e) =>
+                      setOrder((prev) =>
+                        prev ? { ...prev, walkInCustomerPhone: e.target.value } : prev,
+                      )
+                    }
+                    placeholder="01XXXXXXXXX"
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium outline-none focus:border-slate-900"
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="mb-4 grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">
+                  Payment Mode
+                </label>
+                <select
+                  value={paymentMode}
+                  onChange={(e) => setPaymentMode(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold outline-none focus:border-slate-900"
+                >
+                  <option value="CASH">Cash</option>
+                  <option value="CARD">Card</option>
+                  <option value="MFS">MFS (bKash/Nagad)</option>
+                  <option value="ADVANCE_RECEIPT">Advance Receipt / Deposit</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-600">
+                  {paymentMode === "ADVANCE_RECEIPT" ? "Receipt No *" : "Reference / TrxID"}
+                </label>
+                {paymentMode === "ADVANCE_RECEIPT" && availableCustomerReceipts.length > 0 ? (
+                  <select
+                    value={referenceNumber}
+                    onChange={(e) => {
+                      const recNo = e.target.value;
+                      setReferenceNumber(recNo);
+                      const found = availableCustomerReceipts.find(
+                        (r) => String(r.receiptNo) === recNo,
+                      );
+                      if (found) {
+                        const avail =
+                          Number(found.totalAmount || 0) - Number(found.utilizedAmount || 0);
+                        const suggested =
+                          balanceDue > 0 ? Math.min(avail, balanceDue) : avail;
+                        setTenderedAmount(String(suggested));
+                      }
+                    }}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold outline-none focus:border-slate-900"
+                  >
+                    <option value="">Select Advance Receipt...</option>
+                    {availableCustomerReceipts.map((r) => {
+                      const avail =
+                        Number(r.totalAmount || 0) - Number(r.utilizedAmount || 0);
+                      const payer =
+                        r.customer?.name || r.walkInCustomerName || "Walk-in";
+                      return (
+                        <option key={r.id || r.receiptNo} value={r.receiptNo}>
+                          {r.receiptNo} — {payer} (Avail: ৳{avail})
+                        </option>
+                      );
+                    })}
+                  </select>
+                ) : (
+                  <input
+                    type="text"
+                    value={referenceNumber}
+                    onChange={(e) => setReferenceNumber(e.target.value)}
+                    placeholder={
+                      paymentMode === "ADVANCE_RECEIPT" ? "Enter Receipt No" : "Optional"
+                    }
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-medium outline-none focus:border-slate-900"
+                  />
+                )}
+              </div>
+            </div>
+
+            <div className="mb-6">
+              <label className="mb-2 block text-sm font-bold text-slate-700">
+                {settlementMode === "ADVANCE" ? "Advance Amount (৳)" : "Tendered Amount (৳)"}
+              </label>
+              <input
+                type="number"
+                value={tenderedAmount}
+                onChange={(e) => setTenderedAmount(e.target.value)}
+                placeholder="0.00"
+                className="w-full rounded-2xl border-2 border-slate-200 p-3.5 text-center text-2xl font-bold outline-none transition-all focus:border-slate-900 focus:ring-4 focus:ring-slate-900/10"
+                autoFocus
+              />
+              {settlementMode === "SETTLE" ? (
+                <div className="mt-2.5 flex justify-between px-2 text-xs font-bold">
+                  <span className="text-slate-500">Change Due:</span>
+                  <span className="text-emerald-600">
+                    ৳{Math.max(0, Number(tenderedAmount) - balanceDue)}
+                  </span>
+                </div>
+              ) : (
+                <div className="mt-2.5 flex justify-between px-2 text-xs font-bold">
+                  <span className="text-slate-500">Remaining Balance After Advance:</span>
+                  <span className="text-amber-600">
+                    ৳{Math.max(0, balanceDue - Number(tenderedAmount || 0))}
+                  </span>
+                </div>
+              )}
+            </div>
+
             <div className="flex gap-4">
-              <button 
+              <button
+                type="button"
                 onClick={() => setShowSettlement(false)}
-                className="flex-1 rounded-2xl bg-slate-100 py-4 text-sm font-bold text-slate-600 hover:bg-slate-200 transition-colors"
+                className="flex-1 rounded-2xl bg-slate-100 py-3.5 text-sm font-bold text-slate-600 hover:bg-slate-200 transition-colors"
               >
                 Cancel
               </button>
-              <button 
+              <button
+                type="button"
                 onClick={handleSettlePayment}
-                className="flex-[2] rounded-2xl bg-emerald-500 py-4 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition-all hover:bg-emerald-600 active:scale-[0.98]"
+                className="flex-[2] rounded-2xl bg-emerald-500 py-3.5 text-sm font-bold text-white shadow-lg shadow-emerald-500/20 transition-all hover:bg-emerald-600 active:scale-[0.98]"
               >
-                Confirm Payment
+                {settlementMode === "ADVANCE" ? "Record Advance" : "Confirm Settlement"}
               </button>
             </div>
           </div>

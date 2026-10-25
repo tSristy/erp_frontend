@@ -41,6 +41,9 @@ const columns: Column<RestaurantOrderFormData>[] = [
     render: (record) => {
       const custName = (record as any).customerName || record.customer;
       const isWalkIn = !custName || custName === "Walk-in" || custName === "Walk-in Customer";
+      const walkInLabel = record.walkInCustomerName
+        ? `${record.walkInCustomerName}${record.walkInCustomerPhone ? ` (${record.walkInCustomerPhone})` : ""}`
+        : "Walk-in Customer";
       return (
         <div className="flex flex-col gap-0.5">
           <span className="text-slate-800 font-semibold text-xs">
@@ -49,7 +52,7 @@ const columns: Column<RestaurantOrderFormData>[] = [
           <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${isWalkIn ? "text-slate-500" : "text-blue-600 font-semibold"}`}>
             {isWalkIn ? (
               <>
-                <Users size={12} className="text-slate-400 shrink-0" /> Walk-in Customer
+                <Users size={12} className="text-slate-400 shrink-0" /> {walkInLabel}
               </>
             ) : (
               <>
@@ -65,6 +68,22 @@ const columns: Column<RestaurantOrderFormData>[] = [
     header: "Status",
     key: "status",
     render: (record) => <Badge variant={getStatusVariant(String(record.status))}>{formatValue(record.status)}</Badge>,
+  },
+  {
+    header: "Advance / Paid",
+    key: "payments",
+    render: (record) => {
+      const paid = Array.isArray(record.payments)
+        ? record.payments.reduce((sum, p) => sum + Number(p.amount || 0), 0)
+        : record.status === "PAID"
+        ? Number(record.totalAmount || 0)
+        : 0;
+      return (
+        <span className={`font-semibold ${paid > 0 ? "text-emerald-600" : "text-slate-400"}`}>
+          {formatCurrency(paid)}
+        </span>
+      );
+    },
   },
   {
     header: "Total",

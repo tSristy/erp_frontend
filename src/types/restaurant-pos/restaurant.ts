@@ -1,7 +1,7 @@
 export type RestaurantOrderStatus = "NEW" | "KOT_SENT" | "SERVED" | "BILLED" | "PAID" | "CANCELLED";
 export type RestaurantOrderType = "DINE_IN" | "TAKE_AWAY" | "DELIVERY" | "PRE_ORDER";
 export type RestaurantTransactionType = "SALES" | "RETURN";
-export type PaymentMode = "CASH" | "CARD" | "MFS" | "DUE" | "LOYALTY_POINTS";
+export type PaymentMode = "CASH" | "CARD" | "MFS" | "DUE" | "LOYALTY_POINTS" | "ADVANCE_RECEIPT";
 
 export interface RestaurantOrderDetailFormData {
   id: number;
@@ -28,6 +28,10 @@ export interface RestaurantOrderFormData {
   waiterId?: string | number;
   waiterName?: string;
   customer?: string;
+  customerId?: number;
+  customerName?: string;
+  walkInCustomerName?: string;
+  walkInCustomerPhone?: string;
   warehouse: string;
   status: RestaurantOrderStatus;
   orderType: RestaurantOrderType;

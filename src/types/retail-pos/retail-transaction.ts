@@ -81,6 +81,7 @@ export interface RetailTransactionRecord {
   totalAmount: number;
   discountAmount: number;
   paidAmount: number;
+  dueAmount: number;
   itemCount: number;
 }
 
@@ -171,6 +172,7 @@ export interface RetailTransactionPayload {
   id?: number;
   type: RetailTransactionType;
   transactionType: RetailTransactionType;
+  status?: RetailTransactionStatus;
   transactionNo?: string;
   transactionDate: string;
   referenceTransaction?: { id: number };

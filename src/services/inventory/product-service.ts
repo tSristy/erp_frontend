@@ -14,7 +14,7 @@ const COSTING_METHODS_PATH = "/api/v1/inventory/products/costing-methods";
 type FetchProductParams = { page?: number; limit?: number; search?: string };
 type UnknownRecord = Record<string, unknown>;
 
-const fallbackProductTypes = ["GOODS", "SERVICE", "BUNDLE", "RAW_MATERIAL", "FINISHED_GOOD"];
+const fallbackProductTypes = ["GOODS", "SERVICE", "BUNDLE", "RAW_MATERIAL", "FINISHED_GOOD", "FIXED_ASSET"];
 const fallbackCostingMethods = ["AVERAGE", "FIFO", "STANDARD"];
 
 export const emptyProductFormData: ProductFormData = {

@@ -43,6 +43,7 @@ const paymentModeOptions = [
   { value: "CASH", label: "Cash" },
   { value: "CARD", label: "Card" },
   { value: "MFS", label: "MFS (bKash/Nagad)" },
+  { value: "ADVANCE_RECEIPT", label: "Advance Receipt / Deposit" },
   { value: "DUE", label: "Due / Credit" },
   { value: "LOYALTY_POINTS", label: "Loyalty Points" },
 ];
@@ -159,6 +160,8 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
             status: d.status || "NEW",
             type: d.type || "SALES",
             customer: d.customerId ? String(d.customerId) : d.customer?.id ? String(d.customer.id) : "",
+            walkInCustomerName: d.walkInCustomerName || "",
+            walkInCustomerPhone: d.walkInCustomerPhone || "",
             warehouse: d.warehouseId ? String(d.warehouseId) : d.warehouse?.id ? String(d.warehouse.id) : "",
             tableNumber: d.tableNumber || "",
             waiterId: d.waiterId ? String(d.waiterId) : "",
@@ -302,6 +305,8 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
       { key: "orderType", label: "Order Type", type: "select", options: restaurantSelectOptions.orderTypes },
       { key: "status", label: "Status", type: "select", options: statusOptions },
       { key: "customer", label: "Customer", type: "select", searchable: true, options: currentCustomerOptions },
+      { key: "walkInCustomerName", label: "Walk-in Customer Name", type: "text", placeholder: "Name (for walk-in advance)" },
+      { key: "walkInCustomerPhone", label: "Customer Mobile No.", type: "text", placeholder: "Mobile number" },
       { key: "warehouse", label: "Kitchen/Warehouse", type: "select", searchable: true, options: currentWarehouseOptions },
       { key: "tableNumber", label: "Table Number", type: "select", searchable: true, options: currentTableOptions },
       { key: "waiterId", label: "Waiter", type: "select", searchable: true, options: currentWaiterOptions },
@@ -330,7 +335,7 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
     () => [
       { key: "paymentMode", label: "Payment Mode", type: "select", options: paymentModeOptions },
       { key: "amount", label: "Amount (৳)", type: "number" },
-      { key: "referenceNumber", label: "Ref Number (Card/MFS)", type: "text" },
+      { key: "referenceNumber", label: "Ref / Receipt No (Card/MFS/Advance)", type: "text" },
     ],
     []
   );
@@ -456,6 +461,8 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
         tableNumber: formData.tableNumber || "",
         customerId: custId,
         customer: custId ? { id: custId } : null,
+        walkInCustomerName: formData.walkInCustomerName || null,
+        walkInCustomerPhone: formData.walkInCustomerPhone || null,
         warehouseId: whId,
         warehouse: whId ? { id: whId } : null,
         waiterId: wId,

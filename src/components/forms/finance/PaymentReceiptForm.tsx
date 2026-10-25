@@ -35,6 +35,8 @@ export default function PaymentReceiptForm({
     referenceNo: "",
     paymentMethod: "CASH",
     customer: { id: null },
+    walkInCustomerName: "",
+    walkInCustomerPhone: "",
     bankAccount: { id: null },
     details: [],
   });
@@ -133,11 +135,16 @@ export default function PaymentReceiptForm({
   const handleCustomerChange = async (customerId: string) => {
     setFormData((previous: any) => ({
       ...previous,
-      customer: { id: customerId },
+      customer: { id: customerId || null },
       details: [],
     }));
     setUnpaidInvoices([]);
     setInvoiceLookupError("");
+
+    if (!customerId) {
+      setAllocationMode("FIFO");
+      return;
+    }
 
     if (customerId && allocationMode === "MANUAL") {
       await loadUnpaidInvoices(customerId);
@@ -232,9 +239,13 @@ export default function PaymentReceiptForm({
         return;
       }
 
+      const custId = formData.customer?.id || null;
       const payload = {
         ...formData,
         receiptNo,
+        customer: custId ? { id: custId } : null,
+        walkInCustomerName: !custId ? (formData.walkInCustomerName || "Walk-in Customer") : (formData.walkInCustomerName || null),
+        walkInCustomerPhone: formData.walkInCustomerPhone || null,
         totalAmount: Number(formData.totalAmount) || 0,
         details: allocationMode === "FIFO" ? null : formData.details,
       };
@@ -373,15 +384,14 @@ export default function PaymentReceiptForm({
               </div>
 
               <div>
-                <label className={labelClasses}>Customer *</label>
+                <label className={labelClasses}>Customer</label>
                 <SearchableSelect
                   className={inputClasses}
                   value={formData.customer?.id || ""}
                   onChange={(event) => void handleCustomerChange(event.target.value)}
                   disabled={isViewMode || saving}
-                  required
                 >
-                  <option value="">Select Customer</option>
+                  <option value="">Walk-in Customer (Standalone Advance)</option>
                   {customers.map((customer) => (
                     <option key={customer.id} value={customer.id}>
                       {customer.name}
@@ -389,6 +399,35 @@ export default function PaymentReceiptForm({
                   ))}
                 </SearchableSelect>
               </div>
+
+              {!formData.customer?.id && (
+                <>
+                  <div>
+                    <label className={labelClasses}>Walk-in Customer Name</label>
+                    <input
+                      className={inputClasses}
+                      placeholder="Customer name"
+                      value={formData.walkInCustomerName || ""}
+                      onChange={(event) =>
+                        setFormData({ ...formData, walkInCustomerName: event.target.value })
+                      }
+                      disabled={isViewMode || saving}
+                    />
+                  </div>
+                  <div>
+                    <label className={labelClasses}>Walk-in Mobile No.</label>
+                    <input
+                      className={inputClasses}
+                      placeholder="01XXXXXXXXX"
+                      value={formData.walkInCustomerPhone || ""}
+                      onChange={(event) =>
+                        setFormData({ ...formData, walkInCustomerPhone: event.target.value })
+                      }
+                      disabled={isViewMode || saving}
+                    />
+                  </div>
+                </>
+              )}
 
               <div>
                 <label className={labelClasses}>Bank Account *</label>

@@ -20,7 +20,20 @@ export default function PaymentReceiptPage() {
   const columns: Column<any>[] = [
     { header: "Receipt No", key: "receiptNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.receiptNo || "—"}</span> },
     { header: "Date", key: "receiptDate", className: "text-slate-500 font-semibold" },
-    { header: "Customer", key: "customer", render: (item) => <span className="font-semibold text-slate-900">{item.customer?.name}</span> },
+    {
+      header: "Customer",
+      key: "customer",
+      render: (item) => (
+        <div className="flex flex-col">
+          <span className="font-semibold text-slate-900">
+            {item.customer?.name || item.walkInCustomerName || "Walk-in Customer"}
+          </span>
+          {item.walkInCustomerPhone && (
+            <span className="text-[11px] text-slate-500">{item.walkInCustomerPhone}</span>
+          )}
+        </div>
+      ),
+    },
     { header: "Amount", key: "totalAmount", className: "text-slate-500 font-semibold" },
     { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> }
   ];

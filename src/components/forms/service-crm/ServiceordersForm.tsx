@@ -114,6 +114,12 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
       setError("Service Request is required");
       return;
     }
+
+    if (formData.status === "RESOLVED" && formData.qcStatus !== "PASSED") {
+      setError("Service Order cannot be marked as Resolved until Quality Control (QC) status is Passed.");
+      return;
+    }
+
     setIsSubmitting(true);
     setError("");
 

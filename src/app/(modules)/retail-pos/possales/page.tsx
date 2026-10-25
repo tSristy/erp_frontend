@@ -58,10 +58,25 @@ const columns: Column<RetailTransactionRecord>[] = [
     ),
   },
   {
-    header: "Paid",
+    header: "Paid / Advance",
     key: "paidAmount",
     render: (record) => (
-      <span className="text-slate-600">{formatCurrency(record.paidAmount)}</span>
+      <span className="font-semibold text-emerald-700">
+        {formatCurrency(record.paidAmount)}
+      </span>
+    ),
+  },
+  {
+    header: "Balance Due",
+    key: "dueAmount",
+    render: (record) => (
+      <span
+        className={`font-semibold ${
+          (record.dueAmount || 0) > 0 ? "text-rose-600" : "text-slate-500"
+        }`}
+      >
+        {formatCurrency(record.dueAmount || 0)}
+      </span>
     ),
   },
   {

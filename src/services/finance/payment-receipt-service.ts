@@ -56,12 +56,15 @@ function normalizePaymentReceiptRecord(data: unknown) {
       item.receiptDate ?? item.paymentDate ?? item.date,
     ),
     totalAmount: item.totalAmount ?? item.amount ?? 0,
+    utilizedAmount: item.utilizedAmount ?? 0,
     referenceNo: item.referenceNo ?? item.reference ?? '',
     paymentMethod: item.paymentMethod ?? item.paymentMode ?? 'CASH',
+    walkInCustomerName: item.walkInCustomerName ?? '',
+    walkInCustomerPhone: item.walkInCustomerPhone ?? '',
     customer: toEntityReference(
       customer,
       item.customerId,
-      item.customerName ?? item.businessPartnerName ?? item.payerName,
+      item.customerName ?? item.businessPartnerName ?? item.payerName ?? item.walkInCustomerName,
     ),
     bankAccount: toEntityReference(
       bankAccount,

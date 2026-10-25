@@ -2,7 +2,8 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Factory, Undo2 } from "lucide-react";
+import { CheckCircle2, Factory, ShieldCheck, Undo2 } from "lucide-react";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import type { ManufacturingOrderRecord } from "@/types/production/manufacturing-order";
 import {
   calculateRemainingQuantity,
@@ -10,6 +11,7 @@ import {
   getDefaultCompletionQuantity,
   getProductionCompletionOrderById,
 } from "@/services/production/production-completion-service";
+import { fetchQualityInspectionDependencies } from "@/services/production/quality-control-service";
 
 type ProductionFormProps = {
   id?: string | null;
@@ -23,7 +25,11 @@ function displayValue(value: string | number | null | undefined) {
 export default function ProductionForm({ id = null }: ProductionFormProps) {
   const router = useRouter();
   const [order, setOrder] = useState<ManufacturingOrderRecord | null>(null);
+  const [inspectors, setInspectors] = useState<InventorySelectOption[]>([]);
   const [producedQty, setProducedQty] = useState("");
+  const [rejectedQty, setRejectedQty] = useState("0");
+  const [qcInspectorId, setQcInspectorId] = useState("");
+  const [qcNotes, setQcNotes] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [loadFailed, setLoadFailed] = useState(false);
@@ -43,12 +49,26 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
           throw new Error("Manufacturing Order ID is required for Production Completion.");
         }
 
-        const result = await getProductionCompletionOrderById(id);
+        const [result, qcDeps] = await Promise.all([
+          getProductionCompletionOrderById(id),
+          fetchQualityInspectionDependencies().catch(() => ({
+            manufacturingOrders: [],
+            inspectors: [],
+          })),
+        ]);
 
         if (cancelled) return;
 
         setOrder(result);
-        setProducedQty(String(getDefaultCompletionQuantity(result)));
+        setInspectors(qcDeps.inspectors);
+        setProducedQty(
+          result.qcPassedQuantity && result.qcPassedQuantity > 0
+            ? String(result.qcPassedQuantity)
+            : String(getDefaultCompletionQuantity(result)),
+        );
+        setRejectedQty(String(result.qcRejectedQuantity ?? 0));
+        setQcInspectorId(result.qcInspectorId || "");
+        setQcNotes(result.qcNotes || "");
       } catch (error) {
         console.error("Failed to load Production Completion form:", error);
 
@@ -87,7 +107,11 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
       setSaving(true);
       setErrorMessage("");
 
-      await completeProductionOrder(order.id, producedQty);
+      await completeProductionOrder(order.id, producedQty, {
+        rejectedQty,
+        qcInspectorId: qcInspectorId || null,
+        qcNotes,
+      });
 
       router.push("/manufacturing/production");
       router.refresh();
@@ -231,7 +255,12 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
                 disabled
               />
               <Field
-                label="Produced Quantity"
+                label="QC Status"
+                value={displayValue((order.qcStatus || "PENDING").replace(/_/g, " "))}
+                disabled
+              />
+              <Field
+                label="Accepted / Good Quantity (Received to Stock)"
                 type="number"
                 value={producedQty}
                 required
@@ -240,6 +269,48 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
                 disabled={saving}
                 onChange={setProducedQty}
               />
+              <Field
+                label="Rejected / Scrap Quantity"
+                type="number"
+                value={rejectedQty}
+                min="0"
+                step="any"
+                disabled={saving}
+                onChange={setRejectedQty}
+              />
+            </div>
+
+            <div className="mt-8 border-t border-slate-100 pt-6">
+              <div className="mb-4 flex items-center gap-2 text-sm font-bold uppercase tracking-tight text-indigo-900">
+                <ShieldCheck size={16} />
+                Quality Control Sign-off
+              </div>
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
+                    QC Inspector
+                  </label>
+                  <select
+                    disabled={saving}
+                    value={qcInspectorId}
+                    onChange={(e) => setQcInspectorId(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:bg-slate-50"
+                  >
+                    <option value="">Select Inspector</option>
+                    {inspectors.map((ins) => (
+                      <option key={ins.value} value={ins.value}>
+                        {ins.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <Field
+                  label="QC Notes / Remarks"
+                  value={qcNotes}
+                  disabled={saving}
+                  onChange={setQcNotes}
+                />
+              </div>
             </div>
           </div>
         )}

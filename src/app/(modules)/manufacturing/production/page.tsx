@@ -2,9 +2,8 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Search } from "lucide-react";
+import { CheckCircle2, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ManufacturingOrderRecord } from "@/types/production/manufacturing-order";
 import {
@@ -16,6 +15,13 @@ const ITEMS_PER_PAGE = 10;
 
 function getStatusVariant(status: string) {
   return status === "IN_PROGRESS" ? "blue" : "neutral";
+}
+
+function getQcStatusVariant(qcStatus?: string) {
+  if (qcStatus === "PASSED") return "success";
+  if (qcStatus === "PARTIALLY_PASSED") return "warning";
+  if (qcStatus === "FAILED") return "error";
+  return "neutral";
 }
 
 function matchesSearch(record: ManufacturingOrderRecord, searchTerm: string) {
@@ -38,50 +44,54 @@ export default function ProductionCompletionPage() {
   const router = useRouter();
   const [data, setData] = useState<ManufacturingOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm] = useState("");
   const [totalItems, setTotalItems] = useState(0);
   const [currentPage, setCurrentPage] = useState(1);
   const [errorMessage, setErrorMessage] = useState("");
-
-    const loadRecords = useCallback(async () => {
-    try {
-      setLoading(true);
-      setErrorMessage("");
-
-      const result = await fetchCompletableManufacturingOrders({
-        page: currentPage,
-        limit: ITEMS_PER_PAGE,
-        search: searchTerm,
-      });
-      
-      setData(result.data);
-      setTotalItems(result.total || result.data.length);
-    } catch (error) {
-      console.error("Failed to load:", error);
-      setData([]);
-      setTotalItems(0);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to load.");
-    } finally {
-      setLoading(false);
-    }
-  }, [currentPage, searchTerm]);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    loadRecords();
-  }, [loadRecords]);
+    let cancelled = false;
+    async function fetchOrders() {
+      try {
+        setLoading(true);
+        setErrorMessage("");
 
-  const filteredData = useMemo(
-    () => data.filter((record) => matchesSearch(record, searchTerm)),
-    [data, searchTerm],
-  );
+        const result = await fetchCompletableManufacturingOrders({
+          page: currentPage,
+          limit: ITEMS_PER_PAGE,
+          search: searchTerm,
+        });
+        if (cancelled) return;
+        setData(result.data);
+        setTotalItems(result.total || result.data.length);
+      } catch (error) {
+        console.error("Failed to load:", error);
+        if (!cancelled) {
+          setData([]);
+          setTotalItems(0);
+          setErrorMessage(error instanceof Error ? error.message : "Failed to load.");
+        }
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void fetchOrders();
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, searchTerm, reloadKey]);
+
+  const loadRecords = useCallback(() => {
+    setReloadKey((prev) => prev + 1);
+  }, []);
 
   const totalPages = Math.max(1, Math.ceil(totalItems / ITEMS_PER_PAGE));
 
-  useEffect(() => {
-    if (currentPage > totalPages) setCurrentPage(totalPages);
-  }, [currentPage, totalPages]);
-
-  const paginatedData = data;
+  const paginatedData = useMemo(
+    () => data.filter((record) => matchesSearch(record, searchTerm)),
+    [data, searchTerm],
+  );
 
   const columns = useMemo<Column<ManufacturingOrderRecord>[]>(
     () => [
@@ -180,16 +190,36 @@ export default function ProductionCompletionPage() {
         ),
       },
       {
+        header: "QC Status",
+        key: "qcStatus",
+        render: (record) => (
+          <Badge variant={getQcStatusVariant(record.qcStatus)}>
+            {(record.qcStatus || "PENDING").replace(/_/g, " ")}
+          </Badge>
+        ),
+      },
+      {
         header: "Action",
         key: "completeAction",
         render: (record) => (
-          <button
-            type="button"
-            onClick={() => router.push(`/manufacturing/production/${record.id}`)}
-            className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold uppercase text-white transition-colors hover:bg-indigo-700"
-          >
-            <CheckCircle2 size={14} /> Complete
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                router.push(`/manufacturing/qc/new?manufacturingOrderId=${record.id}`)
+              }
+              className="flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-bold uppercase text-slate-700 transition-colors hover:bg-slate-50"
+            >
+              <ShieldCheck size={14} /> QC
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push(`/manufacturing/production/${record.id}`)}
+              className="flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-xs font-bold uppercase text-white transition-colors hover:bg-indigo-700"
+            >
+              <CheckCircle2 size={14} /> Complete
+            </button>
+          </div>
         ),
       },
     ],

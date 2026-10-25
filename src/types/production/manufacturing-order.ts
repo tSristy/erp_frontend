@@ -6,6 +6,12 @@ export type ManufacturingOrderStatus =
   | "COMPLETED"
   | "CANCELLED";
 
+export type ManufacturingQcStatus =
+  | "PENDING"
+  | "PASSED"
+  | "PARTIALLY_PASSED"
+  | "FAILED";
+
 export interface ManufacturingOrderFormData {
   id?: string | number;
   orderNo: string;
@@ -25,6 +31,11 @@ export interface ManufacturingOrderFormData {
   batchId?: string;
   routingId?: string;
   serialNumbers: string[];
+  qcStatus?: ManufacturingQcStatus;
+  qcInspectorId?: string;
+  qcPassedQuantity?: string;
+  qcRejectedQuantity?: string;
+  qcNotes?: string;
 }
 
 export interface ManufacturingOrderRecord {
@@ -42,10 +53,15 @@ export interface ManufacturingOrderRecord {
   productionWarehouseCode: string;
   plannedQuantity: number | null;
   producedQuantity: number | null;
-  status: string;
+  status: ManufacturingOrderStatus;
   batchId?: string;
   routingId?: string;
   serialNumbers: string[];
+  qcStatus: ManufacturingQcStatus;
+  qcInspectorId?: string;
+  qcPassedQuantity: number | null;
+  qcRejectedQuantity: number | null;
+  qcNotes?: string;
 }
 
 export const emptyManufacturingOrderFormData: ManufacturingOrderFormData = {
@@ -60,6 +76,11 @@ export const emptyManufacturingOrderFormData: ManufacturingOrderFormData = {
   batchId: "",
   routingId: "",
   serialNumbers: [],
+  qcStatus: "PENDING",
+  qcInspectorId: "",
+  qcPassedQuantity: "0",
+  qcRejectedQuantity: "0",
+  qcNotes: "",
 };
 
 export interface ManufacturingOrderPayload {
@@ -72,6 +93,11 @@ export interface ManufacturingOrderPayload {
   producedQuantity: number;
   status: ManufacturingOrderStatus;
   routingId?: number;
+  qcStatus?: ManufacturingQcStatus;
+  qcInspectorId?: number | null;
+  qcPassedQuantity?: number;
+  qcRejectedQuantity?: number;
+  qcNotes?: string;
 }
 
 export interface ManufacturingBomOption extends InventorySelectOption {
