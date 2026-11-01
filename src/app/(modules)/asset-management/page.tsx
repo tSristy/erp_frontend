@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   ArrowRight,
   ArrowRightLeft,
+  BarChart2,
   Box,
   Landmark,
   List,
@@ -301,6 +302,18 @@ export default function AssetManagementDashboardPage() {
               <span className="flex items-center gap-2.5">
                 <Trash2 size={17} />
                 Asset Disposals & Write-Offs
+              </span>
+              <ArrowRight size={17} />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => router.push("/asset-management/reports")}
+              className="flex w-full items-center justify-between rounded-2xl bg-white/10 p-4 text-sm font-bold transition-colors hover:bg-white/20"
+            >
+              <span className="flex items-center gap-2.5">
+                <BarChart2 size={17} />
+                Fixed Asset Reports
               </span>
               <ArrowRight size={17} />
             </button>

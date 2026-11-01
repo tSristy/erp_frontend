@@ -29,7 +29,10 @@ export interface ManufacturingOrderFormData {
   producedQuantity: string;
   status: ManufacturingOrderStatus;
   batchId?: string;
+  batchNo?: string;
   routingId?: string;
+  isSerialManaged?: boolean;
+  isBatchManaged?: boolean;
   serialNumbers: string[];
   qcStatus?: ManufacturingQcStatus;
   qcInspectorId?: string;
@@ -55,7 +58,10 @@ export interface ManufacturingOrderRecord {
   producedQuantity: number | null;
   status: ManufacturingOrderStatus;
   batchId?: string;
+  batchNo?: string;
   routingId?: string;
+  isSerialManaged?: boolean;
+  isBatchManaged?: boolean;
   serialNumbers: string[];
   qcStatus: ManufacturingQcStatus;
   qcInspectorId?: string;

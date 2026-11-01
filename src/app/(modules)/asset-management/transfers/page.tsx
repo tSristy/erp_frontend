@@ -8,7 +8,9 @@ import {
   fetchFixedAssets,
   saveAssetTransfer,
 } from "@/services/asset-management/asset-management-service";
+import { fetchDepartmentOptions } from "@/services/hr/department-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
+import { fetchBranchOptions } from "@/services/organizations/branch-service";
 import type {
   AssetTransferRecord,
   AssetTransferStatus,
@@ -19,6 +21,8 @@ export default function AssetTransfersPage() {
   const [transfers, setTransfers] = useState<AssetTransferRecord[]>([]);
   const [assets, setAssets] = useState<FixedAssetRecord[]>([]);
   const [employees, setEmployees] = useState<{ value: string; label: string }[]>([]);
+  const [departments, setDepartments] = useState<{ value: string; label: string }[]>([]);
+  const [branches, setBranches] = useState<{ value: string; label: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -28,6 +32,7 @@ export default function AssetTransfersPage() {
     transferDate: new Date().toISOString().slice(0, 10),
     toEmployeeId: "" as string | number,
     toEmployeeName: "",
+    toDepartmentId: "" as string | number,
     toDepartmentName: "",
     toLocation: "",
     reason: "",
@@ -45,10 +50,12 @@ export default function AssetTransfersPage() {
     async function fetchAll() {
       setLoading(true);
       try {
-        const [trList, assetList, empList] = await Promise.all([
+        const [trList, assetList, empList, deptList, branchList] = await Promise.all([
           fetchAssetTransfers(),
           fetchFixedAssets(),
           fetchEmployeeOptions().catch(() => []),
+          fetchDepartmentOptions().catch(() => []),
+          fetchBranchOptions().catch(() => []),
         ]);
         if (cancelled) return;
         setTransfers(trList);
@@ -56,6 +63,16 @@ export default function AssetTransfersPage() {
         setEmployees(
           Array.isArray(empList)
             ? empList.map((e) => ({ value: String(e.value), label: e.label }))
+            : [],
+        );
+        setDepartments(
+          Array.isArray(deptList)
+            ? deptList.map((d) => ({ value: String(d.value), label: d.label }))
+            : [],
+        );
+        setBranches(
+          Array.isArray(branchList)
+            ? branchList.map((b) => ({ value: String(b.value), label: b.label }))
             : [],
         );
       } finally {
@@ -80,6 +97,9 @@ export default function AssetTransfersPage() {
           ? Number(formData.toEmployeeId)
           : undefined,
         toEmployeeName: formData.toEmployeeName,
+        toDepartmentId: formData.toDepartmentId
+          ? Number(formData.toDepartmentId)
+          : undefined,
         toDepartmentName: formData.toDepartmentName,
         toLocation: formData.toLocation,
         reason: formData.reason,
@@ -127,6 +147,7 @@ export default function AssetTransfersPage() {
                 transferDate: new Date().toISOString().slice(0, 10),
                 toEmployeeId: "",
                 toEmployeeName: "",
+                toDepartmentId: "",
                 toDepartmentName: "",
                 toLocation: "",
                 reason: "",
@@ -192,16 +213,24 @@ export default function AssetTransfersPage() {
                     <div className="font-semibold text-slate-800">
                       {tr.fromEmployeeName || "Unassigned"}
                     </div>
-                    {tr.fromLocation && (
-                      <div className="text-[11px] text-slate-400">{tr.fromLocation}</div>
+                    {(tr.fromDepartmentName || tr.fromLocation) && (
+                      <div className="text-[11px] text-slate-400">
+                        {[tr.fromDepartmentName, tr.fromLocation]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
                     )}
                   </td>
                   <td className="px-6 py-4 text-xs text-slate-600">
                     <div className="font-semibold text-emerald-700">
                       {tr.toEmployeeName || "Unassigned"}
                     </div>
-                    {tr.toLocation && (
-                      <div className="text-[11px] text-slate-500">{tr.toLocation}</div>
+                    {(tr.toDepartmentName || tr.toLocation) && (
+                      <div className="text-[11px] text-slate-500">
+                        {[tr.toDepartmentName, tr.toLocation]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </div>
                     )}
                   </td>
                   <td className="px-6 py-4 text-xs text-slate-600">
@@ -313,30 +342,44 @@ export default function AssetTransfersPage() {
                   <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
                     Target Department
                   </label>
-                  <input
-                    value={formData.toDepartmentName}
-                    onChange={(e) =>
+                  <select
+                    value={String(formData.toDepartmentId || "")}
+                    onChange={(e) => {
+                      const dept = departments.find((d) => d.value === e.target.value);
                       setFormData({
                         ...formData,
-                        toDepartmentName: e.target.value,
-                      })
-                    }
-                    placeholder="e.g. Engineering, Finance"
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-accent-blue"
-                  />
+                        toDepartmentId: e.target.value,
+                        toDepartmentName: dept ? dept.label : "",
+                      });
+                    }}
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue"
+                  >
+                    <option value="">Select Department...</option>
+                    {departments.map((dept) => (
+                      <option key={dept.value} value={dept.value}>
+                        {dept.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
                     Target Location / Branch
                   </label>
-                  <input
+                  <select
                     value={formData.toLocation}
                     onChange={(e) =>
                       setFormData({ ...formData, toLocation: e.target.value })
                     }
-                    placeholder="e.g. Branch 2"
-                    className="w-full rounded-xl border border-slate-200 px-3.5 py-2 text-sm outline-none focus:border-accent-blue"
-                  />
+                    className="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue"
+                  >
+                    <option value="">Select Branch...</option>
+                    {branches.map((branch) => (
+                      <option key={branch.value} value={branch.label}>
+                        {branch.label}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

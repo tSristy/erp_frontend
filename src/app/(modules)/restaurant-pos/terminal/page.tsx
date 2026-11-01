@@ -199,7 +199,10 @@ function TerminalContent() {
       tableNumber: sourceOrder.tableNumber || tableId || "",
       orderType: sourceOrder.orderType || "DINE_IN",
       type: sourceOrder.type || "SALES",
-      status: sourceOrder.status || "NEW",
+      status:
+        defaultDetailStatus === "PENDING" && sourceOrder.status === "PAID"
+          ? "NEW"
+          : sourceOrder.status || "NEW",
       totalAmount: sourceOrder.totalAmount || 0,
       warehouseId: whId ? Number(whId) : null,
       warehouse: whId ? { id: Number(whId) } : null,
@@ -212,6 +215,7 @@ function TerminalContent() {
         const prodId = Number((d as any).productId || (typeof d.product === "number" ? d.product : undefined)) || 
           Number(products.find(p => p.name === d.product || p.id === (d as any).productId)?.id) || 1;
         return {
+          id: typeof d.id === "number" && d.id < 1000000000 ? d.id : undefined,
           productId: prodId,
           product: { id: prodId },
           quantity: Number(d.quantity || 1),
@@ -346,6 +350,7 @@ function TerminalContent() {
         paymentMode: paymentMode || "CASH",
         amount: amountToRecord,
         referenceNumber: referenceNumber.trim() || null,
+        isAdvance: settlementMode === "ADVANCE",
       });
 
       if (settlementMode === "ADVANCE" && settleRes.success && settleRes.data) {

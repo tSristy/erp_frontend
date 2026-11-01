@@ -44,9 +44,17 @@ const VALID_QC_STATUSES: ManufacturingQcStatus[] = [
   "FAILED",
 ];
 
+export function generateManufacturingOrderNo(): string {
+  const now = new Date();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const datePart = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}`;
+  const timePart = `${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+  return `MO-${datePart}-${timePart}`;
+}
+
 export function createEmptyManufacturingOrderFormData(): ManufacturingOrderFormData {
   return {
-    orderNo: "",
+    orderNo: generateManufacturingOrderNo(),
     orderDate: currentLocalDate(),
     finishedGoodId: "",
     bomId: "",
@@ -312,7 +320,29 @@ export function mapManufacturingOrderRecord(record: unknown): ManufacturingOrder
         : toNumberValue(producedQuantity, 0),
     status: normalizeStatus(item.status ?? item.orderStatus),
     batchId: toStringValue(item.batchId),
+    batchNo: toStringValue(
+      item.batchNo ??
+        (item.batch && typeof item.batch === "object"
+          ? (item.batch as UnknownRecord).batchNo
+          : ""),
+    ),
     routingId: toStringValue(item.routingId),
+    isSerialManaged: Boolean(
+      item.isSerialManaged ??
+        item.serialManaged ??
+        (finishedGood && typeof finishedGood === "object"
+          ? (finishedGood as UnknownRecord).isSerialManaged ??
+            (finishedGood as UnknownRecord).serialManaged
+          : false),
+    ),
+    isBatchManaged: Boolean(
+      item.isBatchManaged ??
+        item.batchManaged ??
+        (finishedGood && typeof finishedGood === "object"
+          ? (finishedGood as UnknownRecord).isBatchManaged ??
+            (finishedGood as UnknownRecord).batchManaged
+          : false),
+    ),
     serialNumbers: Array.isArray(item.serialNumbers)
       ? item.serialNumbers.map((s) => String(s))
       : [],
@@ -363,7 +393,7 @@ export function mapManufacturingOrderToFormData(record: unknown): ManufacturingO
 export function buildManufacturingOrderPayload(
   formData: ManufacturingOrderFormData,
 ): ManufacturingOrderPayload {
-  const orderNo = requireText(formData.orderNo, "Order Number");
+  const orderNo = (formData.orderNo || "").trim() || generateManufacturingOrderNo();
   const orderDate = requireText(formData.orderDate, "Order Date");
   const finishedGoodId = requireNumericId(formData.finishedGoodId, "Finished Good");
   const bomId = requireNumericId(formData.bomId, "Bill of Materials");

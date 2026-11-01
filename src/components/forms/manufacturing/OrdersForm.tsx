@@ -394,6 +394,15 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
               />
 
               <SelectField
+                label="Bill of Materials"
+                value={formData.bomId}
+                searchable
+                options={displayedBoms}
+                required
+                onChange={handleBomChange}
+              />
+
+              <SelectField
                 label="Finished Good / SFG"
                 value={formData.finishedGoodId}
                 searchable
@@ -402,14 +411,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
                 onChange={handleFinishedGoodChange}
               />
 
-              <SelectField
-                label="Bill of Materials"
-                value={formData.bomId}
-                searchable
-                options={displayedBoms}
-                required
-                onChange={handleBomChange}
-              />
+              
 
               <SelectField
                 label="Production Warehouse"

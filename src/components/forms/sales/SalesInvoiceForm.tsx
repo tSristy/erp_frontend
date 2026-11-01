@@ -8,6 +8,7 @@ import type { DiscountDetailFormData, SalesInvoiceDetailFormData, SalesInvoiceFi
 import { buildSalesInvoicePayload, createSalesInvoice, createSalesInvoiceDetail, emptySalesInvoiceFormData, fetchNextInvoiceNo, fetchSalesInvoiceDependencyOptions, getSalesInvoice, postSalesInvoice, updateSalesInvoice } from "@/services/sales/sales-invoice-service";
 import { getDelivery } from "@/services/sales/delivery-service";
 import { getSalesOrder } from "@/services/sales/sales-order-service";
+import type { SalesOrderFormData } from "@/types/sales/sales-order";
 import { getProductById } from "@/services/inventory/product-service";
 import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
 import DiscountsManager from "./DiscountsManager";
@@ -23,6 +24,7 @@ type SelectOptionsState = {
   customers: SalesInvoiceSelectOption[];
   warehouses: SalesInvoiceSelectOption[];
   products: SalesInvoiceSelectOption[];
+  salesOrders: SalesInvoiceSelectOption[];
   deliveryNotes: SalesInvoiceSelectOption[];
   inboundReturnDeliveries: SalesInvoiceSelectOption[];
   deliveryNoteDetails: SalesInvoiceSelectOption[];
@@ -70,6 +72,7 @@ const emptySelectOptions: SelectOptionsState = {
   customers: [],
   warehouses: [],
   products: [],
+  salesOrders: [],
   deliveryNotes: [],
   inboundReturnDeliveries: [],
   deliveryNoteDetails: [],
@@ -246,19 +249,60 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
   }, [isCreditMemo, isEditMode, isViewMode]);
 
   const headerFields = useMemo<SalesInvoiceFieldConfig[]>(() => {
+    const filteredOutboundDeliveries = formData.salesOrder
+      ? selectOptions.deliveryNotes.filter(
+          (opt) =>
+            String(opt.salesOrderId || "") === String(formData.salesOrder) ||
+            (formData.deliveryNote && String(opt.value) === String(formData.deliveryNote)),
+        )
+      : formData.deliveryNote
+        ? selectOptions.deliveryNotes.filter(
+            (opt) => String(opt.value) === String(formData.deliveryNote),
+          )
+        : [];
+
     const deliveryOptions = isCreditMemo
       ? selectOptions.inboundReturnDeliveries
-      : selectOptions.deliveryNotes;
+      : filteredOutboundDeliveries;
+
+    const primaryFields: SalesInvoiceFieldConfig[] = isCreditMemo
+      ? [
+          {
+            key: "deliveryNote",
+            label: "Confirmed Inbound Return Delivery",
+            type: "select",
+            searchable: true,
+            options: deliveryOptions,
+            required: true,
+            colSpan: "full",
+          },
+        ]
+      : [
+          {
+            key: "salesOrder",
+            label: "Sales Order *",
+            type: "select",
+            searchable: true,
+            options: selectOptions.salesOrders,
+            required: true,
+            colSpan: "full",
+          },
+          {
+            key: "deliveryNote",
+            label: formData.salesOrder
+              ? `Delivery Note (Optional — ${filteredOutboundDeliveries.length} available for selected Sales Order)`
+              : "Delivery Note (Optional — Select Sales Order first)",
+            type: "select",
+            searchable: true,
+            options: deliveryOptions,
+            required: false,
+            colSpan: "full",
+            readOnly: !formData.salesOrder && !formData.deliveryNote,
+          },
+        ];
 
     return [
-      {
-        key: "deliveryNote",
-        label: isCreditMemo ? "Confirmed Inbound Return Delivery" : "Delivery Note",
-        type: "select", searchable: true,
-        options: deliveryOptions,
-        required: true,
-        colSpan: "full",
-      },
+      ...primaryFields,
       {
         key: "invoiceNo",
         label: "Invoice No",
@@ -324,12 +368,15 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
     ];
   }, [
+    formData.deliveryNote,
+    formData.salesOrder,
     isCreditMemo,
     isEditMode,
     isViewMode,
     selectOptions.customers,
     selectOptions.deliveryNotes,
     selectOptions.inboundReturnDeliveries,
+    selectOptions.salesOrders,
     selectOptions.warehouses,
   ]);
 
@@ -456,8 +503,23 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             }));
           }
 
-          setFormData(context.invoice);
-          const pids = context.invoice.details.map((d) => String(d.product)).filter(Boolean);
+          let hydratedInvoice = context.invoice;
+          if (!hydratedInvoice.salesOrder && hydratedInvoice.deliveryNote) {
+            try {
+              const linkedDelivery = await getDelivery(hydratedInvoice.deliveryNote);
+              if (linkedDelivery.salesOrder) {
+                hydratedInvoice = {
+                  ...hydratedInvoice,
+                  salesOrder: String(linkedDelivery.salesOrder),
+                };
+              }
+            } catch {
+              // ignore
+            }
+          }
+
+          setFormData(hydratedInvoice);
+          const pids = hydratedInvoice.details.map((d) => String(d.product)).filter(Boolean);
           void loadVariantsForProducts(pids);
         }
       } catch (error) {
@@ -476,6 +538,115 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       cancelled = true;
     };
   }, [id, isEditMode, isViewMode]);
+
+  const applySalesOrderToInvoice = async (salesOrderId: string) => {
+    const selectedSalesOrderId = salesOrderId.trim();
+    if (!selectedSalesOrderId) return;
+
+    try {
+      setErrorMessage("");
+      const salesOrder = await getSalesOrder(selectedSalesOrderId);
+      const sourceDetails = (salesOrder.details || []).filter((d) =>
+        Boolean(d.product && Number(d.quantity ?? 0) > 0),
+      );
+
+      const invoiceDetails: SalesInvoiceDetailFormData[] = sourceDetails.map((soDetail, index) => {
+        const orderedQty = Number(soDetail.quantity ?? 0);
+        const alreadyInvoicedQty = Number(soDetail.invoicedQuantity ?? 0);
+        const remainingQty = Math.max(orderedQty - alreadyInvoicedQty, 0);
+        const invoiceQty = remainingQty || orderedQty;
+        const unitPrice = Number(soDetail.unitPrice ?? 0);
+        const lineDiscounts: DiscountDetailFormData[] = Array.isArray(soDetail.discounts)
+          ? soDetail.discounts.map((d, dIdx) => ({
+              id: Date.now() + index * 100 + dIdx,
+              discountName: String(d.discountName ?? ""),
+              discountAmount: Number(d.discountAmount ?? 0),
+            }))
+          : [];
+        const totalLineDiscount = lineDiscounts.reduce(
+          (sum, d) => sum + Number(d.discountAmount || 0),
+          0,
+        );
+        const vatRate =
+          soDetail.vatRate !== undefined && soDetail.vatRate !== null
+            ? Number(soDetail.vatRate)
+            : 0;
+        const isVatInclusive = Boolean(soDetail.isVatInclusive);
+        const vatResult = calculateLineVat(
+          invoiceQty,
+          unitPrice,
+          totalLineDiscount,
+          vatRate,
+          isVatInclusive,
+        );
+        const variantId = String(soDetail.variantId || soDetail.variant || "");
+        const variantSku = soDetail.variantSku || "";
+
+        return {
+          id: Date.now() + index,
+          salesOrderDetail: String(soDetail.apiId ?? soDetail.id ?? ""),
+          deliveryNoteDetail: "",
+          product: String(soDetail.product || ""),
+          productName: soDetail.productName,
+          variant: variantId,
+          variantId,
+          variantSku,
+          quantity: invoiceQty,
+          unitPrice,
+          vatRate,
+          isVatInclusive,
+          vatTotal:
+            soDetail.vatTotal !== undefined && soDetail.vatTotal !== null
+              ? Number(soDetail.vatTotal)
+              : vatResult.vatTotal,
+          discounts: lineDiscounts,
+          lineTotal: vatResult.lineTotal,
+        };
+      });
+
+      const pids = Array.from(
+        new Set(invoiceDetails.map((d) => String(d.product)).filter(Boolean)),
+      );
+      await loadVariantsForProducts(pids);
+
+      setFormData((previous) => {
+        if (String(previous.salesOrder || "") !== selectedSalesOrderId) return previous;
+
+        const globalDiscounts: DiscountDetailFormData[] =
+          Array.isArray(salesOrder.discounts) && salesOrder.discounts.length > 0
+            ? salesOrder.discounts.map((d, dIdx) => ({
+                id: Date.now() + dIdx,
+                discountName: String(d.discountName ?? ""),
+                discountAmount: Number(d.discountAmount ?? 0),
+              }))
+            : [];
+
+        const details = invoiceDetails.length
+          ? invoiceDetails
+          : [createSalesInvoiceDetail(Date.now())];
+        const docTotals = calculateDocumentTotals(details, globalDiscounts);
+
+        return {
+          ...previous,
+          salesOrder: selectedSalesOrderId,
+          salesOrderNo: salesOrder.orderNo || previous.salesOrderNo,
+          salesChannel: salesOrder.salesChannel || previous.salesChannel || "B2C",
+          customer: salesOrder.customer || previous.customer,
+          warehouse: salesOrder.warehouse || previous.warehouse,
+          discounts: globalDiscounts,
+          subTotal: docTotals.subTotal,
+          vatTotal: docTotals.vatTotal,
+          totalAmount: docTotals.totalAmount,
+          details,
+        };
+      });
+    } catch (error) {
+      console.error("Failed to load sales order details:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to load selected sales order details.",
+      );
+    }
+  };
 
   const applyDeliveryToInvoice = async (deliveryId: string, invoiceType: string) => {
     const selectedDeliveryId = deliveryId.trim();
@@ -498,10 +669,11 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         return;
       }
 
-      let salesOrder: any = null;
-      if (delivery.salesOrder) {
+      let salesOrder: SalesOrderFormData | null = null;
+      const resolvedSalesOrderId = String(delivery.salesOrder || formData.salesOrder || "").trim();
+      if (resolvedSalesOrderId) {
         try {
-          salesOrder = await getSalesOrder(String(delivery.salesOrder));
+          salesOrder = await getSalesOrder(resolvedSalesOrderId);
         } catch (soError) {
           console.warn("Could not load linked sales order:", soError);
         }
@@ -521,28 +693,29 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             ? deliveredQuantity
             : remainingQuantity || deliveredQuantity;
         const soDetail = salesOrder?.details?.find(
-          (d: any) =>
+          (d) =>
             (detail.salesOrderDetail && (String(d.apiId ?? "") === String(detail.salesOrderDetail) || String(d.id ?? "") === String(detail.salesOrderDetail))) ||
             String(d.product ?? "") === String(detail.product ?? "")
         );
 
+        const detailRec = detail as unknown as Record<string, unknown>;
         const unitPrice =
           soDetail?.unitPrice !== undefined && soDetail?.unitPrice !== null
             ? Number(soDetail.unitPrice)
-            : Number((detail as any).unitPrice ?? detail.unitCost ?? 0);
+            : Number(detailRec.unitPrice ?? detail.unitCost ?? 0);
 
         const lineDiscounts: DiscountDetailFormData[] = Array.isArray(soDetail?.discounts)
-          ? soDetail.discounts.map((d: any, dIdx: number) => ({
+          ? soDetail.discounts.map((d, dIdx: number) => ({
               id: Date.now() + index * 100 + dIdx,
-              discountName: String(d.discountName ?? d.name ?? ""),
-              discountAmount: Number(d.discountAmount ?? d.amount ?? 0),
+              discountName: String(d.discountName ?? ""),
+              discountAmount: Number(d.discountAmount ?? 0),
             }))
           : [];
         const totalLineDiscount = lineDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
         const soVatRate = soDetail?.vatRate !== undefined && soDetail?.vatRate !== null ? Number(soDetail.vatRate) : undefined;
         const soVatInclusive = soDetail?.isVatInclusive !== undefined && soDetail?.isVatInclusive !== null ? Boolean(soDetail.isVatInclusive) : undefined;
-        const vatRate = soVatRate !== undefined ? soVatRate : (Number((detail as any).vatRate ?? 0) || 0);
-        const isVatInclusive = soVatInclusive !== undefined ? soVatInclusive : Boolean((detail as any).isVatInclusive);
+        const vatRate = soVatRate !== undefined ? soVatRate : (Number(detailRec.vatRate ?? 0) || 0);
+        const isVatInclusive = soVatInclusive !== undefined ? soVatInclusive : Boolean(detailRec.isVatInclusive);
 
         const vatResult = calculateLineVat(invoiceQuantity, unitPrice, totalLineDiscount, vatRate, isVatInclusive);
         const lineTotal = vatResult.lineTotal;
@@ -553,6 +726,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
 
         return {
           id: Date.now() + index,
+          salesOrderDetail: String(detail.salesOrderDetail || soDetail?.apiId || soDetail?.id || ""),
           deliveryNoteDetail: String(detail.apiId ?? ""),
           product: detail.product,
           productName: detail.productName || soDetail?.productName,
@@ -604,10 +778,10 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         if (String(previous.deliveryNote || "") !== selectedDeliveryId) return previous;
 
         const globalDiscounts: DiscountDetailFormData[] = Array.isArray(salesOrder?.discounts) && salesOrder.discounts.length > 0
-          ? salesOrder.discounts.map((d: any, dIdx: number) => ({
+          ? salesOrder.discounts.map((d, dIdx: number) => ({
               id: Date.now() + dIdx,
-              discountName: String(d.discountName ?? d.name ?? ""),
-              discountAmount: Number(d.discountAmount ?? d.amount ?? 0),
+              discountName: String(d.discountName ?? ""),
+              discountAmount: Number(d.discountAmount ?? 0),
             }))
           : previous.discounts || [];
 
@@ -618,6 +792,8 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
 
         return {
           ...previous,
+          salesOrder: previous.salesOrder || resolvedSalesOrderId,
+          salesOrderNo: salesOrder?.orderNo || previous.salesOrderNo,
           salesChannel: resolvedSalesChannel,
           customer: delivery.customer || salesOrder?.customer || previous.customer,
           warehouse: delivery.warehouse || salesOrder?.warehouse || previous.warehouse,
@@ -643,6 +819,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         ...previous,
         invoiceType: String(value ?? "INVOICE"),
         status: isCreditMemoType(nextInvoiceType) ? "DRAFT" : previous.status,
+        salesOrder: "",
         deliveryNote: "",
         customer: "",
         warehouse: "",
@@ -655,11 +832,40 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       return;
     }
 
+    if (key === "salesOrder") {
+      const selectedSalesOrderId = String(value ?? "").trim();
+      setErrorMessage("");
+      if (!selectedSalesOrderId) {
+        setFormData((previous) => ({
+          ...previous,
+          salesOrder: "",
+          salesOrderNo: "",
+          deliveryNote: "",
+          customer: "",
+          warehouse: "",
+          subTotal: 0,
+          vatTotal: 0,
+          totalAmount: 0,
+          discounts: [],
+          details: [createSalesInvoiceDetail(Date.now())],
+        }));
+        return;
+      }
+
+      setFormData((previous) => ({
+        ...previous,
+        salesOrder: selectedSalesOrderId,
+        deliveryNote: "",
+      }));
+      void applySalesOrderToInvoice(selectedSalesOrderId);
+      return;
+    }
+
     setFormData((previous) => {
       const updated = { ...previous, [key]: value };
       if (key === "discounts") {
-        const discounts = Array.isArray(value) ? value : [];
-        const docTotals = calculateDocumentTotals(updated.details, discounts as any);
+        const discounts = Array.isArray(value) ? (value as DiscountDetailFormData[]) : [];
+        const docTotals = calculateDocumentTotals(updated.details, discounts);
         updated.subTotal = docTotals.subTotal;
         updated.vatTotal = docTotals.vatTotal;
         updated.totalAmount = docTotals.totalAmount;
@@ -670,6 +876,10 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     if (key === "deliveryNote") {
       const selectedDeliveryId = String(value ?? "");
       if (!selectedDeliveryId) {
+        if (!isCreditMemo && formData.salesOrder) {
+          void applySalesOrderToInvoice(String(formData.salesOrder));
+          return;
+        }
         setFormData((previous) => ({
           ...previous,
           customer: "",
@@ -807,6 +1017,11 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         return;
       }
 
+      if (!isCreditMemo && !formData.salesOrder) {
+        setErrorMessage("Please select a Sales Order.");
+        return;
+      }
+
       const payload = buildSalesInvoicePayload(formData);
       if (isEditMode && id) {
         await updateSalesInvoice(id, payload);
@@ -889,7 +1104,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             <p className="text-xs font-medium text-slate-500">
               {isCreditMemo
                 ? "Create and post a Credit Memo from a confirmed Inbound Return Delivery."
-                : "Create invoice from delivery note details."}
+                : "Select a Sales Order as primary source, with optional Delivery Note refinement."}
             </p>
           </div>
         </div>
@@ -1004,9 +1219,28 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             <div className="space-y-4 text-sm">
               <SummaryRow label="Type" value={String(formData.invoiceType || "—")} />
               <SummaryRow label="Status" value={String(formData.status || "—")} />
+              {!isCreditMemo && (
+                <SummaryRow
+                  label="Sales Order"
+                  value={
+                    selectOptions.salesOrders.find(
+                      (o) => String(o.value) === String(formData.salesOrder),
+                    )?.label ||
+                    formData.salesOrderNo ||
+                    String(formData.salesOrder || "—")
+                  }
+                />
+              )}
               <SummaryRow
                 label={isCreditMemo ? "Inbound Return Delivery" : "Delivery Note"}
-                value={String(formData.deliveryNote || "—")}
+                value={
+                  (isCreditMemo
+                    ? selectOptions.inboundReturnDeliveries
+                    : selectOptions.deliveryNotes
+                  ).find((o) => String(o.value) === String(formData.deliveryNote))?.label ||
+                  formData.deliveryNoteNo ||
+                  (formData.deliveryNote ? String(formData.deliveryNote) : isCreditMemo ? "—" : "Optional (Not Selected)")
+                }
               />
               <SummaryRow label="Lines" value={String(formData.details.length)} />
               <div className="flex flex-col gap-2 py-1">

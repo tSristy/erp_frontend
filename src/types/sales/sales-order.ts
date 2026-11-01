@@ -73,6 +73,7 @@ export interface SalesOrderDetailFormData {
   productSerialTracked?: boolean;
   quantity: number;
   shippedQuantity: number;
+  invoicedQuantity?: number;
   returnedQuantity: number;
   unitPrice: number;
   discounts: DiscountDetailFormData[];

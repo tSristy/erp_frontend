@@ -207,6 +207,88 @@ export async function deleteFixedAsset(id: string | number): Promise<void> {
 }
 
 // 3. Depreciation Entries
+export type DepreciationFrequency = "DAILY" | "MONTHLY" | "YEARLY";
+
+export function calculateAssetPeriodicDepreciation(
+  asset: FixedAssetRecord,
+  frequency: DepreciationFrequency = "MONTHLY",
+): number {
+  if (!asset || asset.status !== "ACTIVE" || asset.depreciationMethod === "NO_DEPRECIATION") {
+    return 0;
+  }
+  const purchaseCost = Number(asset.purchaseCost || 0);
+  const salvageValue = Number(asset.salvageValue || 0);
+  const currentBookValue = Number(asset.currentBookValue ?? purchaseCost);
+  const maxRemaining = Math.max(0, currentBookValue - salvageValue);
+
+  if (maxRemaining <= 0) return 0;
+
+  const usefulYears = Math.max(1, Number(asset.usefulLifeYears || 5));
+  let annualDep = 0;
+
+  if (asset.depreciationMethod === "DECLINING_BALANCE") {
+    const rate = 2 / usefulYears;
+    annualDep = currentBookValue * rate;
+  } else {
+    const depreciableBase = Math.max(0, purchaseCost - salvageValue);
+    annualDep = depreciableBase / usefulYears;
+  }
+
+  let periodDep = annualDep / 12;
+  if (frequency === "DAILY") {
+    periodDep = annualDep / 365;
+  } else if (frequency === "YEARLY") {
+    periodDep = annualDep;
+  }
+
+  const rounded = Number(periodDep.toFixed(2));
+  return Number(Math.min(rounded, maxRemaining).toFixed(2));
+}
+
+export async function runBulkDepreciation(params: {
+  periodDate: string;
+  frequency: DepreciationFrequency;
+  remarks?: string;
+  items: { assetId: number; depreciationAmount: number }[];
+}): Promise<AssetDepreciationEntryRecord[]> {
+  const assetIds = params.items.map((i) => i.assetId);
+  try {
+    const res = await api.post(`${BASE}/depreciation/bulk-run`, {
+      periodDate: params.periodDate,
+      frequency: params.frequency,
+      remarks: params.remarks,
+      assetIds,
+    });
+    if (res.success && res.data) {
+      const created = extractArray<AssetDepreciationEntryRecord>(res.data);
+      if (created.length > 0) {
+        return created;
+      }
+    }
+  } catch {
+    // Fallback to individual save calls if bulk-run endpoint is not yet active
+  }
+
+  const results: AssetDepreciationEntryRecord[] = [];
+  let seq = 1;
+  const dateCompact = (params.periodDate || new Date().toISOString().slice(0, 10)).replace(/-/g, "");
+  for (const item of params.items) {
+    if (item.depreciationAmount <= 0) continue;
+    const saved = await saveDepreciationEntry({
+      entryNumber: `DEP-${dateCompact}-${String((Date.now() % 1000) + seq++).padStart(3, "0")}`,
+      assetId: item.assetId,
+      periodDate: params.periodDate,
+      depreciationAmount: item.depreciationAmount,
+      status: "POSTED",
+      remarks:
+        params.remarks?.trim() ||
+        `Bulk ${params.frequency.toLowerCase()} depreciation run`,
+    });
+    results.push(saved);
+  }
+  return results;
+}
+
 export async function fetchDepreciationEntries(): Promise<AssetDepreciationEntryRecord[]> {
   try {
     const res = await api.get(`${BASE}/depreciation`);

@@ -2,6 +2,7 @@ import { api } from "@/utils/api.service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchSalesOrderOptions } from "@/services/sales/sales-order-service";
 import type {
   SalesInvoiceDetailFormData,
   SalesInvoiceFormData,
@@ -27,6 +28,7 @@ export const emptySalesInvoiceFormData: SalesInvoiceFormData = {
   invoiceDate: "",
   dueDate: "",
   status: "DRAFT",
+  salesOrder: "",
   deliveryNote: "",
   customer: "",
   warehouse: "",
@@ -289,6 +291,7 @@ function getDeliveryNumber(item: UnknownRecord) {
 export function createSalesInvoiceDetail(id: number): SalesInvoiceDetailFormData {
   return {
     id,
+    salesOrderDetail: "",
     deliveryNoteDetail: "",
     product: "",
     quantity: 0,
@@ -304,6 +307,11 @@ export function createSalesInvoiceDetail(id: number): SalesInvoiceDetailFormData
 export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceRecord {
   const item = (record || {}) as UnknownRecord;
   const deliveryNote = readDeliveryNoteReference(item);
+  const salesOrder =
+    item.salesOrder ??
+    item.salesOrderId ??
+    (deliveryNote as UnknownRecord | undefined)?.salesOrder ??
+    (deliveryNote as UnknownRecord | undefined)?.salesOrderId;
   const customer =
     item.customer ??
     item.businessPartner ??
@@ -317,6 +325,7 @@ export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceR
   const invoiceNo = formatInvoiceNo(getInvoiceNumber(item), item.id ?? index + 1);
   const customerLabel = toStringValue(item.customerName) || readEntityLabel(customer);
   const warehouseLabel = toStringValue(item.warehouseName) || readEntityLabel(warehouse);
+  const salesOrderLabel = toStringValue(item.salesOrderNo) || readEntityLabel(salesOrder);
   const deliveryNoteLabel = toStringValue(item.deliveryNoteNo) || readEntityLabel(deliveryNote);
 
   return {
@@ -324,6 +333,8 @@ export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceR
     invoiceNo,
     invoiceDate: toStringValue(getInvoiceDate(item)),
     dueDate: toStringValue(item.dueDate),
+    salesOrder: salesOrderLabel,
+    salesOrderId: readEntityValue(salesOrder, ["id"]),
     deliveryNote: deliveryNoteLabel,
     deliveryNoteId: readEntityValue(deliveryNote, ["id"]),
     customer: customerLabel,
@@ -348,6 +359,11 @@ export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceR
 export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData {
   const item = (record || {}) as UnknownRecord;
   const deliveryNote = readDeliveryNoteReference(item);
+  const salesOrder =
+    item.salesOrder ??
+    item.salesOrderId ??
+    (deliveryNote as UnknownRecord | undefined)?.salesOrder ??
+    (deliveryNote as UnknownRecord | undefined)?.salesOrderId;
   const customer =
     item.customer ??
     item.businessPartner ??
@@ -361,6 +377,7 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
 
   const customerLabel = toStringValue(item.customerName) || readEntityLabel(customer);
   const warehouseLabel = toStringValue(item.warehouseName) || readEntityLabel(warehouse);
+  const salesOrderLabel = toStringValue(item.salesOrderNo) || readEntityLabel(salesOrder);
   const deliveryNoteLabel = toStringValue(item.deliveryNoteNo) || readEntityLabel(deliveryNote);
 
   return {
@@ -368,6 +385,8 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
     invoiceDate: toStringValue(getInvoiceDate(item)),
     dueDate: toStringValue(item.dueDate),
     status: toStringValue(item.status, "DRAFT"),
+    salesOrder: readEntityValue(salesOrder, ["id"]),
+    salesOrderNo: salesOrderLabel,
     deliveryNote: readEntityValue(deliveryNote, ["id"]),
     deliveryNoteNo: deliveryNoteLabel,
     customer: readEntityValue(customer, ["id"]),
@@ -394,6 +413,11 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
 
 function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoiceDetailFormData {
   const item = (record || {}) as UnknownRecord;
+  const salesOrderDetail =
+    item.salesOrderDetail ??
+    item.orderDetail ??
+    item.salesOrderDetailId ??
+    item.orderDetailId;
   const deliveryNoteDetail =
     item.deliveryNoteDetail ??
     item.deliveryDetail ??
@@ -426,6 +450,7 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
   return {
     id: toNumberValue(item.id, index + 1),
     apiId: toStringValue(item.id),
+    salesOrderDetail: readEntityValue(salesOrderDetail, ["id"]),
     deliveryNoteDetail: readEntityValue(deliveryNoteDetail, ["id"]),
     product: readEntityValue(product, ["id"]),
     productName: readEntityLabel(product),
@@ -444,6 +469,7 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
 
 export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesInvoicePayload {
   const isCreditMemo = String(formData.invoiceType).toUpperCase() === "CREDIT_MEMO";
+  const salesOrderReference = toEntityReference(formData.salesOrder);
   const deliveryNoteReference = toEntityReference(formData.deliveryNote);
   const customerReference = toEntityReference(formData.customer);
   const warehouseReference = toEntityReference(formData.warehouse);
@@ -464,12 +490,15 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
 
   const details = sourceDetails
     .map((detail) => {
+      const salesOrderDetailReference = toBackendEntityReference(detail.salesOrderDetail);
       const deliveryNoteDetailReference = toBackendEntityReference(detail.deliveryNoteDetail);
       const productReference = toEntityReference(detail.product);
       const variantReference = toBackendEntityReference(detail.variantId || detail.variant);
 
       return cleanPayload({
         id: detail.apiId,
+        salesOrderDetail: salesOrderDetailReference,
+        salesOrderDetailId: salesOrderDetailReference?.id,
         deliveryNoteDetail: deliveryNoteDetailReference,
         deliveryNoteDetailId: deliveryNoteDetailReference?.id,
         deliveryDetail: deliveryNoteDetailReference,
@@ -500,6 +529,8 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
     invoiceDate: toNullableString(formData.invoiceDate),
     dueDate: toNullableString(formData.dueDate),
     status: toNullableString(formData.status),
+    salesOrder: salesOrderReference,
+    salesOrderId: salesOrderReference?.id,
     deliveryNote: deliveryNoteReference,
     deliveryNoteId: deliveryNoteReference?.id,
     delivery: isCreditMemo ? undefined : deliveryNoteReference,
@@ -618,12 +649,14 @@ async function fetchDeliveryDependencyOptions(): Promise<{
     const deliveryId = item.id ?? deliveryIndex + 1;
     const deliveryType = toStringValue(item.deliveryType ?? item.type, "OUTBOUND").toUpperCase();
     const status = toStringValue(item.status, "DRAFT").toUpperCase();
+    const salesOrderId = readEntityValue(item.salesOrder ?? item.salesOrderId, ["id"]);
     const option: SalesInvoiceSelectOption = {
       value: String(deliveryId),
       label: deliveryNo,
       meta: [readEntityLabel(customer), status].filter(Boolean).join(" · "),
       deliveryType,
       status,
+      salesOrderId,
     };
 
     if (deliveryType === "INBOUND_RETURN") {
@@ -664,14 +697,16 @@ export async function fetchSalesInvoiceDependencyOptions(): Promise<{
   customers: SalesInvoiceSelectOption[];
   warehouses: SalesInvoiceSelectOption[];
   products: SalesInvoiceSelectOption[];
+  salesOrders: SalesInvoiceSelectOption[];
   deliveryNotes: SalesInvoiceSelectOption[];
   inboundReturnDeliveries: SalesInvoiceSelectOption[];
   deliveryNoteDetails: SalesInvoiceSelectOption[];
 }> {
-  const [customers, warehouses, products, deliveryDependencies] = await Promise.all([
+  const [customers, warehouses, products, salesOrders, deliveryDependencies] = await Promise.all([
     fetchBusinessPartnerOptions(),
     fetchWarehouseOptions(),
     fetchProductOptions(),
+    fetchSalesOrderOptions({ orderType: "STANDARD" }).catch(() => []),
     fetchDeliveryDependencyOptions(),
   ]);
 
@@ -679,6 +714,7 @@ export async function fetchSalesInvoiceDependencyOptions(): Promise<{
     customers,
     warehouses,
     products,
+    salesOrders,
     deliveryNotes: deliveryDependencies.deliveryNotes,
     inboundReturnDeliveries: deliveryDependencies.inboundReturnDeliveries,
     deliveryNoteDetails: deliveryDependencies.deliveryNoteDetails,

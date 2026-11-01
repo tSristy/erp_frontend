@@ -344,6 +344,7 @@ function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDe
     productSerialTracked: isProductSerialTracked(product),
     quantity,
     shippedQuantity: toNumberValue(item.shippedQuantity ?? item.shippedQty ?? item.deliveredQty),
+    invoicedQuantity: toNumberValue(item.invoicedQuantity ?? item.invoicedQty),
     returnedQuantity: toNumberValue(item.returnedQuantity ?? item.returnedQty),
     unitPrice,
     discounts,

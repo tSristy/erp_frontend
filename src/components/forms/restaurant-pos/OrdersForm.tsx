@@ -473,7 +473,10 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
           .map((d) => {
             const pId = Number(d.product) || Number((d as any).productId) || 1;
             return {
-              id: typeof d.id === "number" && d.id > 1000000000 ? undefined : d.id,
+              id:
+                isEditMode && typeof d.id === "number" && d.id < 1000000000
+                  ? d.id
+                  : undefined,
               productId: pId,
               product: { id: pId },
               quantity: Number(d.quantity || 1),

@@ -183,7 +183,31 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
               displayOrder: 6,
               parentId: null,
             },
+            {
+              id: 999307,
+              code: "ASSET_REPORTS",
+              name: "Reports",
+              path: "/asset-management/reports",
+              icon: "BarChart2",
+              displayOrder: 7,
+              parentId: null,
+            },
           );
+        }
+
+        if (
+          moduleRoute === "asset-management" &&
+          !sidebarMenus.some((m) => m.path.includes("asset-management/reports"))
+        ) {
+          sidebarMenus.push({
+            id: 999307,
+            code: "ASSET_REPORTS",
+            name: "Reports",
+            path: "/asset-management/reports",
+            icon: "BarChart2",
+            displayOrder: 7,
+            parentId: null,
+          });
         }
 
         setMenus(sidebarMenus);

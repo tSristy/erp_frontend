@@ -12,6 +12,7 @@ export interface SalesInvoiceSelectOption {
   meta?: string;
   deliveryType?: string;
   status?: string;
+  salesOrderId?: string;
 }
 
 export interface SalesInvoiceFieldConfig {
@@ -31,6 +32,8 @@ export interface SalesInvoiceRecord {
   invoiceNo: string;
   invoiceDate: string;
   dueDate: string;
+  salesOrder?: string;
+  salesOrderId?: string;
   deliveryNote: string;
   deliveryNoteId: string;
   customer: string;
@@ -66,6 +69,7 @@ export interface DiscountPayload {
 export interface SalesInvoiceDetailFormData {
   id: number;
   apiId?: number | string;
+  salesOrderDetail?: string;
   deliveryNoteDetail: string;
   product: string;
   productName?: string;
@@ -86,6 +90,8 @@ export interface SalesInvoiceFormData {
   invoiceDate: string;
   dueDate: string;
   status: SalesInvoiceStatus;
+  salesOrder: string;
+  salesOrderNo?: string;
   deliveryNote: string;
   deliveryNoteNo?: string;
   customer: string;
@@ -115,6 +121,8 @@ export interface SalesInvoiceEntityReference {
 
 export interface SalesInvoiceDetailPayload {
   id?: number | string;
+  salesOrderDetail?: SalesInvoiceEntityReference;
+  salesOrderDetailId?: number;
   deliveryNoteDetail?: SalesInvoiceEntityReference;
   deliveryNoteDetailId?: number;
   deliveryDetail?: SalesInvoiceEntityReference;
@@ -143,6 +151,8 @@ export interface SalesInvoicePayload {
   invoiceDate?: string;
   dueDate?: string;
   status?: string;
+  salesOrder?: SalesInvoiceEntityReference;
+  salesOrderId?: number;
   deliveryNote?: SalesInvoiceEntityReference;
   deliveryNoteId?: number;
   delivery?: SalesInvoiceEntityReference;

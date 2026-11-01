@@ -155,6 +155,23 @@ export async function getProductionCompletionOrderById(
     );
   }
 
+  if (order.finishedGoodId && (!order.isSerialManaged || !order.isBatchManaged)) {
+    try {
+      const prodRes = await api.get(`/api/v1/inventory/products/${order.finishedGoodId}`);
+      if (prodRes.success && prodRes.data && typeof prodRes.data === "object") {
+        const prod = prodRes.data as UnknownRecord;
+        order.isSerialManaged = Boolean(
+          order.isSerialManaged || prod.isSerialManaged || prod.serialManaged,
+        );
+        order.isBatchManaged = Boolean(
+          order.isBatchManaged || prod.isBatchManaged || prod.batchManaged,
+        );
+      }
+    } catch {
+      // Ignore product enrichment failure; rely on order flags
+    }
+  }
+
   return order;
 }
 
@@ -162,6 +179,8 @@ export interface ProductionCompletionOptions {
   rejectedQty?: string | number;
   qcInspectorId?: string | number | null;
   qcNotes?: string;
+  serialNumbers?: string[];
+  batchNo?: string;
 }
 
 export async function completeProductionOrder(
@@ -181,16 +200,24 @@ export async function completeProductionOrder(
       ? Number(options.qcInspectorId)
       : undefined;
   const qcNotes = (options.qcNotes || "").trim() || undefined;
+  const serialNumbers = Array.isArray(options.serialNumbers)
+    ? options.serialNumbers.map((s) => String(s).trim()).filter(Boolean)
+    : [];
+  const batchNo = (options.batchNo || "").trim() || undefined;
 
   const result = await api.post(
     endpoint,
-    {},
+    {
+      ...(serialNumbers.length > 0 ? { serialNumbers } : {}),
+      ...(batchNo ? { batchNo } : {}),
+    },
     {
       params: {
         producedQty: quantity,
         ...(rejectedQty > 0 ? { rejectedQty } : {}),
         ...(inspectorId ? { qcInspectorId: inspectorId } : {}),
         ...(qcNotes ? { qcNotes } : {}),
+        ...(batchNo ? { batchNo } : {}),
       },
     },
   );

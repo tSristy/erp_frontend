@@ -2,7 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
@@ -72,7 +72,6 @@ export default function LoyaltyPage() {
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
-  const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
   useEffect(() => {
@@ -101,7 +100,27 @@ export default function LoyaltyPage() {
     };
   }, []);
 
+  const filteredData = useMemo(() => {
+    const query = searchTerm.trim().toLowerCase();
+    if (!query) return data;
+    return data.filter((record) => {
+      const idText = String(record.id ?? "").toLowerCase();
+      const customerText = String(
+        record.customer?.name ?? record.customer?.id ?? record.customerId ?? "",
+      ).toLowerCase();
+      const tierText = String(record.loyaltyTier ?? "").toLowerCase();
+      return (
+        idText.includes(query) ||
+        customerText.includes(query) ||
+        tierText.includes(query)
+      );
+    });
+  }, [data, searchTerm]);
 
+  const paginatedData = useMemo(() => {
+    const start = (currentPage - 1) * itemsPerPage;
+    return filteredData.slice(start, start + itemsPerPage);
+  }, [filteredData, currentPage]);
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -131,30 +150,14 @@ export default function LoyaltyPage() {
         </div>
       )}
 
-      <div className="relative mb-6 max-w-lg">
-        <Search
-          className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
-          size={18}
-        />
-        <input
-          value={searchTerm}
-          onChange={(event) => {
-            setSearchTerm(event.target.value);
-            setCurrentPage(1);
-          }}
-          placeholder="Search loyalty profiles..."
-          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
-        />
-      </div>
-
-            <ListToolbar
+      <ListToolbar
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);
           setCurrentPage(1);
         }}
         searchPlaceholder="Search loyalty profiles..."
-        records={data}
+        records={filteredData}
       />
 
       {loading ? (
@@ -164,11 +167,11 @@ export default function LoyaltyPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={data}
+          data={paginatedData}
           currentPage={currentPage}
-          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+          totalPages={Math.max(1, Math.ceil(filteredData.length / itemsPerPage))}
           onPageChange={setCurrentPage}
-          totalItems={totalItems}
+          totalItems={filteredData.length}
           itemsPerPage={itemsPerPage}
           onEdit={(record) => router.push(`/sales-crm/loyalty/${record.id}`)}
         />
