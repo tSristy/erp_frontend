@@ -14,7 +14,7 @@ type SelectLikeChangeEvent = React.ChangeEvent<HTMLSelectElement>;
 interface SearchableSelectProps
   extends Omit<
     React.InputHTMLAttributes<HTMLInputElement>,
-    "children" | "onChange" | "value" | "defaultValue" | "type"
+    "children" | "onChange" | "onBlur" | "value" | "defaultValue" | "type"
   > {
   children?: React.ReactNode;
   options?: SearchableSelectOption[];

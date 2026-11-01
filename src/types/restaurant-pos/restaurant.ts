@@ -42,11 +42,20 @@ export interface RestaurantOrderFormData {
   payments: RestaurantPaymentFormData[];
 }
 
+export interface RestaurantOrderRecord extends RestaurantOrderFormData {
+  id: number;
+}
+
+export interface RestaurantSelectOption {
+  value: string;
+  label: string;
+}
+
 export interface RestaurantFieldConfig {
   key: string;
   label: string;
   type: "text" | "number" | "date" | "datetime-local" | "select" | "textarea";
-  options?: { value: string; label: string; }[];
+  options?: RestaurantSelectOption[];
   searchable?: boolean;
   placeholder?: string;
   colSpan?: "full" | "half";

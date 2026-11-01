@@ -128,8 +128,11 @@ export const emptyLetterOfCreditFormData: LetterOfCreditFormData = {
   lcDate: new Date().toISOString().split("T")[0],
   lcValue: "0",
   currency: "BDT",
-  bankName: "",
-  supplier: "",
+  exchangeRate: "1",
+  issuingBank: "",
+  advisingBank: "",
+  portOfLoading: "",
+  portOfDischarge: "",
   expiryDate: "",
   status: "DRAFT",
   remarks: "",
@@ -147,7 +150,6 @@ export function mapLetterOfCreditRecord(record: unknown, index = 0): LetterOfCre
   const supplier = item.supplier ?? item.vendor ?? item.businessPartner;
   return {
     id: toStringValue(item.id, `letter-of-credit-${index + 1}`),
-    lcNumber: toStringValue(item.lcNumber ?? item.lcNo ?? item.code),
     lcNumber: toStringValue(item.lcNumber ?? item.lcNo ?? item.code),
     lcDate: toStringValue(item.lcDate ?? item.openingDate ?? item.date),
     lcValue: toNumberValue(item.lcValue ?? item.value ?? item.amount),

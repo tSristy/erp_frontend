@@ -6,10 +6,10 @@ import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar from "@/components/ui/ListToolbar";
 import Link from "next/link";
 import { Plus, Edit2, Trash2 } from "lucide-react";
-import { ReportMasterFormData } from "@/types/report-engine/report-master";
+import type { ReportMasterRecord } from "@/types/report-engine/report-master";
 
 export default function ReportMasterListPage() {
-  const [data, setData] = useState<ReportMasterFormData[]>([]);
+  const [data, setData] = useState<ReportMasterRecord[]>([]);
   const [loading, setLoading] = useState(true);
   
   const [currentPage, setCurrentPage] = useState(1);
@@ -57,7 +57,7 @@ export default function ReportMasterListPage() {
     }
   };
 
-  const columns: Column<ReportMasterFormData>[] = [
+  const columns: Column<ReportMasterRecord>[] = [
     { header: "Code", key: "code", render: (item) => <span className="font-mono text-sm font-bold text-accent-blue">{item.code}</span> },
     { header: "Title", key: "title", render: (item) => <span className="font-semibold text-slate-900">{item.title}</span> },
     { header: "Group", key: "rptGroup" },
@@ -83,7 +83,7 @@ export default function ReportMasterListPage() {
           <Link href={`/settings/report-master/${item.id}`} className="p-1.5 text-slate-400 hover:text-accent-blue hover:bg-blue-50 rounded-lg transition-colors">
             <Edit2 size={16} />
           </Link>
-          <button onClick={() => handleDelete(item.id!)} className="erp-delete-icon-button">
+          <button onClick={() => handleDelete(item.id)} className="erp-delete-icon-button">
             <Trash2 size={16} />
           </button>
         </div>

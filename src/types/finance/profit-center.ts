@@ -1,7 +1,7 @@
 export type ProfitCenterType = 'SALES' | 'FACTORY' | 'PROJECT' | 'REGION';
 
 export interface ProfitCenterRecord {
-  id?: number;
+  id: number;
   code: string;
   name: string;
   shortName?: string;
@@ -16,4 +16,8 @@ export interface ProfitCenterRecord {
   remarks?: string;
   branchId?: number;
   parentId?: number;
+}
+
+export interface ProfitCenterFormData extends Omit<ProfitCenterRecord, 'id'> {
+  id?: number;
 }

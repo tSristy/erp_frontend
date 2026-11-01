@@ -7,7 +7,7 @@ import {
   createCostCenter,
   updateCostCenter,
 } from "@/services/finance/cost-center-service";
-import type { CostCenterRecord } from "@/types/finance/cost-center";
+import type { CostCenterFormData } from "@/types/finance/cost-center";
 
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:bg-slate-50 disabled:text-slate-500";
@@ -20,7 +20,7 @@ export default function CostCenterForm({ mode = "create", id }: { mode?: Finance
   const router = useRouter();
   const isView = mode === "view";
 
-  const [formData, setFormData] = useState<CostCenterRecord>({
+  const [formData, setFormData] = useState<CostCenterFormData>({
     code: "",
     name: "",
     shortName: "",

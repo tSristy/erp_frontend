@@ -1,5 +1,5 @@
 import { api } from '@/utils/api.service';
-import type { CostCenterRecord } from '@/types/finance/cost-center';
+import type { CostCenterFormData, CostCenterRecord } from '@/types/finance/cost-center';
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = '/api/v1/finance/cost-centers';
@@ -24,7 +24,7 @@ export async function getCostCenterById(id: string | number) {
   return result.data;
 }
 
-export async function createCostCenter(data: CostCenterRecord) {
+export async function createCostCenter(data: CostCenterFormData) {
   const result = await api.post(BASE_PATH, data);
   if (!result.success) {
     throw new Error(result.message || 'Failed to create cost center');

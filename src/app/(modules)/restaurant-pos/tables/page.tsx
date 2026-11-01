@@ -49,7 +49,16 @@ const DEFAULT_SECTIONS = [
   "VIP Lounge",
 ];
 
-export default function TablesPage() {
+function TablesLoading() {
+  return (
+    <div className="py-24 text-center">
+      <RefreshCw size={28} className="mx-auto mb-3 animate-spin text-accent-blue" />
+      <p className="text-sm font-semibold text-slate-500">Loading tables from database...</p>
+    </div>
+  );
+}
+
+function TablesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -481,10 +490,7 @@ export default function TablesPage() {
 
       {/* Main Floor Plan Grid */}
       {loadingTables ? (
-        <div className="py-24 text-center">
-          <RefreshCw size={28} className="mx-auto mb-3 animate-spin text-accent-blue" />
-          <p className="text-sm font-semibold text-slate-500">Loading tables from database...</p>
-        </div>
+        <TablesLoading />
       ) : filteredTables.length === 0 ? (
         /* Empty State */
         <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-12 text-center shadow-sm">
@@ -730,5 +736,19 @@ export default function TablesPage() {
         </div>
       )}
     </div>
+  );
+}
+
+export default function TablesPage() {
+  return (
+    <React.Suspense
+      fallback={
+        <div className="min-h-screen bg-slate-50/70 p-6 md:p-8 font-sans">
+          <TablesLoading />
+        </div>
+      }
+    >
+      <TablesContent />
+    </React.Suspense>
   );
 }

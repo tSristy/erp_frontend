@@ -29,6 +29,10 @@ export interface ReportMasterFormData {
   parameters: ReportDetailFormData[];
 }
 
+export interface ReportMasterRecord extends ReportMasterFormData {
+  id: number;
+}
+
 export const defaultReportDetail: ReportDetailFormData = {
   paramName: '',
   title: '',

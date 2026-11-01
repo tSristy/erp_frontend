@@ -1,4 +1,6 @@
-import { RestaurantOrderFormData, RestaurantOrderDetailFormData, RestaurantPaymentFormData, RestaurantTransactionType } from "@/types/restaurant-pos/restaurant";
+import type { RestaurantOrderFormData, RestaurantOrderDetailFormData, RestaurantPaymentFormData, RestaurantTransactionType, RestaurantSelectOption } from "@/types/restaurant-pos/restaurant";
+
+const restaurantProductOptions: RestaurantSelectOption[] = [];
 
 export const restaurantSelectOptions = {
   customers: [
@@ -8,7 +10,7 @@ export const restaurantSelectOptions = {
   warehouses: [
     { value: "3", label: "Main Kitchen" },
   ],
-  products: [], // Loaded dynamically now
+  products: restaurantProductOptions, // Loaded dynamically now
   paymentModes: [
     { value: "CASH", label: "Cash" },
     { value: "CARD", label: "Card" },

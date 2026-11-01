@@ -1,10 +1,10 @@
 import { api } from '@/utils/api.service';
-import { ReportMasterFormData } from '@/types/report-engine/report-master';
+import type { ReportMasterFormData, ReportMasterRecord } from '@/types/report-engine/report-master';
 
 const BASE_PATH = '/api/v1/report-engine/report-master';
 const SEARCH_PATH = '/api/v1/report-engine/report-master/search';
 
-export async function fetchReportMasters(params: { page?: number; limit?: number; search?: string } = {}) {
+export async function fetchReportMasters(params: { page?: number; limit?: number; search?: string } = {}): Promise<{ data: ReportMasterRecord[]; total: number }> {
   const page = Math.max(0, (params.page ?? 1) - 1);
   const limit = params.limit ?? 500;
   const search = params.search?.trim() ?? "";

@@ -32,7 +32,7 @@ export default function MergeTablesPage() {
     router.push("/restaurant-pos/orders");
   };
 
-  const isSameOrder = targetId && sourceId && targetId === sourceId;
+  const isSameOrder = Boolean(targetId && sourceId && targetId === sourceId);
 
   return (
     <form onSubmit={handleSubmit} className="min-h-screen bg-white px-10 pb-36 font-sans">

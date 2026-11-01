@@ -7,7 +7,7 @@ import {
   createProfitCenter,
   updateProfitCenter,
 } from "@/services/finance/profit-center-service";
-import type { ProfitCenterRecord } from "@/types/finance/profit-center";
+import type { ProfitCenterFormData } from "@/types/finance/profit-center";
 
 const simpleInputClasses =
   "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:bg-slate-50 disabled:text-slate-500";
@@ -20,7 +20,7 @@ export default function ProfitCenterForm({ mode = "create", id }: { mode?: Finan
   const router = useRouter();
   const isView = mode === "view";
 
-  const [formData, setFormData] = useState<ProfitCenterRecord>({
+  const [formData, setFormData] = useState<ProfitCenterFormData>({
     code: "",
     name: "",
     shortName: "",

@@ -216,15 +216,15 @@ export async function fetchBomDropdown(): Promise<SelectOption[]> {
 export async function fetchManufacturingOrders(
   params?: Record<string, any>
 ): Promise<ManufacturingOrderFormData[]> {
-  const search = params?.search?.trim() ?? "";
+  const { search: searchInput, ...listParams } = params ?? {};
+  const search = searchInput?.trim() ?? "";
   const endpoint = search ? "/api/v1/production/manufacturing-orders/search" : "/api/v1/production/manufacturing-orders";
   const apiParams = {
-    ...params,
+    ...listParams,
     page: Math.max(0, (params?.page ?? 1) - 1),
     size: params?.limit ?? 10,
     ...(search ? { q: search } : {})
   };
-  delete apiParams.search;
   const response = await api.get(endpoint, { params: apiParams });
 
   return extractArray<ManufacturingOrderFormData>(

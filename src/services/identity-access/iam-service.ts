@@ -55,7 +55,9 @@ export const modulesSeed: IamModuleData[] = [
   },
 ];
 
-export const menusSeed: MenuData[] = [
+type MenuSeedData = Omit<MenuData, "moduleId" | "parentId">;
+
+export const menusSeed: MenuSeedData[] = [
   {
     id: 1,
     code: "IAM_USER",
@@ -148,7 +150,7 @@ export async function fetchIamModules(
 
 export async function fetchMenus(
   params: FetchParams,
-): Promise<IamListResponse<MenuData>> {
+): Promise<IamListResponse<MenuSeedData>> {
   return filterAndPaginate(menusSeed, params, [
     "code",
     "name",
@@ -182,7 +184,7 @@ export function findIamModule(id: string | null): IamModuleData | undefined {
   return modulesSeed.find((item) => String(item.id) === id);
 }
 
-export function findMenu(id: string | null): MenuData | undefined {
+export function findMenu(id: string | null): MenuSeedData | undefined {
   return menusSeed.find((item) => String(item.id) === id);
 }
 
@@ -212,11 +214,16 @@ type DummyJsonResponse = {
   total: number;
 };
 
+type DummyJsonUserData = Pick<
+  UserData,
+  "id" | "name" | "email" | "username" | "mobile" | "status"
+>;
+
 async function fetchUsersFromDummyJson({
   page,
   limit,
   search,
-}: FetchParams): Promise<UserListResponse> {
+}: FetchParams): Promise<IamListResponse<DummyJsonUserData>> {
   const skip = (page - 1) * limit;
 
   const query = new URLSearchParams();
@@ -242,13 +249,13 @@ async function fetchUsersFromDummyJson({
   };
 }
 
-function mapDummyJsonUserToUserData(user: DummyJsonUser): UserData {
+function mapDummyJsonUserToUserData(user: DummyJsonUser): DummyJsonUserData {
   return {
     id: user.id,
     name: `${user.firstName} ${user.lastName}`,
     email: user.email,
     username: user.username,
-    Mobile: user.phone,
+    mobile: user.phone,
     status: user.id % 3 === 0 ? "Inactive" : "Active",
   };
 }

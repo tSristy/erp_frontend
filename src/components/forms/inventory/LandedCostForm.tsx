@@ -4,7 +4,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Package, Save, Undo2 } from "lucide-react";
-import type { InventoryFieldConfig } from "@/types/inventory/inventory";
+import type { InventoryFieldConfig, InventorySelectOption } from "@/types/inventory/inventory";
 import type { LandedCostVoucherFormData } from "@/types/inventory/landed-cost";
 import { buildLandedCostVoucherPayload, createLandedCostVoucher, emptyLandedCostVoucherFormData, getLandedCostVoucherById, postLandedCostVoucher } from "@/services/inventory/landed-cost-service";
 import { fetchGoodsReceiptOptions, getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
@@ -25,11 +25,11 @@ const formSections: Array<{ title: string; description?: string; fields: Invento
     title: "Voucher Information",
     description: "Create landed cost voucher header information.",
     fields: [
-      { key: "voucherNo", label: "Voucher No", type: "text", required: false, colSpan: "half", readonly: true, placeholder: "Auto-generated on save" },
+      { key: "voucherNo", label: "Voucher No", type: "text", required: false, colSpan: "half", readOnly: true, placeholder: "Auto-generated on save" },
       { key: "postingDate", label: "Posting Date", type: "date", required: true, colSpan: "half" },
       { key: "referenceNo", label: "Reference No", type: "text", colSpan: "half" },
       { key: "goodsReceipt", label: "Goods Receipt", type: "select", required: true, colSpan: "half" },
-      { key: "totalSecondaryCost", label: "Total Secondary Cost", type: "number", required: true, colSpan: "half", readonly: true },
+      { key: "totalSecondaryCost", label: "Total Secondary Cost", type: "number", required: true, colSpan: "half", readOnly: true },
     ],
   },
 ];
@@ -67,14 +67,14 @@ function LandedCostManageForm({
 }) {
   const router = useRouter();
   const [formData, setFormData] = useState<LandedCostVoucherFormData>(emptyLandedCostVoucherFormData);
-  const [loading, setLoading] = useState(isViewMode || true); // Default to true while loading options
+  const [loading, setLoading] = useState<boolean>(true); // Default to true while loading options
   const [saving, setSaving] = useState(false);
   const [posting, setPosting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
 
-  const [goodsReceiptOptions, setGoodsReceiptOptions] = useState<any[]>([]);
-  const [costHeadOptions, setCostHeadOptions] = useState<any[]>([]);
-  const [purchaseInvoiceOptions, setPurchaseInvoiceOptions] = useState<any[]>([]);
+  const [goodsReceiptOptions, setGoodsReceiptOptions] = useState<InventorySelectOption[]>([]);
+  const [costHeadOptions, setCostHeadOptions] = useState<InventorySelectOption[]>([]);
+  const [purchaseInvoiceOptions, setPurchaseInvoiceOptions] = useState<InventorySelectOption[]>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -561,8 +561,8 @@ function InventoryField({
       ) : (
         <input
           type={field.type}
-          disabled={disabled || (field as any).readonly}
-          readOnly={(field as any).readonly}
+          disabled={disabled || field.readOnly}
+          readOnly={field.readOnly}
           required={field.required}
           value={String(value ?? "")}
           onChange={(event) => onChange(event.target.value)}

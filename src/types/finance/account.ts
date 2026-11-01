@@ -1,7 +1,7 @@
 export type AccountType = 'ASSET' | 'LIABILITY' | 'EQUITY' | 'INCOME' | 'EXPENSE';
 
 export interface AccountRecord {
-  id?: number;
+  id: number;
   code: string;
   name: string;
   accountType?: AccountType;
@@ -13,4 +13,8 @@ export interface AccountRecord {
   projectRequired?: boolean;
   lcRequired?: boolean;
   loanRequired?: boolean;
+}
+
+export interface AccountFormData extends Omit<AccountRecord, 'id'> {
+  id?: number;
 }

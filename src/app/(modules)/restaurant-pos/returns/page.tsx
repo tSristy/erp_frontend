@@ -6,10 +6,10 @@ import { ChevronDown, Filter, Plus, Search, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
+import type { RestaurantOrderRecord } from "@/types/restaurant-pos/restaurant";
 import { api } from "@/utils/api.service";
 
-const columns: Column<RestaurantOrderFormData>[] = [
+const columns: Column<RestaurantOrderRecord>[] = [
   {
     header: "Refund No",
     key: "orderNo",
@@ -61,7 +61,7 @@ function getStatusVariant(status: string) {
 
 export default function RestaurantReturnsPage() {
   const router = useRouter();
-  const [data, setData] = useState<RestaurantOrderFormData[]>([]);
+  const [data, setData] = useState<RestaurantOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
@@ -78,9 +78,9 @@ export default function RestaurantReturnsPage() {
       try {
         const response = await api.get("/api/v1/pos/restaurant/orders/returns");
         if (response.success) {
-          const allReturns = response.data || [];
+          const allReturns: RestaurantOrderRecord[] = response.data || [];
           const filtered = searchTerm 
-            ? allReturns.filter((o: any) => o.orderNo?.toLowerCase().includes(searchTerm.toLowerCase()))
+            ? allReturns.filter((o) => o.orderNo?.toLowerCase().includes(searchTerm.toLowerCase()))
             : allReturns;
           setData(filtered);
           setTotalItems(filtered.length);

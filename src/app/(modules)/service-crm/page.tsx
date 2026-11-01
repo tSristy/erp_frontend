@@ -29,7 +29,7 @@ export default function ServiceCrmDashboard() {
           fetchMaintenanceSchedules(),
         ]);
 
-        const openRequests = requests.filter((request) => request.status === "OPEN" || request.status === "DIAGNOSIS" || request.status === "IN_PROGRESS" || request.status === "WAITING_PARTS").length;
+        const openRequests = requests.filter((request) => request.status === "OPEN" || request.status === "IN_PROGRESS" || request.status === "WAITING_PARTS").length;
         const resolvedRequests = requests.filter((request) => request.status === "RESOLVED" || request.status === "CLOSED").length;
         const pendingEstimates = estimates.filter((estimate) => estimate.status === "DRAFT" || estimate.status === "SENT").length;
         const upcomingMaintenance = schedules.filter((schedule) => schedule.status === "SCHEDULED").length;

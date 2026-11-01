@@ -1,5 +1,5 @@
 import { api } from '@/utils/api.service';
-import type { AccountRecord } from '@/types/finance/account';
+import type { AccountFormData, AccountRecord } from '@/types/finance/account';
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = '/api/v1/finance/accounts';
@@ -24,7 +24,7 @@ export async function getAccountById(id: string | number) {
   return result.data;
 }
 
-export async function createAccount(data: AccountRecord) {
+export async function createAccount(data: AccountFormData) {
   const result = await api.post(BASE_PATH, data);
   if (!result.success) {
     throw new Error(result.message || 'Failed to create account');

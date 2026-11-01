@@ -5,7 +5,7 @@ import React, { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { Landmark, Save, Undo2, Settings2 } from "lucide-react";
 import { createAccount, updateAccount, getAccountById, fetchAccounts } from "@/services/finance/account-service";
-import type { AccountRecord } from "@/types/finance/account";
+import type { AccountFormData } from "@/types/finance/account";
 import type { FinanceFormMode, FinanceSelectOption } from "@/types/finance/finance";
 import { financeSelectOptions } from "@/services/finance/finance-service";
 
@@ -21,7 +21,7 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
 
   const [loading, setLoading] = useState(isView || isEdit);
   const [accountOptions, setAccountOptions] = useState<FinanceSelectOption[]>([]);
-  const [formData, setFormData] = useState<AccountRecord>({
+  const [formData, setFormData] = useState<AccountFormData>({
     code: "",
     name: "",
     accountType: "ASSET",

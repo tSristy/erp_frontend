@@ -5,15 +5,24 @@ import { Filter, Search, X } from "lucide-react";
 
 export type ListFilterValues = Record<string, string>;
 
-interface ListToolbarProps<T> {
+type ListToolbarProps<T> = {
   searchValue: string;
   onSearchChange: (value: string) => void;
   searchPlaceholder?: string;
-  records: T[];
-  filterLabels?: string[];
-  filterValues: ListFilterValues;
-  onFilterChange: (values: ListFilterValues) => void;
-}
+} & (
+  | {
+      records?: T[];
+      filterLabels?: never;
+      filterValues?: never;
+      onFilterChange?: never;
+    }
+  | {
+      records: T[];
+      filterLabels?: string[];
+      filterValues: ListFilterValues;
+      onFilterChange: (values: ListFilterValues) => void;
+    }
+);
 
 const filterKeyCandidates: Record<string, string[]> = {
   Status: ["status", "active"],
@@ -166,10 +175,10 @@ export default function ListToolbar<T>({
   searchValue,
   onSearchChange,
   searchPlaceholder = "Search...",
-  records,
+  records = [],
   filterLabels = [],
   filterValues = {},
-  onFilterChange = () => {},
+  onFilterChange,
 }: ListToolbarProps<T>) {
   const optionMap = useMemo(() => {
     return Object.fromEntries(
@@ -183,14 +192,14 @@ export default function ListToolbar<T>({
   const hasActiveFilters = Object.values(filterValues).some(Boolean);
 
   const updateFilter = (label: string, value: string) => {
-    onFilterChange({
+    onFilterChange?.({
       ...filterValues,
       [label]: value,
     });
   };
 
   const clearFilters = () => {
-    onFilterChange({});
+    onFilterChange?.({});
   };
 
   return (
@@ -209,7 +218,7 @@ export default function ListToolbar<T>({
         />
       </div>
 
-      {filterLabels.length > 0 && (
+      {onFilterChange && filterLabels.length > 0 && (
         <div className="flex flex-wrap items-center gap-2">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500">
             <Filter size={17} />

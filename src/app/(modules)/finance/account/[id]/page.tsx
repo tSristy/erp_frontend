@@ -21,7 +21,7 @@ export default function AccountDetailsPage() {
     <AccountForm
       key={`${isViewMode ? "view" : "edit"}:${actualId ?? "new"}`}
       mode={isViewMode ? "view" : "edit"}
-      id={actualId}
+      id={actualId ?? undefined}
     />
   );
 }

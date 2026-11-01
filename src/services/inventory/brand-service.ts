@@ -76,7 +76,6 @@ export function mapBrandRecord(record: unknown, index = 0): BrandRecord {
     code: toStringValue(item.code),
 
     name: toStringValue(item.name),
-    code: toStringValue(item.code),
     active: toBooleanValue(item.active, true),
   };
 }

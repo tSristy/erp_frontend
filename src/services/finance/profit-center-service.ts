@@ -1,5 +1,5 @@
 import { api } from '@/utils/api.service';
-import type { ProfitCenterRecord } from '@/types/finance/profit-center';
+import type { ProfitCenterFormData, ProfitCenterRecord } from '@/types/finance/profit-center';
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = '/api/v1/finance/profit-centers';
@@ -24,7 +24,7 @@ export async function getProfitCenterById(id: string | number) {
   return result.data;
 }
 
-export async function createProfitCenter(data: ProfitCenterRecord) {
+export async function createProfitCenter(data: ProfitCenterFormData) {
   const result = await api.post(BASE_PATH, data);
   if (!result.success) {
     throw new Error(result.message || 'Failed to create profit center');

@@ -8,6 +8,7 @@ export interface EmployeeLoanData {
   installment: string | number;
   months: string | number;
   paidMonths: string | number;
+  status: string;
 }
 
 export interface LoanInstallmentInline {

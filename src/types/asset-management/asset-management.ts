@@ -18,9 +18,9 @@ export interface AssetCategoryRecord {
   depreciationMethod: DepreciationMethod;
   usefulLifeYears: number;
   salvagePercent: number;
-  assetAccountId?: number;
-  accumulatedDepAccountId?: number;
-  depExpenseAccountId?: number;
+  assetAccountId?: number | null;
+  accumulatedDepAccountId?: number | null;
+  depExpenseAccountId?: number | null;
   active: boolean;
 }
 

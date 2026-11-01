@@ -19,6 +19,7 @@ export const emptyEmployeeLoanFormData: EmployeeLoanFormData = {
   installment: "0",
   months: "0",
   paidMonths: "0",
+  status: "",
 };
 
 function getObject(value: unknown): UnknownRecord | null {

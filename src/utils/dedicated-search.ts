@@ -8,9 +8,16 @@ export type DedicatedSearchParams = {
   [key: string]: unknown;
 };
 
-export function buildDedicatedSearchRequest(
+type SearchPaginationParams = Pick<
+  DedicatedSearchParams,
+  "page" | "size" | "limit" | "search"
+>;
+
+export function buildDedicatedSearchRequest<
+  T extends object = SearchPaginationParams,
+>(
   basePath: string,
-  params: DedicatedSearchParams = {},
+  params: Partial<T> & SearchPaginationParams = {},
   normalPage?: number,
 ) {
   const {

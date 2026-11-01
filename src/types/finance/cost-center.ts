@@ -1,7 +1,7 @@
 export type CostCenterType = 'DIRECT' | 'INDIRECT' | 'ADMIN' | 'SHARED' | 'PRODUCTION';
 
 export interface CostCenterRecord {
-  id?: number;
+  id: number;
   code: string;
   name: string;
   shortName?: string;
@@ -18,4 +18,8 @@ export interface CostCenterRecord {
   branchId?: number;
   profitCenterId?: number;
   parentId?: number;
+}
+
+export interface CostCenterFormData extends Omit<CostCenterRecord, 'id'> {
+  id?: number;
 }

@@ -29,7 +29,7 @@ export type ReportFilter = {
   endDate?: string;
 };
 
-type ReportRow = Record<string, string | number | null | undefined>;
+type ReportRow = { id: string | number } & Record<string, string | number | null | undefined>;
 
 type ReportTab = {
   id: string;
@@ -59,6 +59,7 @@ async function fetchAssetRegisterReport(
   return assets
     .filter((a) => withinDateRange(a.purchaseDate || a.inServiceDate, startDate, endDate))
     .map((a) => ({
+      id: a.id,
       assetCode: a.assetCode,
       assetName: a.name,
       category: a.categoryName || "Uncategorized",
@@ -82,6 +83,7 @@ async function fetchDepreciationScheduleReport(
   return entries
     .filter((e) => withinDateRange(e.periodDate, startDate, endDate))
     .map((e) => ({
+      id: e.id,
       entryNumber: e.entryNumber,
       periodDate: e.periodDate,
       assetCode: e.assetCode || `Asset #${e.assetId}`,
@@ -102,6 +104,7 @@ async function fetchAssetTransfersReport(
   return transfers
     .filter((t) => withinDateRange(t.transferDate, startDate, endDate))
     .map((t) => ({
+      id: t.id,
       transferNumber: t.transferNumber,
       transferDate: t.transferDate,
       assetCode: t.assetCode || `Asset #${t.assetId}`,
@@ -123,6 +126,7 @@ async function fetchAssetDisposalsReport(
   return disposals
     .filter((d) => withinDateRange(d.disposalDate, startDate, endDate))
     .map((d) => ({
+      id: d.id,
       disposalNumber: d.disposalNumber,
       disposalDate: d.disposalDate,
       assetCode: d.assetCode || `Asset #${d.assetId}`,
@@ -189,7 +193,9 @@ async function fetchCategoryValuationReport(
     grouped.set(key, existing);
   }
 
-  return Array.from(grouped.values()).filter((g) => g.assetCount > 0 || categories.length > 0);
+  return Array.from(grouped.values())
+    .filter((g) => g.assetCount > 0 || categories.length > 0)
+    .map((g) => ({ ...g, id: g.categoryName }));
 }
 
 const REPORT_CONFIGS: Record<
@@ -321,7 +327,7 @@ export default function AssetManagementReportsPage() {
 
         if (result && result.length > 0) {
           const firstRow = result[0];
-          const dynamicColumns: Column<ReportRow>[] = Object.keys(firstRow).map((key) => ({
+          const dynamicColumns: Column<ReportRow>[] = Object.keys(firstRow).filter((key) => key !== "id").map((key) => ({
             header: key
               .replace(/([A-Z])/g, " $1")
               .trim()
@@ -386,7 +392,7 @@ export default function AssetManagementReportsPage() {
     const q = tableSearch.trim().toLowerCase();
     if (!q) return data;
     return data.filter((row) =>
-      Object.values(row).some((v) =>
+      Object.entries(row).some(([key, v]) => key !== "id" &&
         String(v ?? "")
           .toLowerCase()
           .includes(q),

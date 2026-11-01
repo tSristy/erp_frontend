@@ -93,6 +93,12 @@ interface RawOrderResponse {
   payments?: RawPayment[];
 }
 
+interface OrderApiResult<T> {
+  success: boolean;
+  data?: T | null;
+  message?: string;
+}
+
 const statusOptions = [
   { value: "NEW", label: "New Refund" },
   { value: "PAID", label: "Refund Settled" },
@@ -173,13 +179,13 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
 
     const loadDependencies = async () => {
       try {
+        const ordersRequest: Promise<OrderApiResult<RawOrderResponse[]>> = api
+          .get("/api/v1/pos/restaurant/orders")
+          .catch(() => ({ success: false, data: [] }));
         const [custs, whs, ordersRes] = await Promise.all([
           fetchBusinessPartnerOptions("CUSTOMER").catch(() => []),
           fetchWarehouseOptions().catch(() => []),
-          api.get<RawOrderResponse[]>("/api/v1/pos/restaurant/orders").catch(() => ({
-            success: false,
-            data: [] as RawOrderResponse[],
-          })),
+          ordersRequest,
         ]);
 
         if (cancelled) return;
@@ -233,7 +239,7 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
       setLoading(true);
       setError(null);
       try {
-        const res = await api.get<RawOrderResponse>(`/api/v1/pos/restaurant/orders/${id}`);
+        const res: OrderApiResult<RawOrderResponse> = await api.get(`/api/v1/pos/restaurant/orders/${id}`);
         if (cancelled) return;
 
         if (res.success && res.data) {
@@ -244,14 +250,15 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
           const refId = d.referenceOrderId ? String(d.referenceOrderId) : "";
 
           if (refId) {
-            const refRes = await api
-              .get<RawOrderResponse>(`/api/v1/pos/restaurant/orders/${refId}`)
+            const refRes: OrderApiResult<RawOrderResponse> = await api
+              .get(`/api/v1/pos/restaurant/orders/${refId}`)
               .catch(() => ({ success: false, data: null }));
             if (!cancelled && refRes.success && refRes.data) {
               setSelectedRefOrder(normalizeRefOrder(refRes.data));
             }
           }
 
+          if (cancelled) return;
           setFormData({
             id: d.id,
             orderNo: d.orderNo || `RTN-${d.id}`,
@@ -507,8 +514,8 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
     setLoadingRefOrder(true);
     try {
       let refOrder = refOrders.find((o) => String(o.id) === String(refOrderIdStr)) || null;
-      const res = await api
-        .get<RawOrderResponse>(`/api/v1/pos/restaurant/orders/${refOrderIdStr}`)
+      const res: OrderApiResult<RawOrderResponse> = await api
+        .get(`/api/v1/pos/restaurant/orders/${refOrderIdStr}`)
         .catch(() => ({ success: false, data: null }));
 
       if (res.success && res.data) {

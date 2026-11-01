@@ -1,13 +1,15 @@
 import CostCenterForm from "@/components/forms/finance/CostCenterForm";
 import type { FinanceFormMode } from "@/types/finance/finance";
 
-export default function EditCostCenterPage({ 
-  params, 
-  searchParams 
-}: { 
-  params: { id: string }, 
-  searchParams: { mode?: string } 
+export default async function EditCostCenterPage({
+  params,
+  searchParams
+}: {
+  params: Promise<{ id: string }>,
+  searchParams: Promise<{ mode?: string }>
 }) {
-  const mode = (searchParams.mode as FinanceFormMode) || "edit";
-  return <CostCenterForm mode={mode} id={params.id} />;
+  const { id } = await params;
+  const { mode: requestedMode } = await searchParams;
+  const mode = (requestedMode as FinanceFormMode) || "edit";
+  return <CostCenterForm mode={mode} id={id} />;
 }

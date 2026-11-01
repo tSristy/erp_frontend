@@ -74,6 +74,12 @@ function toStringValue(value: unknown, fallback = "") {
   return String(value);
 }
 
+function getObject(value: unknown): UnknownRecord | null {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as UnknownRecord)
+    : null;
+}
+
 function toBooleanValue(value: unknown, fallback = true) {
   if (value === null || value === undefined) return fallback;
   return Boolean(value);
@@ -158,12 +164,14 @@ export const emptyLocationFormData: LocationFormData = {
 };
 
 export function mapLocationRecord(record: unknown, index = 0): LocationRecord {
-  const item = (record || {}) as UnknownRecord;
-  const parentId = item.parentId ?? item.parent?.id ?? null;
-  const parentName = item.parentName ?? item.parent?.name ?? item.parent?.code ?? parentId ?? "";
+  const item = getObject(record) ?? {};
+  const parent = getObject(item.parent);
+  const warehouse = getObject(item.warehouse);
+  const parentId = item.parentId ?? parent?.id ?? null;
+  const parentName = item.parentName ?? parent?.name ?? parent?.code ?? parentId ?? "";
   
-  const warehouseId = item.warehouseId ?? item.warehouse?.id ?? null;
-  const warehouseName = item.warehouseName ?? item.warehouse?.name ?? item.warehouse?.code ?? warehouseId ?? "";
+  const warehouseId = item.warehouseId ?? warehouse?.id ?? null;
+  const warehouseName = item.warehouseName ?? warehouse?.name ?? warehouse?.code ?? warehouseId ?? "";
 
   return {
     id: toStringValue(item.id, `location-${index + 1}`),

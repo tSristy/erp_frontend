@@ -63,7 +63,7 @@ export default function RoutingsPage() {
         search: searchTerm,
       });
       
-      setData(result.items);
+      setData(result.data);
       setTotalItems(result.total);
     } catch (error) {
       console.error("Failed to load:", error);

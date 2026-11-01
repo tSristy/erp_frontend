@@ -161,7 +161,7 @@ export default function SalesDashboardPage() {
                 />
                 <RechartsTooltip 
                   contentStyle={{ borderRadius: '8px', border: '1px solid #e2e8f0', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                  formatter={(value: number) => [`$${(value || 0).toLocaleString()}`, 'Revenue']}
+                  formatter={(value) => [`$${(value || 0).toLocaleString()}`, 'Revenue']}
                   labelStyle={{ color: '#64748b', marginBottom: '4px' }}
                 />
                 <Area 

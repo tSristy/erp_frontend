@@ -158,6 +158,11 @@ export default function MobileAttendancePage() {
     }
   };
 
+  const filteredData = useMemo(
+    () => applyListFilters(data, listFilters),
+    [data, listFilters],
+  );
+
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
       <div className="mb-10 flex items-center justify-between">
@@ -228,7 +233,5 @@ export default function MobileAttendancePage() {
 }
 
 function formatDateTime(value: string) {
-  const filteredData = applyListFilters(data, listFilters);
-
   return value ? value.replace("T", " ") : "—";
 }

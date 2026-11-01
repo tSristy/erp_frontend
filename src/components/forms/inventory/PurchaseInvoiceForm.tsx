@@ -4,7 +4,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
-import type { InventoryFieldConfig } from "@/types/inventory/inventory";
+import type { InventoryFieldConfig, InventorySelectOption } from "@/types/inventory/inventory";
 import type { PurchaseInvoiceFormData } from "@/types/inventory/purchase-invoice";
 import { buildPurchaseInvoicePayload, createPurchaseInvoice, emptyPurchaseInvoiceFormData, getPurchaseInvoiceById, purchaseInvoiceStatusOptions, updatePurchaseInvoice } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
@@ -64,11 +64,11 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
   const pageTitle = isLockedNonDraft ? "View Purchase Invoice" : initialPageTitle;
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [selectOptions, setSelectOptions] = useState({
-    vendors: [] as { value: string; label: string; meta?: string; }[],
-    purchaseOrders: [] as { value: string; label: string; meta?: string; }[],
-    goodsReceipts: [] as { value: string; label: string; meta?: string; vendorId?: string; purchaseOrderId?: string; totalAmount?: string; }[],
-    products: [] as { value: string; label: string; meta?: string; }[],
+  const [selectOptions, setSelectOptions] = useState<Record<"vendors" | "purchaseOrders" | "goodsReceipts" | "products", InventorySelectOption[]>>({
+    vendors: [],
+    purchaseOrders: [],
+    goodsReceipts: [],
+    products: [],
   });
   const [variantsMap, setVariantsMap] = useState<Record<string, { value: string; label: string; }[]>>({});
 
