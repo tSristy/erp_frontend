@@ -2,7 +2,7 @@
 import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type { SalesQuotationDetailFormData, SalesQuotationFieldConfig, SalesQuotationFormData, SalesQuotationSelectOption } from "@/types/sales/sales-quotation";
 import { buildSalesQuotationPayload, createSalesQuotation, createSalesQuotationDetail, emptySalesQuotationFormData, fetchNextQuotationNo, fetchSalesQuotationDependencyOptions, getSalesQuotation, updateSalesQuotation } from "@/services/sales/sales-quotation-service";
@@ -48,6 +48,7 @@ type SalesQuotationFormProps = {
 
 type SelectOptionsState = {
   customers: SalesQuotationSelectOption[];
+  opportunities: SalesQuotationSelectOption[];
   warehouses: SalesQuotationSelectOption[];
   products: SalesQuotationSelectOption[];
 };
@@ -69,6 +70,7 @@ const salesChannelOptions = [
 
 const emptySelectOptions: SelectOptionsState = {
   customers: [],
+  opportunities: [],
   warehouses: [],
   products: [],
 };
@@ -78,6 +80,7 @@ export default function SalesQuotationForm({
   id = null,
 }: SalesQuotationFormProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<SalesQuotationFormData>(emptySalesQuotationFormData);
@@ -137,13 +140,20 @@ export default function SalesQuotationForm({
     { key: "validUntil", label: "Valid Until", type: "date" },
     { key: "status", label: "Status", type: "select", options: quotationStatusOptions },
     { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
+    {
+      key: "opportunity",
+      label: "CRM Opportunity (Optional)",
+      type: "select",
+      searchable: true,
+      options: [{ value: "", label: "— None —" }, ...selectOptions.opportunities],
+    },
     { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers },
     { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
     { key: "subTotal", label: "Sub Total (Excl. VAT)", type: "number", readOnly: true },
     { key: "vatTotal", label: "Total VAT", type: "number", readOnly: true },
     { key: "totalAmount", label: "Grand Total", type: "number", readOnly: true },
     { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
-  ], [selectOptions.customers, selectOptions.warehouses]);
+  ], [selectOptions.customers, selectOptions.opportunities, selectOptions.warehouses]);
 
   const lineFields = useMemo<SalesQuotationFieldConfig[]>(() => [
     { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products },
@@ -198,10 +208,14 @@ export default function SalesQuotationForm({
           console.error("Failed to fetch next quotation number:", e);
         }
         if (!cancelled) {
+          const urlOppId = searchParams.get("opportunityId") || "";
+          const urlCustId = searchParams.get("customerId") || "";
           setFormData({
             ...emptySalesQuotationFormData,
             quotationNo: nextNo,
             quotationDate: new Date().toISOString().split("T")[0],
+            opportunity: urlOppId,
+            customer: urlCustId,
             details: [createSalesQuotationDetail(1)],
           });
           setLoading(false);
@@ -246,6 +260,14 @@ export default function SalesQuotationForm({
   ) => {
     setFormData((previous) => {
       const updated = { ...previous, [key]: value };
+      if (key === "opportunity" && value) {
+        const matchedOpp = selectOptions.opportunities.find(
+          (o) => String(o.value) === String(value),
+        );
+        if (matchedOpp?.customerId && !updated.customer) {
+          updated.customer = String(matchedOpp.customerId);
+        }
+      }
       if (key === "discounts") {
         const discounts = Array.isArray(value) ? value : [];
         const docTotals = calculateDocumentTotals(updated.details, discounts as any);

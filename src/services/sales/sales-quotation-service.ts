@@ -3,6 +3,7 @@ import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchOpportunityOptions } from "@/services/sales-crm/opportunity-service";
 import type {
   SalesQuotationDetailFormData,
   SalesQuotationFormData,
@@ -29,6 +30,7 @@ export const emptySalesQuotationFormData: SalesQuotationFormData = {
   status: "DRAFT",
   salesChannel: "B2C",
   customer: "",
+  opportunity: "",
   warehouse: "",
   totalAmount: 0,
   discounts: [],
@@ -249,6 +251,7 @@ export function mapSalesQuotationToFormData(record: unknown): SalesQuotationForm
     item.businessPartnerId ??
     item.clientId;
   const warehouse = item.warehouse ?? item.warehouseId;
+  const opportunity = item.opportunity ?? item.opportunityId;
   const details = readDetailsCollection(item, ["details", "quotationDetails", "salesQuotationDetails", "quotationLines", "lines", "items"]);
   const rawQuotationNo = getQuotationNumber(item);
   const quotationNo = rawQuotationNo
@@ -264,6 +267,7 @@ export function mapSalesQuotationToFormData(record: unknown): SalesQuotationForm
     status: toStringValue(item.status, "DRAFT"),
     salesChannel: toStringValue(item.salesChannel, "B2C"),
     customer: readEntityValue(customer, ["id"]),
+    opportunity: readEntityValue(opportunity, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
     subTotal: toNumberValue(item.subTotal),
     vatTotal: toNumberValue(item.vatTotal),
@@ -325,6 +329,7 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
 
 export function buildSalesQuotationPayload(formData: SalesQuotationFormData): SalesQuotationPayload {
   const customerReference = toEntityReference(formData.customer);
+  const opportunityReference = toEntityReference(formData.opportunity);
   const warehouseReference = toEntityReference(formData.warehouse);
 
   const buildDiscountsPayload = (discounts: { discountName: string; discountAmount: number }[]) => 
@@ -371,6 +376,8 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
     salesChannel: toNullableString(formData.salesChannel),
     customer: customerReference,
     customerId: customerReference?.id,
+    opportunity: opportunityReference,
+    opportunityId: opportunityReference?.id,
     warehouse: warehouseReference,
     warehouseId: warehouseReference?.id,
     subTotal: toNullableNumber(formData.subTotal),
@@ -425,16 +432,18 @@ export async function deleteSalesQuotation(id: string | number) {
 
 export async function fetchSalesQuotationDependencyOptions(): Promise<{
   customers: SalesQuotationSelectOption[];
+  opportunities: SalesQuotationSelectOption[];
   warehouses: SalesQuotationSelectOption[];
   products: SalesQuotationSelectOption[];
 }> {
-  const [customers, warehouses, products] = await Promise.all([
+  const [customers, opportunities, warehouses, products] = await Promise.all([
     fetchBusinessPartnerOptions("CUSTOMER"),
+    fetchOpportunityOptions().catch(() => []),
     fetchWarehouseOptions(),
     fetchProductOptions(),
   ]);
 
-  return { customers, warehouses, products };
+  return { customers, opportunities, warehouses, products };
 }
 
 export async function fetchNextQuotationNo(): Promise<string> {

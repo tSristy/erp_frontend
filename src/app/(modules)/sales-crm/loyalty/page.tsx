@@ -8,66 +8,12 @@ import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
 import { fetchLoyaltyProfiles } from "@/services/sales-crm/loyalty-service";
-
-const columns: Column<LoyaltyProfileRecord>[] = [
-  {
-    header: "ID",
-    key: "id",
-    render: (record) => (
-      <span className="font-mono text-xs font-semibold text-slate-500">
-        #{record.id}
-      </span>
-    ),
-  },
-  {
-    header: "Customer ID",
-    key: "customer",
-    render: (record) => (
-      <span className="font-semibold text-slate-900">
-        {record.customer?.id || record.customerId || "—"}
-      </span>
-    ),
-  },
-  {
-    header: "Earned Points",
-    key: "totalPointsEarned",
-    render: (record) => (
-      <span className="tabular-nums text-slate-600">
-        {record.totalPointsEarned ?? 0}
-      </span>
-    ),
-  },
-  {
-    header: "Current Points",
-    key: "currentPointsBalance",
-    render: (record) => (
-      <span className="font-semibold tabular-nums text-slate-900">
-        {record.currentPointsBalance ?? 0}
-      </span>
-    ),
-  },
-  {
-    header: "Tier",
-    key: "loyaltyTier",
-    render: (record) => (
-      <Badge
-        variant={
-          record.loyaltyTier === "GOLD"
-            ? "warning"
-            : record.loyaltyTier === "SILVER"
-              ? "blue"
-              : "neutral"
-        }
-      >
-        {record.loyaltyTier || "—"}
-      </Badge>
-    ),
-  },
-];
+import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 
 export default function LoyaltyPage() {
   const router = useRouter();
   const [data, setData] = useState<LoyaltyProfileRecord[]>([]);
+  const [customerMap, setCustomerMap] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
@@ -77,9 +23,19 @@ export default function LoyaltyPage() {
   useEffect(() => {
     let cancelled = false;
 
-    fetchLoyaltyProfiles()
-      .then((records) => {
-        if (!cancelled) setData(records);
+    Promise.all([
+      fetchLoyaltyProfiles(),
+      fetchBusinessPartnerOptions("CUSTOMER").catch(() => []),
+    ])
+      .then(([records, customers]) => {
+        if (!cancelled) {
+          setData(records);
+          const map: Record<string, string> = {};
+          customers.forEach((c) => {
+            map[String(c.value)] = c.label;
+          });
+          setCustomerMap(map);
+        }
       })
       .catch((err) => {
         if (!cancelled) {
@@ -100,14 +56,92 @@ export default function LoyaltyPage() {
     };
   }, []);
 
+  const columns = useMemo<Column<LoyaltyProfileRecord>[]>(
+    () => [
+      {
+        header: "ID",
+        key: "id",
+        render: (record) => (
+          <span className="font-mono text-xs font-semibold text-slate-500">
+            #{record.id}
+          </span>
+        ),
+      },
+      {
+        header: "Customer",
+        key: "customer",
+        render: (record) => {
+          const cid = String(record.customer?.id ?? record.customerId ?? "");
+          const name =
+            record.customerName ||
+            record.customer?.name ||
+            (cid ? customerMap[cid] : "");
+          return (
+            <div>
+              <span className="font-semibold text-slate-900">
+                {name || (cid ? `Customer #${cid}` : "—")}
+              </span>
+              {cid && name && (
+                <span className="ml-2 text-xs text-slate-400">#{cid}</span>
+              )}
+            </div>
+          );
+        },
+      },
+      {
+        header: "Earned Points",
+        key: "totalPointsEarned",
+        render: (record) => (
+          <span className="tabular-nums text-slate-600">
+            {record.totalPointsEarned ?? 0}
+          </span>
+        ),
+      },
+      {
+        header: "Current Points",
+        key: "currentPointsBalance",
+        render: (record) => (
+          <span className="font-semibold tabular-nums text-slate-900">
+            {record.currentPointsBalance ?? 0}
+          </span>
+        ),
+      },
+      {
+        header: "Tier",
+        key: "loyaltyTier",
+        render: (record) => (
+          <Badge
+            variant={
+              record.loyaltyTier === "GOLD"
+                ? "warning"
+                : record.loyaltyTier === "SILVER"
+                  ? "blue"
+                  : "neutral"
+            }
+          >
+            {record.loyaltyTier || "—"}
+          </Badge>
+        ),
+      },
+    ],
+    [customerMap],
+  );
+
   const filteredData = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
     if (!query) return data;
     return data.filter((record) => {
       const idText = String(record.id ?? "").toLowerCase();
-      const customerText = String(
-        record.customer?.name ?? record.customer?.id ?? record.customerId ?? "",
-      ).toLowerCase();
+      const cid = String(record.customer?.id ?? record.customerId ?? "");
+      const customerText = [
+        record.customerName,
+        record.customer?.name,
+        cid ? customerMap[cid] : "",
+        cid,
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .toLowerCase();
       const tierText = String(record.loyaltyTier ?? "").toLowerCase();
       return (
         idText.includes(query) ||
@@ -115,7 +149,7 @@ export default function LoyaltyPage() {
         tierText.includes(query)
       );
     });
-  }, [data, searchTerm]);
+  }, [customerMap, data, searchTerm]);
 
   const paginatedData = useMemo(() => {
     const start = (currentPage - 1) * itemsPerPage;

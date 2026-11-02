@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   Loader2,
   MessageSquareText,
@@ -9,12 +9,15 @@ import {
   Settings2,
   Undo2,
 } from "lucide-react";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 import type { InteractionFormData } from "@/types/sales-crm/interaction";
 import {
   createInteraction,
   getInteractionById,
   updateInteraction,
 } from "@/services/sales-crm/interaction-service";
+import { fetchLeadOptions } from "@/services/sales-crm/lead-service";
+import { fetchOpportunityOptions } from "@/services/sales-crm/opportunity-service";
 
 const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
@@ -29,18 +32,38 @@ export default function InteractionsForm({
   id = null,
 }: InteractionsFormProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isEditMode = mode === "edit";
 
   const [formData, setFormData] = useState({
-    opportunityId: "",
-    leadId: "",
+    opportunityId: searchParams.get("opportunityId") || "",
+    leadId: searchParams.get("leadId") || "",
     interactionDate: new Date().toISOString().slice(0, 16),
     type: "CALL",
     notes: "",
   });
+  const [leadOptions, setLeadOptions] = useState<{ value: string; label: string }[]>([]);
+  const [opportunityOptions, setOpportunityOptions] = useState<
+    { value: string; label: string; leadId?: string }[]
+  >([]);
   const [loading, setLoading] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      fetchLeadOptions().catch(() => []),
+      fetchOpportunityOptions().catch(() => []),
+    ]).then(([leads, opportunities]) => {
+      if (cancelled) return;
+      setLeadOptions(leads);
+      setOpportunityOptions(opportunities);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -208,22 +231,47 @@ export default function InteractionsForm({
               </div>
 
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
-                <Field
-                  label="Lead ID"
-                  name="leadId"
-                  type="number"
-                  value={formData.leadId}
-                  onChange={handleChange}
-                  placeholder="Lead ID"
-                />
-                <Field
-                  label="Opportunity ID"
-                  name="opportunityId"
-                  type="number"
-                  value={formData.opportunityId}
-                  onChange={handleChange}
-                  placeholder="Opportunity ID"
-                />
+                <div>
+                  <label className={labelClasses}>Lead</label>
+                  <SearchableSelect
+                    name="leadId"
+                    options={[
+                      { value: "", label: "— Select Lead —" },
+                      ...leadOptions,
+                    ]}
+                    value={formData.leadId}
+                    onChange={(event) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        leadId: event.target.value,
+                      }))
+                    }
+                    placeholder="Select lead..."
+                    className={inputClasses}
+                  />
+                </div>
+                <div>
+                  <label className={labelClasses}>Opportunity</label>
+                  <SearchableSelect
+                    name="opportunityId"
+                    options={[
+                      { value: "", label: "— Select Opportunity —" },
+                      ...opportunityOptions,
+                    ]}
+                    value={formData.opportunityId}
+                    onChange={(event) => {
+                      const val = event.target.value;
+                      const matched = opportunityOptions.find((o) => o.value === val);
+                      setFormData((prev) => ({
+                        ...prev,
+                        opportunityId: val,
+                        leadId: !prev.leadId && matched?.leadId ? matched.leadId : prev.leadId,
+                      }));
+                    }}
+                    placeholder="Select opportunity..."
+                    className={inputClasses}
+                  />
+                </div>
 
                 <div className="md:col-span-2">
                   <Field

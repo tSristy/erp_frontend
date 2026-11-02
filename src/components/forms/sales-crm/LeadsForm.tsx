@@ -2,9 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Contact, Loader2, Save, Settings2, Undo2 } from "lucide-react";
+import { ArrowRight, CheckCircle2, Contact, Loader2, MessageSquarePlus, Save, Settings2, Sparkles, Undo2 } from "lucide-react";
 import type { LeadFormData } from "@/types/sales-crm/lead";
 import {
+  convertLead,
   createLead,
   getLeadById,
   updateLead,
@@ -38,7 +39,9 @@ export default function LeadsForm({
   const [formData, setFormData] = useState<LeadFormData>(emptyForm);
   const [loading, setLoading] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isConverting, setIsConverting] = useState(false);
   const [error, setError] = useState("");
+  const [successMsg, setSuccessMsg] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -62,6 +65,8 @@ export default function LeadsForm({
             company: record.company || "",
             source: record.source || "",
             status: record.status || "NEW",
+            convertedCustomerId: record.convertedCustomerId ?? null,
+            convertedOpportunityId: record.convertedOpportunityId ?? null,
           });
         }
       } catch (err) {
@@ -114,6 +119,31 @@ export default function LeadsForm({
     }
   };
 
+  const handleConvertLead = async () => {
+    if (!id) return;
+    setIsConverting(true);
+    setError("");
+    setSuccessMsg("");
+    try {
+      await updateLead(id, formData);
+      const converted = await convertLead(id);
+      setFormData((prev) => ({
+        ...prev,
+        status: converted.status || "CONVERTED",
+        convertedCustomerId: converted.convertedCustomerId ?? null,
+        convertedOpportunityId: converted.convertedOpportunityId ?? null,
+      }));
+      setSuccessMsg(
+        `Lead converted! Customer #${converted.convertedCustomerId} and Opportunity #${converted.convertedOpportunityId} are ready.`,
+      );
+    } catch (err) {
+      console.error(err);
+      setError(err instanceof Error ? err.message : "Failed to convert lead.");
+    } finally {
+      setIsConverting(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-white px-10 pb-36 font-sans">
       <div className="sticky left-0 right-0 top-0 z-10 flex items-center justify-between bg-white py-10">
@@ -127,6 +157,33 @@ export default function LeadsForm({
         </div>
 
         <div className="flex items-center gap-3">
+          {isEditMode && id && (
+            <button
+              type="button"
+              onClick={() => router.push(`/sales-crm/interactions/new?leadId=${id}`)}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold uppercase text-slate-700 transition-all hover:bg-slate-50"
+            >
+              <MessageSquarePlus size={15} />
+              Log Interaction
+            </button>
+          )}
+
+          {isEditMode && id && (!formData.convertedOpportunityId || formData.status !== "CONVERTED") && (
+            <button
+              type="button"
+              onClick={() => void handleConvertLead()}
+              disabled={isConverting || isSubmitting || loading}
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70"
+            >
+              {isConverting ? (
+                <Loader2 size={16} className="animate-spin" />
+              ) : (
+                <Sparkles size={16} />
+              )}
+              {isConverting ? "Converting..." : "Convert to Customer & Opportunity"}
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => router.push("/sales-crm/leads")}
@@ -155,6 +212,26 @@ export default function LeadsForm({
       {error && (
         <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
           {error}
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="mb-6 flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-800">
+          <span className="flex items-center gap-2">
+            <CheckCircle2 size={16} className="text-emerald-600" />
+            {successMsg}
+          </span>
+          {formData.convertedOpportunityId && (
+            <button
+              type="button"
+              onClick={() =>
+                router.push(`/sales-crm/opportunities/${formData.convertedOpportunityId}`)
+              }
+              className="flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold uppercase text-white hover:bg-emerald-700"
+            >
+              Open Opportunity <ArrowRight size={14} />
+            </button>
+          )}
         </div>
       )}
 
@@ -255,6 +332,31 @@ export default function LeadsForm({
                 <option value="UNQUALIFIED">Unqualified</option>
                 <option value="CONVERTED">Converted</option>
               </select>
+
+              {formData.convertedOpportunityId && (
+                <div className="mt-5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 text-xs space-y-2">
+                  <p className="font-bold uppercase tracking-wider text-emerald-800">
+                    Converted Pipeline Links
+                  </p>
+                  <div className="flex justify-between text-slate-700">
+                    <span>Customer ID:</span>
+                    <span className="font-bold">#{formData.convertedCustomerId || "—"}</span>
+                  </div>
+                  <div className="flex justify-between text-slate-700">
+                    <span>Opportunity ID:</span>
+                    <span className="font-bold">#{formData.convertedOpportunityId}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      router.push(`/sales-crm/opportunities/${formData.convertedOpportunityId}`)
+                    }
+                    className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-xs font-bold uppercase text-white transition-all hover:bg-emerald-700"
+                  >
+                    Go to Opportunity <ArrowRight size={14} />
+                  </button>
+                </div>
+              )}
             </section>
           </aside>
         </div>

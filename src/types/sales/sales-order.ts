@@ -10,6 +10,7 @@ export interface SalesOrderSelectOption {
   value: string;
   label: string;
   meta?: string;
+  customerId?: string;
 }
 
 export interface SalesOrderFieldConfig {
@@ -88,6 +89,7 @@ export interface SalesOrderFormData {
   orderDate: string;
   status: SalesOrderStatus;
   customer: string;
+  opportunity?: string;
   warehouse: string;
   salesQuotation: string;
   subTotal?: number;
@@ -143,6 +145,8 @@ export interface SalesOrderPayload {
   quotation?: SalesOrderEntityReference;
   salesQuotationId?: number;
   quotationId?: number;
+  opportunity?: SalesOrderEntityReference;
+  opportunityId?: number;
   subTotal?: number;
   vatTotal?: number;
   totalAmount?: number;

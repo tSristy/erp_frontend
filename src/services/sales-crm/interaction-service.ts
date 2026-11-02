@@ -40,6 +40,14 @@ export async function fetchInteractions(): Promise<InteractionRecord[]> {
 }
 
 export async function getInteractionById(id: string | number): Promise<InteractionRecord> {
+  try {
+    const direct = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+    if (direct.success && direct.data) {
+      return direct.data as InteractionRecord;
+    }
+  } catch {
+    // Fallback to list lookup
+  }
   const records = await fetchInteractions();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Interaction not found in the current API response");

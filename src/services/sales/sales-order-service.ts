@@ -2,6 +2,7 @@ import { api } from "@/utils/api.service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
+import { fetchOpportunityOptions } from "@/services/sales-crm/opportunity-service";
 import type {
   SalesOrderDetailFormData,
   SalesOrderFormData,
@@ -31,6 +32,7 @@ export const emptySalesOrderFormData: SalesOrderFormData = {
   orderDate: "",
   status: "DRAFT",
   customer: "",
+  opportunity: "",
   warehouse: "",
   salesQuotation: "",
   totalAmount: 0,
@@ -267,6 +269,7 @@ export function mapSalesOrderToFormData(record: unknown): SalesOrderFormData {
     item.referenceOrder ?? item.returnReferenceOrder ?? item.originalOrder ?? item.referenceOrderId;
   const salesQuotation =
     item.salesQuotation ?? item.quotation ?? item.quote ?? item.salesQuotationId ?? item.quotationId;
+  const opportunity = item.opportunity ?? item.opportunityId;
   const details = readDetailsCollection(item, ["details", "salesOrderDetails", "orderDetails", "salesOrderLines", "lines", "items"]);
 
   return {
@@ -274,6 +277,7 @@ export function mapSalesOrderToFormData(record: unknown): SalesOrderFormData {
     orderDate: toStringValue(getOrderDate(item)),
     status: toStringValue(item.status, "DRAFT"),
     customer: readEntityValue(customer, ["id"]),
+    opportunity: readEntityValue(opportunity, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
     salesQuotation: readEntityValue(salesQuotation, ["id"]),
     subTotal: toNumberValue(item.subTotal),
@@ -358,6 +362,7 @@ function mapSalesOrderDetailToFormData(record: unknown, index = 0): SalesOrderDe
 export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrderPayload {
   const isReturnOrder = String(formData.orderType).toUpperCase() === "RETURN";
   const customerReference = toEntityReference(formData.customer);
+  const opportunityReference = toEntityReference(formData.opportunity);
   const warehouseReference = toEntityReference(formData.warehouse);
   const salesQuotationReference = toEntityReference(formData.salesQuotation);
   const referenceOrderReference = toEntityReference(formData.referenceOrder);
@@ -412,6 +417,8 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
     quotation: salesQuotationReference,
     salesQuotationId: salesQuotationReference?.id,
     quotationId: salesQuotationReference?.id,
+    opportunity: opportunityReference,
+    opportunityId: opportunityReference?.id,
     subTotal: toNullableNumber(formData.subTotal),
     vatTotal: toNullableNumber(formData.vatTotal),
     totalAmount: toNullableNumber(formData.totalAmount),
@@ -513,18 +520,20 @@ async function fetchSalesQuotationOptions(): Promise<SalesOrderSelectOption[]> {
 
 export async function fetchSalesOrderDependencyOptions(): Promise<{
   customers: SalesOrderSelectOption[];
+  opportunities: SalesOrderSelectOption[];
   warehouses: SalesOrderSelectOption[];
   products: SalesOrderSelectOption[];
   referenceOrders: SalesOrderSelectOption[];
   salesQuotations: SalesOrderSelectOption[];
 }> {
-  const [customers, warehouses, products, referenceOrders, salesQuotations] = await Promise.all([
+  const [customers, opportunities, warehouses, products, referenceOrders, salesQuotations] = await Promise.all([
     fetchBusinessPartnerOptions(),
+    fetchOpportunityOptions().catch(() => []),
     fetchWarehouseOptions(),
     fetchProductOptions(),
     fetchSalesOrderOptions({ orderType: "STANDARD" }),
     fetchSalesQuotationOptions(),
   ]);
 
-  return { customers, warehouses, products, referenceOrders, salesQuotations };
+  return { customers, opportunities, warehouses, products, referenceOrders, salesQuotations };
 }

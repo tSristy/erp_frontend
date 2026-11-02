@@ -40,6 +40,14 @@ export async function fetchLeads(): Promise<LeadRecord[]> {
 }
 
 export async function getLeadById(id: string | number): Promise<LeadRecord> {
+  try {
+    const direct = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+    if (direct.success && direct.data) {
+      return direct.data as LeadRecord;
+    }
+  } catch {
+    // Fallback to list lookup
+  }
   const records = await fetchLeads();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Lead not found in the current API response");
@@ -56,4 +64,35 @@ export async function updateLead(id: string | number, data: LeadFormData): Promi
   const result = await api.put(`${BASE_PATH}/${encodeURIComponent(String(id))}`, data);
   if (!result.success) throw new Error(result.message || "Failed to update lead");
   return result.data;
+}
+
+export async function convertLead(
+  id: string | number,
+  params?: { opportunityName?: string; amount?: number | string; expectedCloseDate?: string },
+): Promise<LeadRecord> {
+  const result = await api.post(
+    `${BASE_PATH}/${encodeURIComponent(String(id))}/convert`,
+    params || {},
+  );
+  if (!result.success) throw new Error(result.message || "Failed to convert lead");
+  return result.data as LeadRecord;
+}
+
+export async function fetchLeadOptions(): Promise<
+  { value: string; label: string; convertedCustomerId?: number | null }[]
+> {
+  try {
+    const leads = await fetchLeads();
+    return leads.map((l) => {
+      const name = [l.firstName, l.lastName].filter(Boolean).join(" ") || `Lead #${l.id}`;
+      const comp = l.company ? ` (${l.company})` : "";
+      return {
+        value: String(l.id),
+        label: `${name}${comp} — #${l.id}`,
+        convertedCustomerId: l.convertedCustomerId ?? null,
+      };
+    });
+  } catch {
+    return [];
+  }
 }

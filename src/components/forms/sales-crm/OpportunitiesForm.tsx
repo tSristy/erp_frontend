@@ -2,13 +2,16 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Save, Settings2, Target, Undo2 } from "lucide-react";
+import { FileText, Loader2, MessageSquarePlus, Save, Settings2, ShoppingCart, Target, Undo2 } from "lucide-react";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 import type { OpportunityFormData } from "@/types/sales-crm/opportunity";
 import {
   createOpportunity,
   getOpportunityById,
   updateOpportunity,
 } from "@/services/sales-crm/opportunity-service";
+import { fetchLeadOptions } from "@/services/sales-crm/lead-service";
+import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 
 const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
@@ -33,9 +36,30 @@ export default function OpportunitiesForm({
     expectedCloseDate: "",
     stage: "PROSPECTING",
   });
+  const [leadOptions, setLeadOptions] = useState<
+    { value: string; label: string; convertedCustomerId?: number | null }[]
+  >([]);
+  const [customerOptions, setCustomerOptions] = useState<{ value: string; label: string }[]>([]);
   const [loading, setLoading] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    void Promise.all([
+      fetchLeadOptions().catch(() => []),
+      fetchBusinessPartnerOptions("CUSTOMER").catch(() => []),
+    ]).then(([leads, customers]) => {
+      if (cancelled) return;
+      setLeadOptions(leads);
+      setCustomerOptions(
+        customers.map((c) => ({ value: String(c.value), label: c.label })),
+      );
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -139,6 +163,53 @@ export default function OpportunitiesForm({
         </div>
 
         <div className="flex items-center gap-3">
+          {isEditMode && id && (
+            <>
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    `/sales-crm/interactions/new?opportunityId=${id}${
+                      formData.leadId ? `&leadId=${formData.leadId}` : ""
+                    }`,
+                  )
+                }
+                className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold uppercase text-slate-700 transition-all hover:bg-slate-50"
+              >
+                <MessageSquarePlus size={15} />
+                Log Interaction
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    `/sales/salesquotation/new?opportunityId=${id}${
+                      formData.customerId ? `&customerId=${formData.customerId}` : ""
+                    }`,
+                  )
+                }
+                className="flex items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-4 py-2 text-xs font-bold uppercase text-accent-blue transition-all hover:bg-blue-100"
+              >
+                <FileText size={15} />
+                Create Quotation
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  router.push(
+                    `/sales/salesorder/new?opportunityId=${id}${
+                      formData.customerId ? `&customerId=${formData.customerId}` : ""
+                    }`,
+                  )
+                }
+                className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700"
+              >
+                <ShoppingCart size={15} />
+                Create Sales Order
+              </button>
+            </>
+          )}
+
           <button
             type="button"
             onClick={() => router.push("/sales-crm/opportunities")}
@@ -203,22 +274,51 @@ export default function OpportunitiesForm({
                   />
                 </div>
 
-                <Field
-                  label="Lead ID (Optional)"
-                  name="leadId"
-                  type="number"
-                  value={formData.leadId}
-                  onChange={handleChange}
-                  placeholder="Lead ID"
-                />
-                <Field
-                  label="Customer ID (Optional)"
-                  name="customerId"
-                  type="number"
-                  value={formData.customerId}
-                  onChange={handleChange}
-                  placeholder="Customer ID"
-                />
+                <div>
+                  <label className={labelClasses}>Lead (Optional)</label>
+                  <SearchableSelect
+                    name="leadId"
+                    options={[
+                      { value: "", label: "— No Lead Linked —" },
+                      ...leadOptions,
+                    ]}
+                    value={formData.leadId}
+                    onChange={(event) => {
+                      const val = event.target.value;
+                      const matched = leadOptions.find((l) => l.value === val);
+                      setFormData((prev) => ({
+                        ...prev,
+                        leadId: val,
+                        customerId:
+                          !prev.customerId && matched?.convertedCustomerId
+                            ? String(matched.convertedCustomerId)
+                            : prev.customerId,
+                      }));
+                    }}
+                    placeholder="Select lead..."
+                    className={inputClasses}
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClasses}>Customer (Optional)</label>
+                  <SearchableSelect
+                    name="customerId"
+                    options={[
+                      { value: "", label: "— Select Customer —" },
+                      ...customerOptions,
+                    ]}
+                    value={formData.customerId}
+                    onChange={(event) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        customerId: event.target.value,
+                      }))
+                    }
+                    placeholder="Select customer..."
+                    className={inputClasses}
+                  />
+                </div>
                 <Field
                   label="Expected Amount"
                   name="amount"

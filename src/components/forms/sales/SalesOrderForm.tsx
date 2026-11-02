@@ -2,7 +2,7 @@
 import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import type { SalesOrderDetailFormData, SalesOrderFieldConfig, SalesOrderFormData, SalesOrderSelectOption } from "@/types/sales/sales-order";
 import { buildSalesOrderPayload, confirmSalesOrder, createSalesOrder, createSalesOrderDetail, emptySalesOrderFormData, fetchNextOrderNo, fetchSalesOrderDependencyOptions, getSalesOrder, updateSalesOrder } from "@/services/sales/sales-order-service";
@@ -48,6 +48,7 @@ type SalesOrderFormProps = {
 
 type SelectOptionsState = {
   customers: SalesOrderSelectOption[];
+  opportunities: SalesOrderSelectOption[];
   warehouses: SalesOrderSelectOption[];
   products: SalesOrderSelectOption[];
   referenceOrders: SalesOrderSelectOption[];
@@ -89,6 +90,7 @@ function createEmptyOrderForm(): SalesOrderFormData {
 
 const emptySelectOptions: SelectOptionsState = {
   customers: [],
+  opportunities: [],
   warehouses: [],
   products: [],
   referenceOrders: [],
@@ -97,6 +99,7 @@ const emptySelectOptions: SelectOptionsState = {
 
 export default function SalesOrderForm({ mode = "create", id = null }: SalesOrderFormProps) {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const isViewMode = mode === "view";
   const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<SalesOrderFormData>(createEmptyOrderForm);
@@ -195,6 +198,13 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       { key: "orderDate", label: "Order Date", type: "date" },
       { key: "status", label: "Status", type: "select", options: orderStatusOptions },
       { key: "salesChannel", label: "Sales Channel", type: "select", options: salesChannelOptions },
+      {
+        key: "opportunity",
+        label: "CRM Opportunity (Optional)",
+        type: "select",
+        searchable: true,
+        options: [{ value: "", label: "— None —" }, ...selectOptions.opportunities],
+      },
       { key: "customer", label: "Customer", type: "select", searchable: true, options: selectOptions.customers },
       { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
       { key: "orderType", label: "Order Type", type: "select", options: orderTypeOptions }
@@ -211,6 +221,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
   }, [
     isReturnOrder,
     selectOptions.customers,
+    selectOptions.opportunities,
     selectOptions.referenceOrders,
     selectOptions.salesQuotations,
     selectOptions.warehouses,
@@ -295,10 +306,14 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           console.error("Failed to fetch next order number:", e);
         }
         if (!cancelled) {
+          const urlOppId = searchParams.get("opportunityId") || "";
+          const urlCustId = searchParams.get("customerId") || "";
           setFormData({
             ...createEmptyOrderForm(),
             orderNo: nextNo,
             orderDate: new Date().toISOString().split("T")[0],
+            opportunity: urlOppId,
+            customer: urlCustId,
           });
           setLoading(false);
         }
@@ -393,6 +408,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           ...previous,
           salesChannel: quotation.salesChannel || previous.salesChannel || "B2C",
           customer: quotation.customer || previous.customer,
+          opportunity: quotation.opportunity || previous.opportunity,
           warehouse: quotation.warehouse || previous.warehouse,
           discounts: quotation.discounts || [],
           subTotal: docTotals.subTotal,
@@ -517,6 +533,14 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
 
     setFormData((previous) => {
       const updated = { ...previous, [key]: value };
+      if (key === "opportunity" && value) {
+        const matchedOpp = selectOptions.opportunities.find(
+          (o) => String(o.value) === String(value),
+        );
+        if (matchedOpp?.customerId && !updated.customer) {
+          updated.customer = String(matchedOpp.customerId);
+        }
+      }
       if (key === "discounts") {
         const discounts = Array.isArray(value) ? value : [];
         const docTotals = calculateDocumentTotals(updated.details, discounts as any);

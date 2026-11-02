@@ -2,8 +2,10 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Plus, Save, Trash2, Undo2, CalendarClock, Loader2, AlertCircle } from "lucide-react";
+import { Plus, Save, Trash2, Undo2, CalendarClock, Loader2, AlertCircle, Award } from "lucide-react";
 import SearchableSelect from "@/components/ui/SearchableSelect";
+import { getLoyaltyProfileByCustomerId } from "@/services/sales-crm/loyalty-service";
+import type { LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
 import type {
   RestaurantOrderFormData,
   RestaurantOrderDetailFormData,
@@ -64,6 +66,7 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
   const [error, setError] = useState<string>("");
 
   const [customerOptions, setCustomerOptions] = useState<{ value: string; label: string }[]>([]);
+  const [customerLoyalty, setCustomerLoyalty] = useState<LoyaltyProfileRecord | null>(null);
   const [warehouseOptions, setWarehouseOptions] = useState<{ value: string; label: string }[]>([]);
   const [tableOptions, setTableOptions] = useState<{ value: string; label: string }[]>([]);
   const [waiterOptions, setWaiterOptions] = useState<{ value: string; label: string }[]>([]);
@@ -220,6 +223,27 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
       cancelled = true;
     };
   }, [id, mode]);
+
+  useEffect(() => {
+    const custVal = formData.customer ? String(formData.customer).trim() : "";
+    let cancelled = false;
+    if (!custVal || isNaN(Number(custVal))) {
+      void Promise.resolve().then(() => {
+        if (!cancelled) setCustomerLoyalty(null);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    void getLoyaltyProfileByCustomerId(Number(custVal)).then((profile) => {
+      if (!cancelled) {
+        setCustomerLoyalty(profile);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.customer]);
 
   // Transform rawProducts to select options
   const productOptions = useMemo(() => {
@@ -398,9 +422,21 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
     value: RestaurantPaymentFormData[K]
   ) => {
     setFormData((prev) => {
-      const payments = prev.payments.map((payment) =>
-        payment.id === paymentId ? { ...payment, [key]: value } : payment
-      );
+      const payments = prev.payments.map((payment) => {
+        if (payment.id !== paymentId) return payment;
+        const updated = { ...payment, [key]: value };
+        if (key === "paymentMode" && value === "LOYALTY_POINTS") {
+          const availPts = Number(customerLoyalty?.currentPointsBalance ?? 0);
+          const suggested = Math.min(availPts, Number(prev.totalAmount || 0));
+          if (Number(updated.amount || 0) <= 0 && suggested > 0) {
+            updated.amount = suggested;
+          }
+          if (!updated.referenceNumber) {
+            updated.referenceNumber = "LOYALTY-REDEEM";
+          }
+        }
+        return updated;
+      });
       return { ...prev, payments };
     });
   };
@@ -450,6 +486,24 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
       const custId = formData.customer && !isNaN(Number(formData.customer)) ? Number(formData.customer) : null;
       const whId = formData.warehouse && !isNaN(Number(formData.warehouse)) ? Number(formData.warehouse) : null;
       const wId = formData.waiterId && !isNaN(Number(formData.waiterId)) ? Number(formData.waiterId) : null;
+
+      const loyaltyPaid = formData.payments
+        .filter((p) => p.paymentMode === "LOYALTY_POINTS")
+        .reduce((sum, p) => sum + Number(p.amount || 0), 0);
+
+      if (loyaltyPaid > 0) {
+        if (!custId) {
+          setError("Please select a registered customer to redeem Loyalty Points.");
+          setSaving(false);
+          return;
+        }
+        const availPts = Number(customerLoyalty?.currentPointsBalance ?? 0);
+        if (loyaltyPaid > availPts) {
+          setError(`Insufficient loyalty points! Available: ${availPts} pts, Redeeming: ${loyaltyPaid} pts.`);
+          setSaving(false);
+          return;
+        }
+      }
 
       const payload = {
         id: formData.id || (isEditMode && id ? Number(id) : undefined),
@@ -614,6 +668,40 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
                 </span>
               </div>
             </div>
+
+            {formData.customer && !isNaN(Number(formData.customer)) && (
+              <div className="mt-5 p-4 border border-amber-200/80 bg-amber-50/70 rounded-2xl space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="flex items-center gap-1.5 font-bold uppercase tracking-wider text-amber-800">
+                    <Award size={15} className="text-amber-600" />
+                    Loyalty Status
+                  </span>
+                  <span className="rounded-full bg-amber-200/80 px-2.5 py-0.5 text-[10px] font-black uppercase text-amber-900">
+                    {customerLoyalty?.loyaltyTier || "BRONZE"}
+                  </span>
+                </div>
+                <div className="flex justify-between text-amber-900">
+                  <span className="font-medium">Available Balance:</span>
+                  <span className="font-black">{customerLoyalty?.currentPointsBalance ?? 0} pts</span>
+                </div>
+                <div className="flex justify-between text-emerald-700">
+                  <span className="font-medium">Points to Earn (on Paid):</span>
+                  <span className="font-black">
+                    +
+                    {Math.floor(
+                      Math.max(
+                        0,
+                        Number(formData.totalAmount || 0) -
+                          formData.payments
+                            .filter((p) => p.paymentMode === "LOYALTY_POINTS")
+                            .reduce((s, p) => s + Number(p.amount || 0), 0)
+                      ) / 10
+                    )}{" "}
+                    pts
+                  </span>
+                </div>
+              </div>
+            )}
 
             {formData.orderType === "PRE_ORDER" && formData.eventDateTime && (
               <div className="mt-6 p-4 border border-blue-100 bg-blue-50/50 rounded-2xl flex items-start gap-3">

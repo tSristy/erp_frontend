@@ -16,10 +16,45 @@ export async function fetchLoyaltyProfiles(): Promise<LoyaltyProfileRecord[]> {
 }
 
 export async function getLoyaltyProfileById(id: string | number): Promise<LoyaltyProfileRecord> {
+  try {
+    const direct = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+    if (direct.success && direct.data) {
+      return direct.data as LoyaltyProfileRecord;
+    }
+  } catch {
+    // Fallback to list lookup
+  }
   const records = await fetchLoyaltyProfiles();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Loyalty profile not found in the current API response");
   return record;
+}
+
+export async function getLoyaltyProfileByCustomerId(
+  customerId: string | number,
+): Promise<LoyaltyProfileRecord | null> {
+  if (!customerId || String(customerId).trim() === "" || String(customerId) === "WALK_IN") {
+    return null;
+  }
+  try {
+    const records = await fetchLoyaltyProfiles();
+    const matched = records.find(
+      (item) =>
+        String(item.customerId ?? item.customer?.id ?? "") === String(customerId),
+    );
+    if (matched) {
+      return matched;
+    }
+    return {
+      id: 0,
+      customerId: Number(customerId),
+      totalPointsEarned: 0,
+      currentPointsBalance: 0,
+      loyaltyTier: "BRONZE",
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function createLoyaltyProfile(data: LoyaltyProfileFormData): Promise<LoyaltyProfileRecord> {

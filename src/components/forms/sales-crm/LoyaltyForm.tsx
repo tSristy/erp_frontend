@@ -3,12 +3,14 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Award, Loader2, Save, Settings2, Undo2 } from "lucide-react";
+import SearchableSelect from "@/components/ui/SearchableSelect";
 import type { LoyaltyProfileFormData } from "@/types/sales-crm/loyalty";
 import {
   createLoyaltyProfile,
   getLoyaltyProfileById,
   updateLoyaltyProfile,
 } from "@/services/sales-crm/loyalty-service";
+import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 
 const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
 const labelClasses = "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
@@ -31,9 +33,28 @@ export default function LoyaltyForm({
     currentPointsBalance: "0",
     loyaltyTier: "BRONZE",
   });
+  const [customerOptions, setCustomerOptions] = useState<
+    { value: string; label: string }[]
+  >([]);
   const [loading, setLoading] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchBusinessPartnerOptions("CUSTOMER")
+      .then((options) => {
+        if (!cancelled) {
+          setCustomerOptions(
+            options.map((o) => ({ value: String(o.value), label: o.label })),
+          );
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -190,15 +211,22 @@ export default function LoyaltyForm({
 
               <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
                 <div className="md:col-span-2">
-                  <label className={labelClasses}>Customer ID</label>
-                  <input
-                    type="number"
+                  <label className={labelClasses}>Customer *</label>
+                  <SearchableSelect
                     name="customerId"
                     value={formData.customerId}
                     onChange={handleChange}
+                    options={customerOptions}
+                    placeholder="Select Customer..."
                     className={inputClasses}
-                    placeholder="Enter Customer ID..."
-                  />
+                  >
+                    <option value="">Select Customer...</option>
+                    {customerOptions.map((c) => (
+                      <option key={c.value} value={c.value}>
+                        {c.label} (#{c.value})
+                      </option>
+                    ))}
+                  </SearchableSelect>
                 </div>
 
                 <div>
@@ -238,7 +266,7 @@ export default function LoyaltyForm({
               </div>
 
               <p className="mb-5 text-xs leading-relaxed text-slate-500">
-                Assign the customer's current loyalty tier.
+                Assign the customer&apos;s current loyalty tier.
               </p>
 
               <label className={labelClasses}>Tier</label>

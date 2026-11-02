@@ -3,12 +3,14 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Barcode, CreditCard, Hash, Package, Plus, Save, ShoppingCart, Trash2, Undo2, UserRound, X } from "lucide-react";
+import { Award, Barcode, CreditCard, Hash, Package, Plus, Save, ShoppingCart, Trash2, Undo2, UserRound, X } from "lucide-react";
 import type { RetailDiscountFormData, RetailSalesDependencies, RetailTransactionDetailFormData, RetailTransactionFormData, RetailTransactionPaymentFormData } from "@/types/retail-pos/retail-transaction";
 import { WALK_IN_CUSTOMER, calculateRetailLineTotal, calculateRetailSalesTotals, createRetailDetail, createRetailDiscount, createRetailPayment, createRetailSale, emptyRetailSalesFormData, fetchRetailSalesDependencies, getRetailTransactionById, retailPaymentModeOptions, updateRetailSale } from "@/services/retail-pos/retail-transaction-service";
 import { getProductById } from "@/services/inventory/product-service";
 import { getCurrentStockSerialNo } from "@/services/inventory/inventory-report-service";
 import { fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
+import { getLoyaltyProfileByCustomerId } from "@/services/sales-crm/loyalty-service";
+import type { LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
 
 function formatVariantOptions(variants: any[]) {
   return (variants || []).map((v: any) => {
@@ -98,6 +100,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
   const [stockSerialsMap, setStockSerialsMap] = useState<Record<string, string[]>>({});
   const [serialInputMap, setSerialInputMap] = useState<Record<number, string>>({});
   const [advanceReceipts, setAdvanceReceipts] = useState<any[]>([]);
+  const [customerLoyalty, setCustomerLoyalty] = useState<LoyaltyProfileRecord | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -306,6 +309,24 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
     };
   }, [id, mode]);
 
+  useEffect(() => {
+    let cancelled = false;
+    async function loadLoyalty() {
+      if (!formData.customer || formData.customer === WALK_IN_CUSTOMER) {
+        setCustomerLoyalty(null);
+        return;
+      }
+      const profile = await getLoyaltyProfileByCustomerId(formData.customer);
+      if (!cancelled) {
+        setCustomerLoyalty(profile);
+      }
+    }
+    void loadLoyalty();
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.customer]);
+
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View POS Sale";
     if (isEditMode) return "Edit POS Sale";
@@ -462,15 +483,28 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
     key: K,
     value: RetailTransactionPaymentFormData[K],
   ) {
-    if (key === "amount") setFinancialPreviewMode(true);
+    if (key === "amount" || key === "paymentMode") setFinancialPreviewMode(true);
     setFormData((previous) => {
+      const previewTotal = calculateRetailSalesTotals(previous).total;
+      const availablePoints = Number(customerLoyalty?.currentPointsBalance ?? 0);
       const next = {
         ...previous,
-        payments: previous.payments.map((payment) =>
-          payment.id === paymentId ? { ...payment, [key]: value } : payment,
-        ),
+        payments: previous.payments.map((payment) => {
+          if (payment.id !== paymentId) return payment;
+          const updated = { ...payment, [key]: value };
+          if (
+            key === "paymentMode" &&
+            value === "LOYALTY_POINTS" &&
+            availablePoints > 0 &&
+            (!updated.amount || updated.amount <= 0)
+          ) {
+            updated.amount = Math.min(availablePoints, previewTotal);
+            updated.referenceNumber = updated.referenceNumber || "LOYALTY-REDEEM";
+          }
+          return updated;
+        }),
       };
-      return key === "amount" ? synchronizeTotals(next) : next;
+      return key === "amount" || key === "paymentMode" ? synchronizeTotals(next) : next;
     });
   }
 
@@ -504,6 +538,24 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
     try {
       setSaving(true);
       setErrorMessage("");
+
+      const loyaltyPaid = formData.payments
+        .filter((p) => p.paymentMode === "LOYALTY_POINTS")
+        .reduce((sum, p) => sum + Math.max(0, Number(p.amount || 0)), 0);
+
+      if (loyaltyPaid > 0) {
+        if (!formData.customer || formData.customer === WALK_IN_CUSTOMER) {
+          setErrorMessage("Select a registered Customer to redeem Loyalty Points.");
+          return;
+        }
+        const availablePoints = Number(customerLoyalty?.currentPointsBalance ?? 0);
+        if (loyaltyPaid > availablePoints + 0.009) {
+          setErrorMessage(
+            `Insufficient Loyalty Points balance. Available: ${availablePoints} pts, Requested: ${loyaltyPaid} pts.`,
+          );
+          return;
+        }
+      }
 
       const dataToSave: RetailTransactionFormData = {
         ...formData,
@@ -679,6 +731,36 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                   </option>
                 ))}
               </SearchableSelect>
+              {formData.customer && formData.customer !== WALK_IN_CUSTOMER && (
+                <div className="mt-2 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-3.5 py-2 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-amber-900">
+                    <Award size={14} className="text-amber-600" />
+                    <span>
+                      Loyalty Tier: {customerLoyalty?.loyaltyTier || "BRONZE"}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3 font-semibold text-slate-700">
+                    <span>
+                      Available:{" "}
+                      <strong className="text-slate-900">
+                        {Number(customerLoyalty?.currentPointsBalance ?? 0).toFixed(2)} pts
+                      </strong>
+                    </span>
+                    <span className="text-emerald-700">
+                      +
+                      {Math.max(
+                        0,
+                        (totals.total -
+                          formData.payments
+                            .filter((p) => p.paymentMode === "LOYALTY_POINTS")
+                            .reduce((s, p) => s + Math.max(0, Number(p.amount || 0)), 0)) /
+                          10,
+                      ).toFixed(2)}{" "}
+                      pts on completion
+                    </span>
+                  </div>
+                </div>
+              )}
             </Field>
 
             <Field label="Warehouse" required>

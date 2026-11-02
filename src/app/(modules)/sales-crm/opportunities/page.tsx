@@ -28,22 +28,37 @@ const columns: Column<OpportunityRecord>[] = [
     ),
   },
   {
-    header: "Lead ID",
+    header: "Lead",
     key: "lead",
-    render: (record) => (
-      <span className="text-slate-600">
-        {record.lead?.id || record.leadId || "—"}
-      </span>
-    ),
+    render: (record) => {
+      const leadId = record.lead?.id ?? record.leadId;
+      const leadName =
+        record.leadName ||
+        [record.lead?.firstName, record.lead?.lastName].filter(Boolean).join(" ") ||
+        record.lead?.company;
+      if (!leadId && !leadName) return <span className="text-slate-400">—</span>;
+      return (
+        <div className="flex flex-col">
+          <span className="font-medium text-slate-800">{leadName || `Lead #${leadId}`}</span>
+          {leadId && <span className="font-mono text-xs text-slate-400">ID: #{leadId}</span>}
+        </div>
+      );
+    },
   },
   {
-    header: "Customer ID",
+    header: "Customer",
     key: "customer",
-    render: (record) => (
-      <span className="text-slate-600">
-        {record.customer?.id || record.customerId || "—"}
-      </span>
-    ),
+    render: (record) => {
+      const custId = record.customer?.id ?? record.customerId;
+      const custName = record.customerName || record.customer?.name;
+      if (!custId && !custName) return <span className="text-slate-400">—</span>;
+      return (
+        <div className="flex flex-col">
+          <span className="font-medium text-slate-800">{custName || `Customer #${custId}`}</span>
+          {custId && <span className="font-mono text-xs text-slate-400">ID: #{custId}</span>}
+        </div>
+      );
+    },
   },
   {
     header: "Amount",

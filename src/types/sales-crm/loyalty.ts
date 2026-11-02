@@ -1,6 +1,7 @@
 export interface LoyaltyProfileRecord {
   id: string | number;
   customerId: string | number | null;
+  customerName?: string | null;
   totalPointsEarned: number | string;
   currentPointsBalance: number | string;
   loyaltyTier: string;

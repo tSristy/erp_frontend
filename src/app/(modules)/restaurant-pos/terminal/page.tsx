@@ -2,12 +2,14 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Plus, Minus, Send, Trash2, CreditCard, User, Users } from "lucide-react";
+import { ArrowLeft, Plus, Minus, Send, Trash2, CreditCard, User, Users, Award } from "lucide-react";
 import { restaurantSelectOptions, emptyRestaurantFormData } from "@/services/restaurant-pos/restaurant-service";
 import { extractProductPrice } from "@/services/inventory/product-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
+import { getLoyaltyProfileByCustomerId } from "@/services/sales-crm/loyalty-service";
+import type { LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
 import type { HrSelectOption } from "@/types/hr/hr";
 import { api } from "@/utils/api.service";
@@ -29,6 +31,7 @@ function TerminalContent() {
   const [products, setProducts] = useState<any[]>([]);
   const [waiters, setWaiters] = useState<HrSelectOption[]>([]);
   const [customers, setCustomers] = useState<{ value: string; label: string }[]>([]);
+  const [customerLoyalty, setCustomerLoyalty] = useState<LoyaltyProfileRecord | null>(null);
   const [advanceReceipts, setAdvanceReceipts] = useState<any[]>([]);
   const [submitting, setSubmitting] = useState(false);
 
@@ -112,6 +115,33 @@ function TerminalContent() {
     };
     initData();
   }, [tableId, orderId, searchParams, router]);
+
+  const currentCustomerId = useMemo(() => {
+    if (!order) return null;
+    const raw = (order as unknown as Record<string, unknown>).customerId || order.customer;
+    if (!raw || isNaN(Number(raw))) return null;
+    return Number(raw);
+  }, [order]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!currentCustomerId) {
+      void Promise.resolve().then(() => {
+        if (!cancelled) setCustomerLoyalty(null);
+      });
+      return () => {
+        cancelled = true;
+      };
+    }
+    void getLoyaltyProfileByCustomerId(currentCustomerId).then((profile) => {
+      if (!cancelled) {
+        setCustomerLoyalty(profile);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [currentCustomerId]);
 
   const categories = useMemo(() => {
     const cats = new Set(products.map((p: any) => p.category?.name || "Uncategorized"));
@@ -334,6 +364,18 @@ function TerminalContent() {
         ? tendered
         : Math.min(tendered, balanceDue);
 
+    if (paymentMode === "LOYALTY_POINTS") {
+      if (!currentCustomerId) {
+        alert("Please select a registered customer to redeem Loyalty Points!");
+        return;
+      }
+      const availPts = Number(customerLoyalty?.currentPointsBalance ?? 0);
+      if (amountToRecord > availPts) {
+        alert(`Insufficient loyalty points! Available: ${availPts} pts, Redeeming: ${amountToRecord} pts.`);
+        return;
+      }
+    }
+
     try {
       let currentOrder = order;
       const defaultStatus = settlementMode === "ADVANCE" ? "PENDING" : "SERVED";
@@ -408,7 +450,7 @@ function TerminalContent() {
               <Users size={13} className="text-emerald-600 shrink-0" />
               <span className="text-slate-500 text-[11px] font-bold uppercase">Customer:</span>
               <select
-                value={order.customer ? String(order.customer) : ""}
+                value={currentCustomerId ? String(currentCustomerId) : ""}
                 onChange={(e) => void handleCustomerChange(e.target.value)}
                 className="bg-transparent font-bold text-slate-800 outline-none text-xs cursor-pointer max-w-[140px] truncate"
               >
@@ -420,6 +462,15 @@ function TerminalContent() {
                 ))}
               </select>
             </div>
+
+            {currentCustomerId && (
+              <div className="flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-800 border border-amber-200 shadow-sm">
+                <Award size={13} className="text-amber-600 shrink-0" />
+                <span>{customerLoyalty?.loyaltyTier || "BRONZE"}</span>
+                <span className="text-amber-400">·</span>
+                <span>{customerLoyalty?.currentPointsBalance ?? 0} pts</span>
+              </div>
+            )}
 
             {/* Waiter Info / Picker */}
             <div className="flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 border border-slate-200/60 shadow-sm">
@@ -641,7 +692,26 @@ function TerminalContent() {
               </div>
             </div>
 
-            {!order.customer && (
+            {currentCustomerId ? (
+              <div className="mb-4 flex items-center justify-between rounded-2xl border border-amber-200 bg-amber-50/80 px-4 py-2.5 text-xs">
+                <span className="flex items-center gap-1.5 font-bold text-amber-900">
+                  <Award size={15} className="text-amber-600" />
+                  Loyalty ({customerLoyalty?.loyaltyTier || "BRONZE"}):{" "}
+                  <strong className="font-black">{customerLoyalty?.currentPointsBalance ?? 0} pts</strong>
+                </span>
+                <span className="font-bold text-emerald-700">
+                  Earn +
+                  {Math.floor(
+                    Math.max(
+                      0,
+                      Number(order.totalAmount || 0) -
+                        (paymentMode === "LOYALTY_POINTS" ? Number(tenderedAmount || 0) : 0)
+                    ) / 10
+                  )}{" "}
+                  pts
+                </span>
+              </div>
+            ) : (
               <div className="mb-4 grid grid-cols-2 gap-3">
                 <div>
                   <label className="mb-1 block text-xs font-bold text-slate-600">
@@ -685,13 +755,25 @@ function TerminalContent() {
                 </label>
                 <select
                   value={paymentMode}
-                  onChange={(e) => setPaymentMode(e.target.value)}
+                  onChange={(e) => {
+                    const nextMode = e.target.value;
+                    setPaymentMode(nextMode);
+                    if (nextMode === "LOYALTY_POINTS") {
+                      const availPts = Number(customerLoyalty?.currentPointsBalance ?? 0);
+                      const suggested = balanceDue > 0 ? Math.min(availPts, balanceDue) : availPts;
+                      setTenderedAmount(String(suggested));
+                      if (!referenceNumber) {
+                        setReferenceNumber("LOYALTY-REDEEM");
+                      }
+                    }
+                  }}
                   className="w-full rounded-xl border border-slate-200 px-3 py-2 text-xs font-bold outline-none focus:border-slate-900"
                 >
                   <option value="CASH">Cash</option>
                   <option value="CARD">Card</option>
                   <option value="MFS">MFS (bKash/Nagad)</option>
                   <option value="ADVANCE_RECEIPT">Advance Receipt / Deposit</option>
+                  <option value="LOYALTY_POINTS">Loyalty Points</option>
                 </select>
               </div>
               <div>

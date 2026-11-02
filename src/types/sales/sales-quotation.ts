@@ -9,6 +9,7 @@ export interface SalesQuotationSelectOption {
   value: string;
   label: string;
   meta?: string;
+  customerId?: string;
 }
 
 export interface SalesQuotationEntityReference {
@@ -85,6 +86,7 @@ export interface SalesQuotationFormData {
   validUntil: string;
   status: SalesQuotationStatus;
   customer: string;
+  opportunity?: string;
   warehouse: string;
   subTotal?: number;
   vatTotal?: number;
@@ -126,6 +128,8 @@ export interface SalesQuotationPayload {
   status?: string;
   customer?: SalesQuotationEntityReference;
   customerId?: number;
+  opportunity?: SalesQuotationEntityReference;
+  opportunityId?: number;
   warehouse?: SalesQuotationEntityReference;
   warehouseId?: number;
   subTotal?: number;

@@ -40,6 +40,14 @@ export async function fetchOpportunities(): Promise<OpportunityRecord[]> {
 }
 
 export async function getOpportunityById(id: string | number): Promise<OpportunityRecord> {
+  try {
+    const direct = await api.get(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
+    if (direct.success && direct.data) {
+      return direct.data as OpportunityRecord;
+    }
+  } catch {
+    // Fallback to list lookup
+  }
   const records = await fetchOpportunities();
   const record = records.find((item) => String(item.id) === String(id));
   if (!record) throw new Error("Opportunity not found in the current API response");
@@ -56,4 +64,34 @@ export async function updateOpportunity(id: string | number, data: OpportunityFo
   const result = await api.put(`${BASE_PATH}/${encodeURIComponent(String(id))}`, data);
   if (!result.success) throw new Error(result.message || "Failed to update opportunity");
   return result.data;
+}
+
+export async function fetchOpportunityOptions(): Promise<
+  {
+    value: string;
+    label: string;
+    customerId?: string;
+    leadId?: string;
+    stage?: string;
+    amount?: number;
+  }[]
+> {
+  try {
+    const opportunities = await fetchOpportunities();
+    return opportunities.map((o) => {
+      const custId = o.customerId ?? o.customer?.id;
+      const lId = o.leadId ?? o.lead?.id;
+      const custName = o.customerName ?? o.customer?.name;
+      return {
+        value: String(o.id),
+        label: `${o.name || `Opportunity #${o.id}`}${custName ? ` (${custName})` : ""} [${o.stage || "OPEN"}]`,
+        customerId: custId != null ? String(custId) : undefined,
+        leadId: lId != null ? String(lId) : undefined,
+        stage: o.stage,
+        amount: o.amount != null ? Number(o.amount) : undefined,
+      };
+    });
+  } catch {
+    return [];
+  }
 }
