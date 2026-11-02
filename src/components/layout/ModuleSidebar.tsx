@@ -235,7 +235,11 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
             // Note: Since route logic might differ, we assume path is absolute to the app root (e.g. "inventory/units") 
             // If it starts with /, use it directly, otherwise prepend /
             const href = menu.path.startsWith('/') ? menu.path : `/${menu.path}`;
-            const isActive = pathname === href;
+            const isActive = pathname === href || (
+              moduleRoute === "asset-management" &&
+              href !== `/${moduleRoute}` &&
+              pathname.startsWith(`${href}/`)
+            );
 
             return (
               <Link 
