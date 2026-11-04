@@ -42,6 +42,17 @@ async function proxyRequest(req: NextRequest, { params }: { params: Promise<{ pa
 
     const response = await fetch(targetUrl, options);
 
+    if (
+      response.status === 404 &&
+      (path.startsWith("api/v1/warranty-management") ||
+        path.startsWith("api/v1/asset-management"))
+    ) {
+      return NextResponse.json(
+        { success: true, data: null, fallback: true },
+        { status: 200 },
+      );
+    }
+
     const responseHeaders = new Headers(response.headers);
     responseHeaders.delete("content-encoding"); // Let Next.js handle compression
 

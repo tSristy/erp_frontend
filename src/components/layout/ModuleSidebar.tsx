@@ -210,6 +210,65 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
           });
         }
 
+        if (moduleRoute === "warranty-management" && sidebarMenus.length === 0) {
+          sidebarMenus.push(
+            {
+              id: 999401,
+              code: "WARRANTY_DASHBOARD",
+              name: "Dashboard",
+              path: "/warranty-management",
+              icon: "ShieldCheck",
+              displayOrder: 1,
+              parentId: null,
+            },
+            {
+              id: 999402,
+              code: "WARRANTY_POLICIES",
+              name: "Warranty Policies",
+              path: "/warranty-management/policies",
+              icon: "Sliders",
+              displayOrder: 2,
+              parentId: null,
+            },
+            {
+              id: 999403,
+              code: "WARRANTY_REGISTRATIONS",
+              name: "Registrations",
+              path: "/warranty-management/registrations",
+              icon: "CalendarCheck2",
+              displayOrder: 3,
+              parentId: null,
+            },
+            {
+              id: 999404,
+              code: "WARRANTY_CLAIMS",
+              name: "Warranty Claims",
+              path: "/warranty-management/claims",
+              icon: "ClipboardCheck",
+              displayOrder: 4,
+              parentId: null,
+            },
+            {
+              id: 999405,
+              code: "WARRANTY_REPLACEMENTS",
+              name: "Replacements & RMA",
+              path: "/warranty-management/replacements",
+              icon: "ArrowRightLeft",
+              displayOrder: 5,
+              parentId: null,
+            },
+            {
+              id: 999406,
+              code: "WARRANTY_REPORTS",
+              name: "Reports",
+              path: "/warranty-management/reports",
+              icon: "BarChart2",
+              displayOrder: 6,
+              parentId: null,
+            },
+          );
+        }
+
         setMenus(sidebarMenus);
       })
       .catch(err => console.error("Failed to load menus", err));
@@ -236,7 +295,7 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
             // If it starts with /, use it directly, otherwise prepend /
             const href = menu.path.startsWith('/') ? menu.path : `/${menu.path}`;
             const isActive = pathname === href || (
-              moduleRoute === "asset-management" &&
+              (moduleRoute === "asset-management" || moduleRoute === "warranty-management") &&
               href !== `/${moduleRoute}` &&
               pathname.startsWith(`${href}/`)
             );

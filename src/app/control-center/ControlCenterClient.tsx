@@ -50,6 +50,15 @@ export default function ControlCenterClient({ initialModules }: { initialModules
         icon: "Landmark",
       });
     }
+    if (!list.some((m) => m.url === "warranty-management" || m.url === "/warranty-management")) {
+      list.push({
+        id: 999401,
+        name: "Warranty Management",
+        description: "Manage product warranties, Buffer Days, claim lifecycles, Advance Replacements, and GL expenses.",
+        url: "warranty-management",
+        icon: "ShieldCheck",
+      });
+    }
     return list;
   }, [initialModules]);
 
