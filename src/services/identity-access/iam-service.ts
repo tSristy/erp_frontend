@@ -91,6 +91,28 @@ export const menusSeed: MenuSeedData[] = [
     module: "INV",
     parent: "",
   },
+  {
+    id: 4,
+    code: "RETAIL_POS_REPORTS",
+    name: "Reports",
+    path: "retail-pos/reports",
+    icon: "BarChart2",
+    displayOrder: 4,
+    visible: true,
+    module: "RETAIL_POS",
+    parent: "",
+  },
+  {
+    id: 5,
+    code: "RESTAURANT_POS_REPORTS",
+    name: "Reports",
+    path: "restaurant-pos/reports",
+    icon: "BarChart2",
+    displayOrder: 8,
+    visible: true,
+    module: "RESTAURANT_POS",
+    parent: "",
+  },
 ];
 
 export const permissionsSeed: PermissionData[] = [

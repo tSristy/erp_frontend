@@ -1,31 +1,32 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useMemo } from "react";
 import { Coffee, DollarSign, LayoutGrid, ArrowRight, ChefHat } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { getMockRestaurantOrders } from "@/services/restaurant-pos/restaurant-service";
+import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
 
 export default function RestaurantPosDashboard() {
   const router = useRouter();
-  const [stats, setStats] = useState({ totalRevenue: 0, activeTables: 0, ordersToday: 0, pendingKds: 0 });
-  const [recent, setRecent] = useState<any[]>([]);
+  const { stats, recent } = useMemo(() => {
+    const orders: RestaurantOrderFormData[] = getMockRestaurantOrders();
+    const paid = orders.filter((o) => o.status === "PAID");
+    const active = orders.filter(
+      (o) => o.status === "NEW" || o.status === "KOT_SENT" || o.status === "SERVED",
+    );
+    const kds = orders.filter((o) => o.status === "KOT_SENT");
 
-  useEffect(() => {
-    const orders = getMockRestaurantOrders();
-    const paid = orders.filter(o => o.status === "PAID");
-    const active = orders.filter(o => o.status === "NEW" || o.status === "KOT_SENT" || o.status === "SERVED");
-    const kds = orders.filter(o => o.status === "KOT_SENT");
-    
     const total = paid.reduce((sum, o) => sum + o.totalAmount, 0);
-    
-    setStats({
-      totalRevenue: total,
-      activeTables: active.length,
-      ordersToday: orders.length,
-      pendingKds: kds.length
-    });
 
-    setRecent(orders.slice(-5).reverse());
+    return {
+      stats: {
+        totalRevenue: total,
+        activeTables: active.length,
+        ordersToday: orders.length,
+        pendingKds: kds.length,
+      },
+      recent: orders.slice(-5).reverse(),
+    };
   }, []);
 
   return (
@@ -84,6 +85,10 @@ export default function RestaurantPosDashboard() {
           <div className="space-y-3">
             <button onClick={() => router.push("/restaurant-pos/tables")} className="w-full flex items-center justify-between bg-white/10 hover:bg-white/20 transition-colors px-4 py-3 rounded-xl font-bold text-sm">
               <span>View Floor Plan</span>
+              <ArrowRight size={16} />
+            </button>
+            <button onClick={() => router.push("/restaurant-pos/reports")} className="w-full flex items-center justify-between bg-white/10 hover:bg-white/20 transition-colors px-4 py-3 rounded-xl font-bold text-sm">
+              <span>POS Reports</span>
               <ArrowRight size={16} />
             </button>
           </div>

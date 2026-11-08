@@ -204,6 +204,13 @@ export default function RetailPosDashboard() {
                   <span>Process Return</span>
                   <ArrowRight size={18} />
                 </button>
+                <button
+                  onClick={() => router.push("/retail-pos/reports")}
+                  className="flex w-full items-center justify-between rounded-2xl bg-white/10 p-4 font-bold transition-colors hover:bg-white/20"
+                >
+                  <span>POS Reports</span>
+                  <ArrowRight size={18} />
+                </button>
               </div>
             </div>
           </div>

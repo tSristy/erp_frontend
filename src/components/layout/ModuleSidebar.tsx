@@ -269,6 +269,51 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
           );
         }
 
+        if (
+          moduleRoute === "warranty-management" &&
+          !sidebarMenus.some((m) => m.path.includes("warranty-management/reports"))
+        ) {
+          sidebarMenus.push({
+            id: 999406,
+            code: "WARRANTY_REPORTS",
+            name: "Reports",
+            path: "/warranty-management/reports",
+            icon: "BarChart2",
+            displayOrder: 6,
+            parentId: null,
+          });
+        }
+
+        if (
+          moduleRoute === "restaurant-pos" &&
+          !sidebarMenus.some((m) => m.path.includes("restaurant-pos/reports"))
+        ) {
+          sidebarMenus.push({
+            id: 999501,
+            code: "RESTAURANT_POS_REPORTS",
+            name: "Reports",
+            path: "/restaurant-pos/reports",
+            icon: "BarChart2",
+            displayOrder: 99,
+            parentId: null,
+          });
+        }
+
+        if (
+          moduleRoute === "retail-pos" &&
+          !sidebarMenus.some((m) => m.path.includes("retail-pos/reports"))
+        ) {
+          sidebarMenus.push({
+            id: 999601,
+            code: "RETAIL_POS_REPORTS",
+            name: "Reports",
+            path: "/retail-pos/reports",
+            icon: "BarChart2",
+            displayOrder: 99,
+            parentId: null,
+          });
+        }
+
         setMenus(sidebarMenus);
       })
       .catch(err => console.error("Failed to load menus", err));

@@ -40,7 +40,9 @@ export function LedgerTable({ data, loading, title }: LedgerTableProps) {
                     className={`hover:bg-slate-50/50 transition-colors ${isOpeningOrClosing ? 'bg-blue-50/30 font-medium' : ''}`}
                   >
                     <td className="px-4 py-3 text-slate-600 whitespace-nowrap">{row.date}</td>
-                    <td className="px-4 py-3 text-slate-900 font-medium">{row.reference}</td>
+                    <td className="px-4 py-3 text-slate-900 font-medium">
+                      {row.reference ? row.reference.replace(/-null$/i, '') : '—'}
+                    </td>
                     <td className="px-4 py-3 text-slate-600">{row.description}</td>
                     <td className="px-4 py-3 text-right text-emerald-600/90">{formatCurrency(row.debit)}</td>
                     <td className="px-4 py-3 text-right text-rose-600/90">{formatCurrency(row.credit)}</td>
