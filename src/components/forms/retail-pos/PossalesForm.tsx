@@ -79,6 +79,30 @@ function synchronizeTotals(formData: RetailTransactionFormData): RetailTransacti
   };
 }
 
+const BANGLADESH_MOBILE_PATTERN = /^01[3-9]\d{8}$/;
+
+function normalizeBangladeshMobileInput(value: string) {
+  const digitsOnly = String(value || "").replace(/\D/g, "");
+  const localNumber = digitsOnly.startsWith("8801")
+    ? `0${digitsOnly.slice(3)}`
+    : digitsOnly;
+
+  return localNumber.slice(0, 11);
+}
+
+function getBangladeshMobileError(value: string) {
+  const normalized = String(value || "").trim();
+  if (!normalized) return "";
+
+  return BANGLADESH_MOBILE_PATTERN.test(normalized)
+    ? ""
+    : "Enter a valid 11-digit Bangladesh mobile number starting with 013-019 (e.g. 01712345678).";
+}
+
+function roundCurrency(value: number) {
+  return Math.round((Number(value || 0) + Number.EPSILON) * 100) / 100;
+}
+
 function formatCurrency(value: number) {
   return new Intl.NumberFormat("en-BD", {
     style: "currency",
@@ -334,6 +358,9 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
   }, [isEditMode, isViewMode]);
 
   const totals = calculateRetailSalesTotals(formData);
+  const contactNoError = getBangladeshMobileError(formData.walkInCustomerPhone);
+  const paymentDifference = roundCurrency(totals.paid - totals.total);
+  const hasPaymentMismatch = Math.abs(paymentDifference) > 0.009;
   const enabledProductCount = dependencies.products.filter((option) => !option.disabled).length;
 
   function updateForm<K extends keyof RetailTransactionFormData>(
@@ -539,6 +566,39 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
       setSaving(true);
       setErrorMessage("");
 
+      const mobileValidationError = getBangladeshMobileError(formData.walkInCustomerPhone);
+      if (mobileValidationError) {
+        setErrorMessage(`Contact No.: ${mobileValidationError}`);
+        return;
+      }
+
+      const currentTotals = calculateRetailSalesTotals(formData);
+      const currentPaymentDifference = roundCurrency(currentTotals.paid - currentTotals.total);
+
+      if (targetStatus === "COMPLETED" && Math.abs(currentPaymentDifference) > 0.009) {
+        if (currentPaymentDifference > 0) {
+          setErrorMessage(
+            `Payment total is ${formatCurrency(currentPaymentDifference)} higher than the Net Total. Reduce the payment or use "Full Amount" before completing the sale.`,
+          );
+        } else {
+          setErrorMessage(
+            `Payment is short by ${formatCurrency(Math.abs(currentPaymentDifference))}. Enter the full Net Total to complete the sale, or use "Save Advance Order" for a partial payment.`,
+          );
+        }
+        return;
+      }
+
+      if (
+        targetStatus === "PENDING" &&
+        formData.details.some((detail) => Boolean(detail.product)) &&
+        currentPaymentDifference > 0.009
+      ) {
+        setErrorMessage(
+          `Advance payment cannot exceed the Net Total. Reduce the payment by ${formatCurrency(currentPaymentDifference)}.`,
+        );
+        return;
+      }
+
       const loyaltyPaid = formData.payments
         .filter((p) => p.paymentMode === "LOYALTY_POINTS")
         .reduce((sum, p) => sum + Math.max(0, Number(p.amount || 0)), 0);
@@ -571,7 +631,10 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
       router.push("/retail-pos/possales");
       router.refresh();
     } catch (error) {
-      console.error("Failed to save POS sale:", error);
+      console.warn(
+        "Failed to save POS sale:",
+        error instanceof Error ? error.message : error,
+      );
       setErrorMessage(error instanceof Error ? error.message : "Failed to save POS sale.");
     } finally {
       setSaving(false);
@@ -796,12 +859,31 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
             </Field>
             <Field label="Contact No.">
               <input
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                maxLength={14}
+                pattern="01[3-9][0-9]{8}"
+                title="Enter an 11-digit Bangladesh mobile number starting with 013-019."
                 value={formData.walkInCustomerPhone}
                 disabled={isViewMode}
-                onChange={(event) => updateForm("walkInCustomerPhone", event.target.value)}
-                placeholder="Mobile number"
-                className="field-input"
+                aria-invalid={Boolean(contactNoError)}
+                onChange={(event) =>
+                  updateForm(
+                    "walkInCustomerPhone",
+                    normalizeBangladeshMobileInput(event.target.value),
+                  )
+                }
+                placeholder="01XXXXXXXXX"
+                className={`field-input ${contactNoError ? "field-input-error" : ""}`}
               />
+              {contactNoError ? (
+                <p className="mt-1.5 text-xs font-medium text-red-600">{contactNoError}</p>
+              ) : (
+                <p className="mt-1.5 text-xs text-slate-400">
+                  Bangladesh mobile format: 11 digits, starting with 013-019. +8801... paste is converted to 01... automatically.
+                </p>
+              )}
             </Field>
 
             <Field label="Transaction Type">
@@ -1147,6 +1229,38 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
               )}
             </div>
 
+            {hasPaymentMismatch && totals.total > 0 && !isViewMode && (
+              <div
+                className={`mb-4 flex flex-col gap-3 rounded-xl border px-4 py-3 text-sm md:flex-row md:items-center md:justify-between ${
+                  paymentDifference > 0
+                    ? "border-red-200 bg-red-50 text-red-700"
+                    : "border-amber-200 bg-amber-50 text-amber-800"
+                }`}
+              >
+                <div>
+                  <p className="font-bold">
+                    {paymentDifference > 0
+                      ? `Payment exceeds Net Total by ${formatCurrency(paymentDifference)}.`
+                      : `Payment is short by ${formatCurrency(Math.abs(paymentDifference))}.`}
+                  </p>
+                  <p className="mt-0.5 text-xs font-medium opacity-80">
+                    {paymentDifference > 0
+                      ? "Reduce the payment before completing or saving this sale."
+                      : "Complete Sale requires the full Net Total. Use Save Advance Order for a partial payment."}
+                  </p>
+                </div>
+                {formData.payments.length === 1 && (
+                  <button
+                    type="button"
+                    onClick={() => setFullPayment(formData.payments[0].id)}
+                    className="whitespace-nowrap rounded-lg border border-current bg-white/80 px-3 py-2 text-[11px] font-bold uppercase transition-colors hover:bg-white"
+                  >
+                    Set Full Amount
+                  </button>
+                )}
+              </div>
+            )}
+
             <div className="space-y-4">
               {formData.payments.map((payment, index) => (
                 <div key={payment.id} className="rounded-xl border border-slate-200 bg-slate-50/60 p-5">
@@ -1308,6 +1422,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                 value={formatCurrency(totals.due)}
                 danger={totals.due > 0.009}
               />
+              {paymentDifference > 0.009 && (
+                <SummaryRow
+                  label="Excess Payment"
+                  value={formatCurrency(paymentDifference)}
+                  danger
+                />
+              )}
             </div>
           </aside>
         </div>
@@ -1328,6 +1449,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
         :global(.field-input:focus) {
           border-color: rgb(37 99 235);
           box-shadow: 0 0 0 3px rgb(219 234 254 / 0.7);
+        }
+        :global(.field-input-error) {
+          border-color: rgb(252 165 165);
+        }
+        :global(.field-input-error:focus) {
+          border-color: rgb(220 38 38);
+          box-shadow: 0 0 0 3px rgb(254 226 226 / 0.8);
         }
         :global(.field-input:disabled) {
           cursor: not-allowed;

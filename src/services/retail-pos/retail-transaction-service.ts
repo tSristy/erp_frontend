@@ -796,17 +796,24 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
   if (!payments.length) throw new Error("Add at least one Payment.");
 
   const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
+  const paidCents = Math.round((paidAmount + Number.EPSILON) * 100);
+  const totalCents = Math.round((totals.total + Number.EPSILON) * 100);
+  const paymentDifference = (paidCents - totalCents) / 100;
 
-  if (isAdvanceOrder && !details.length && paidAmount <= 0) {
+  if (isAdvanceOrder && !details.length && paidCents <= 0) {
     throw new Error("Enter an advance payment amount greater than zero when saving without products.");
   }
 
-  if (!isAdvanceOrder && Math.abs(paidAmount - totals.total) > 0.009) {
+  if (!isAdvanceOrder && paidCents !== totalCents) {
+    const differenceText = paymentDifference > 0
+      ? `Payment exceeds the transaction total by ${paymentDifference.toFixed(2)}.`
+      : `Payment is short by ${Math.abs(paymentDifference).toFixed(2)}.`;
+
     throw new Error(
-      `Payment total (${paidAmount.toFixed(2)}) must match the transaction total (${totals.total.toFixed(2)}) to complete the sale, or click "Save as Advance Order".`,
+      `${differenceText} Payment total (${paidAmount.toFixed(2)}) must match the transaction total (${totals.total.toFixed(2)}) to complete the sale.`,
     );
   }
-  if (isAdvanceOrder && details.length > 0 && paidAmount > totals.total + 0.009) {
+  if (isAdvanceOrder && details.length > 0 && paidCents > totalCents) {
     throw new Error(
       `Advance payment (${paidAmount.toFixed(2)}) cannot exceed the transaction total (${totals.total.toFixed(2)}).`,
     );
