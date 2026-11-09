@@ -21,6 +21,9 @@ export interface RetailTransactionDetailFormData {
   variant?: string;
   variantId?: string;
   variantSku?: string;
+  isBatchManaged?: boolean;
+  batchId?: string;
+  batchNo?: string;
   isSerialManaged?: boolean;
   serialNumbers?: string[];
   serialNo?: string;
@@ -94,6 +97,7 @@ export interface RetailProductOption extends InventorySelectOption {
   price?: number;
   sku?: string;
   productType?: string;
+  isBatchManaged?: boolean;
   isSerialManaged?: boolean;
   disabled?: boolean;
 }
@@ -148,6 +152,9 @@ export interface RetailTransactionDetailPayload {
   variant?: { id: number };
   variantId?: number;
   variantSku?: string;
+  batch?: { id: number };
+  batchId?: number;
+  batchNo?: string;
   serialNumbers?: string[];
   serialNo?: string;
   serialNumber?: string;

@@ -46,6 +46,9 @@ export function createRetailDetail(id: number): RetailTransactionDetailFormData 
     variant: "",
     variantId: "",
     variantSku: "",
+    isBatchManaged: false,
+    batchId: "",
+    batchNo: "",
     isSerialManaged: false,
     serialNumbers: [],
     serialNo: "",
@@ -385,6 +388,20 @@ function mapDetail(record: unknown, index = 0): RetailTransactionDetailFormData 
   const serialNumbers = rawSerialNumbers.length
     ? rawSerialNumbers.map((s) => String(s).trim()).filter(Boolean)
     : (serialNo ? [serialNo] : []);
+  const batch = item.batch ?? item.batchId;
+  const batchId = readEntityValue(batch, ["id"]) || (item.batchId ? String(item.batchId) : "");
+  const batchNo = toStringValue(
+    item.batchNo ?? (batch && typeof batch === "object" ? (batch as UnknownRecord).batchNo : ""),
+  );
+  const isBatchManaged = Boolean(
+    item.isBatchManaged ??
+      item.batchManaged ??
+      (product && typeof product === "object"
+        ? (product as UnknownRecord).isBatchManaged ??
+          (product as UnknownRecord).batchManaged
+        : false) ??
+      Boolean(batchId || batchNo),
+  );
   const isSerialManaged = Boolean(
     item.isSerialManaged ??
       item.serialManaged ??
@@ -417,6 +434,9 @@ function mapDetail(record: unknown, index = 0): RetailTransactionDetailFormData 
     variant: variantId,
     variantId,
     variantSku,
+    isBatchManaged,
+    batchId,
+    batchNo,
     isSerialManaged,
     serialNumbers,
     serialNo: serialNo || serialNumbers[0] || "",
@@ -748,6 +768,8 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
       ? detail.serialNumbers.map((s) => String(s).trim()).filter(Boolean)
       : (detail.serialNo ? [String(detail.serialNo).trim()] : []);
     const serialNo = serialNumbers[0] || toOptionalString(detail.serialNo);
+    const batchId = toOptionalNumber(detail.batchId);
+    const batchNo = toOptionalString(detail.batchNo);
 
     return cleanPayload({
       id: detail.apiId,
@@ -756,6 +778,9 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
       variant: variantReference,
       variantId,
       variantSku: toOptionalString(detail.variantSku),
+      batch: batchId ? { id: batchId } : undefined,
+      batchId,
+      batchNo,
       serialNumbers: serialNumbers.length ? serialNumbers : undefined,
       serialNo,
       serialNumber: serialNo,
@@ -898,6 +923,9 @@ export function createRetailReturnFromSale(
       variant: detail.variant,
       variantId: detail.variantId,
       variantSku: detail.variantSku,
+      isBatchManaged: detail.isBatchManaged,
+      batchId: detail.batchId,
+      batchNo: detail.batchNo,
       isSerialManaged: detail.isSerialManaged,
       serialNumbers: detail.serialNumbers ? [...detail.serialNumbers] : [],
       serialNo: detail.serialNo || "",
@@ -1054,6 +1082,13 @@ export function buildRetailReturnPayload(
       );
     }
 
+    const serialNumbers = Array.isArray(detail.serialNumbers)
+      ? detail.serialNumbers.map((s) => String(s).trim()).filter(Boolean).slice(0, Math.max(1, Math.floor(quantity)))
+      : (detail.serialNo ? [String(detail.serialNo).trim()] : []);
+    const serialNo = serialNumbers[0] || toOptionalString(detail.serialNo);
+    const batchId = toOptionalNumber(detail.batchId);
+    const batchNo = toOptionalString(detail.batchNo);
+
     return cleanPayload({
       id: detail.apiId,
       sourceDetailId,
@@ -1065,6 +1100,12 @@ export function buildRetailReturnPayload(
       productId,
       variant: variantReference,
       variantId,
+      batch: batchId ? { id: batchId } : undefined,
+      batchId,
+      batchNo,
+      serialNumbers: serialNumbers.length ? serialNumbers : undefined,
+      serialNo,
+      serialNumber: serialNo,
       quantity,
       qty: quantity,
       unitPrice,
@@ -1211,6 +1252,10 @@ export async function fetchRetailSalesDependencies(): Promise<RetailSalesDepende
       price: toNumberValue(product.price),
       sku: product.sku,
       productType: product.productType,
+      isBatchManaged: Boolean(
+        (product as unknown as Record<string, unknown>).isBatchManaged ??
+          (product as unknown as Record<string, unknown>).batchManaged,
+      ),
       isSerialManaged: Boolean(product.isSerialManaged),
       disabled,
     };

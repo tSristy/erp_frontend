@@ -11,6 +11,7 @@ import { getCurrentStockSerialNo } from "@/services/inventory/inventory-report-s
 import { fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
 import { getLoyaltyProfileByCustomerId } from "@/services/sales-crm/loyalty-service";
 import type { LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
+import { api } from "@/utils/api.service";
 
 function formatVariantOptions(variants: any[]) {
   return (variants || []).map((v: any) => {
@@ -120,6 +121,8 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
   const [formData, setFormData] = useState<RetailTransactionFormData>(cloneEmptyFormData());
   const [dependencies, setDependencies] = useState<RetailSalesDependencies>(emptyDependencies);
   const [variantsMap, setVariantsMap] = useState<Record<string, { value: string; label: string; sku?: string }[]>>({});
+  const [batchManagedMap, setBatchManagedMap] = useState<Record<string, boolean>>({});
+  const [batchesByProductMap, setBatchesByProductMap] = useState<Record<string, { id: string; batchNo: string; expiryDate?: string }[]>>({});
   const [serialManagedMap, setSerialManagedMap] = useState<Record<string, boolean>>({});
   const [stockSerialsMap, setStockSerialsMap] = useState<Record<string, string[]>>({});
   const [serialInputMap, setSerialInputMap] = useState<Record<number, string>>({});
@@ -161,6 +164,31 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
     }
   };
 
+  const loadBatches = async () => {
+    try {
+      const res = await api.get("/api/v1/inventory/batches", { params: { page: 0, size: 500 } });
+      const items = res.data?.content || res.data || [];
+      const map: Record<string, { id: string; batchNo: string; expiryDate?: string }[]> = {};
+      if (Array.isArray(items)) {
+        for (const b of items) {
+          if (b.active === false) continue;
+          const pid = String(b.product?.id ?? b.productId ?? "");
+          const batchNo = String(b.batchNo ?? "").trim();
+          if (!pid || !batchNo) continue;
+          if (!map[pid]) map[pid] = [];
+          map[pid].push({
+            id: String(b.id),
+            batchNo,
+            expiryDate: b.expiryDate ? String(b.expiryDate).slice(0, 10) : undefined,
+          });
+        }
+      }
+      setBatchesByProductMap(map);
+    } catch {
+      // Ignore batch lookup errors
+    }
+  };
+
   const loadVariantsForProducts = async (productIds: string[]) => {
     const validIds = Array.from(new Set(productIds.filter(Boolean)));
     if (validIds.length === 0) return;
@@ -171,9 +199,10 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
             const prod = await getProductById(productId);
             const opts = prod?.variants && prod.variants.length > 0 ? formatVariantOptions(prod.variants) : [];
             const isSerial = Boolean(prod?.isSerialManaged);
-            return { productId, opts, isSerialManaged: isSerial };
+            const isBatch = Boolean(prod?.isBatchManaged);
+            return { productId, opts, isSerialManaged: isSerial, isBatchManaged: isBatch };
           } catch {
-            return { productId, opts: [], isSerialManaged: false };
+            return { productId, opts: [], isSerialManaged: false, isBatchManaged: false };
           }
         })
       );
@@ -191,6 +220,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
         }
         return next;
       });
+      setBatchManagedMap((prev) => {
+        const next = { ...prev };
+        for (const { productId, isBatchManaged } of results) {
+          next[productId] = isBatchManaged;
+        }
+        return next;
+      });
     } catch (err) {
       console.error("Failed to load variants for products", productIds, err);
     }
@@ -199,6 +235,16 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
   const loadVariantsForProduct = (productId: string) => {
     if (!productId) return;
     void loadVariantsForProducts([productId]);
+  };
+
+  const isDetailBatchManaged = (detail: RetailTransactionDetailFormData) => {
+    if (detail.isBatchManaged) return true;
+    if (detail.product && batchManagedMap[detail.product]) return true;
+    const option = dependencies.products.find((p) => p.value === detail.product);
+    if (option?.isBatchManaged) return true;
+    if (detail.batchId || detail.batchNo) return true;
+    if (detail.product && (batchesByProductMap[detail.product]?.length || 0) > 0) return true;
+    return false;
   };
 
   const isDetailSerialManaged = (detail: RetailTransactionDetailFormData) => {
@@ -293,6 +339,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
           recordPromise,
           fetchPaymentReceipts({ limit: 500 }).catch(() => ({ data: [] })),
         ]);
+        void loadBatches();
 
         const pids = Array.from(
           new Set((loadedRecord.details || []).map((d) => String(d.product)).filter(Boolean))
@@ -393,6 +440,9 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
           }
           const option = dependencies.products.find((product) => product.value === productValue);
           const isSerial = Boolean(option?.isSerialManaged || serialManagedMap[productValue]);
+          const isBatch = Boolean(option?.isBatchManaged || batchManagedMap[productValue]);
+          const productBatches = batchesByProductMap[productValue] || [];
+          const defaultBatch = productBatches[0];
           return {
             ...detail,
             product: productValue,
@@ -401,6 +451,9 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
             variant: "",
             variantId: "",
             variantSku: "",
+            isBatchManaged: isBatch,
+            batchId: defaultBatch?.id || "",
+            batchNo: defaultBatch?.batchNo || "",
             isSerialManaged: isSerial,
             serialNumbers: [],
             serialNo: "",
@@ -1019,6 +1072,71 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                       </Field>
                     </div>
                   </div>
+
+                  {isDetailBatchManaged(detail) && (
+                    <div className="mt-4 rounded-xl border border-emerald-100 bg-emerald-50/40 p-4">
+                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Package size={15} className="text-emerald-600" />
+                          <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
+                            Batch Tracking
+                          </span>
+                          <span className="text-[11px] font-medium text-slate-500">
+                            (Batch Managed Product — auto FEFO if left blank)
+                          </span>
+                        </div>
+                        {detail.batchNo && (
+                          <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                            Batch: {detail.batchNo}
+                          </span>
+                        )}
+                      </div>
+                      <div className="grid grid-cols-1 gap-3 md:grid-cols-12">
+                        {(batchesByProductMap[detail.product]?.length || 0) > 0 && (
+                          <div className="md:col-span-6">
+                            <SearchableSelect
+                              value={detail.batchId || ""}
+                              disabled={isViewMode}
+                              onChange={(e) => {
+                                const selectedId = e.target.value;
+                                const matched = (batchesByProductMap[detail.product] || []).find(
+                                  (b) => b.id === selectedId,
+                                );
+                                updateDetail(detail.id, "batchId", selectedId);
+                                if (matched) {
+                                  updateDetail(detail.id, "batchNo", matched.batchNo);
+                                }
+                              }}
+                              className="field-input text-xs"
+                            >
+                              <option value="">Auto-select Batch (FEFO) or choose batch...</option>
+                              {(batchesByProductMap[detail.product] || []).map((b) => (
+                                <option key={b.id} value={b.id}>
+                                  {b.batchNo}{b.expiryDate ? ` (Exp: ${b.expiryDate})` : ""}
+                                </option>
+                              ))}
+                            </SearchableSelect>
+                          </div>
+                        )}
+                        <div
+                          className={
+                            (batchesByProductMap[detail.product]?.length || 0) > 0
+                              ? "md:col-span-6"
+                              : "md:col-span-12"
+                          }
+                        >
+                          <input
+                            type="text"
+                            value={detail.batchNo || ""}
+                            disabled={isViewMode}
+                            onChange={(e) => updateDetail(detail.id, "batchNo", e.target.value)}
+                            placeholder="Enter or scan Batch No (optional — defaults to FEFO)..."
+                            className="field-input text-xs"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
 
                   {isDetailSerialManaged(detail) && (
                     <div className="mt-4 rounded-xl border border-blue-100 bg-blue-50/40 p-4">
