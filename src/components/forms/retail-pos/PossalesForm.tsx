@@ -1,5 +1,6 @@
 "use client";
 import SearchableSelect from "@/components/ui/SearchableSelect";
+import NumericInput from "@/components/ui/NumericInput";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -113,6 +114,12 @@ function formatCurrency(value: number) {
   }).format(Number.isFinite(value) ? value : 0);
 }
 
+function getLocalToday() {
+  const now = new Date();
+  const offsetMs = now.getTimezoneOffset() * 60_000;
+  return new Date(now.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
 export default function PossalesForm({ mode, id }: PossalesFormProps) {
   const router = useRouter();
   const isViewMode = mode === "view";
@@ -133,6 +140,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [financialPreviewMode, setFinancialPreviewMode] = useState(true);
+  const [exchangeAmount, setExchangeAmount] = useState(0);
 
   const loadStockSerials = async (warehouseId?: string) => {
     if (!warehouseId) {
@@ -406,9 +414,25 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
   const totals = calculateRetailSalesTotals(formData);
   const contactNoError = getBangladeshMobileError(formData.walkInCustomerPhone);
-  const paymentDifference = roundCurrency(totals.paid - totals.total);
+  const balance = roundCurrency(totals.total - totals.paid);
+  const paymentDifference = roundCurrency(-balance);
   const hasPaymentMismatch = Math.abs(paymentDifference) > 0.009;
+  const totalCashTendered = roundCurrency(
+    formData.payments
+      .filter((payment) => String(payment.paymentMode).toUpperCase() === "CASH")
+      .reduce((sum, payment) => sum + Math.max(0, Number(payment.amount) || 0), 0),
+  );
+  const canReturnCashChange = paymentDifference > 0.009 && totalCashTendered + 0.009 >= paymentDifference;
+  const today = getLocalToday();
   const enabledProductCount = dependencies.products.filter((option) => !option.disabled).length;
+
+  useEffect(() => {
+    if (paymentDifference > 0.009) {
+      setExchangeAmount(paymentDifference);
+    } else {
+      setExchangeAmount(0);
+    }
+  }, [paymentDifference]);
 
   function updateForm<K extends keyof RetailTransactionFormData>(
     key: K,
@@ -603,10 +627,16 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
     setFinancialPreviewMode(true);
     setFormData((previous) => {
       const previewTotal = calculateRetailSalesTotals(previous).total;
+      const otherPayments = previous.payments.reduce(
+        (sum, payment) =>
+          payment.id === paymentId ? sum : sum + Math.max(0, Number(payment.amount) || 0),
+        0,
+      );
+      const remainingAmount = roundCurrency(Math.max(0, previewTotal - otherPayments));
       return synchronizeTotals({
         ...previous,
         payments: previous.payments.map((payment) =>
-          payment.id === paymentId ? { ...payment, amount: previewTotal } : payment,
+          payment.id === paymentId ? { ...payment, amount: remainingAmount } : payment,
         ),
       });
     });
@@ -625,20 +655,39 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
         return;
       }
 
+      if (formData.transactionDate > getLocalToday()) {
+        setErrorMessage("Sales transaction date cannot be in the future. Use today or a backdated date.");
+        return;
+      }
+
       const currentTotals = calculateRetailSalesTotals(formData);
       const currentPaymentDifference = roundCurrency(currentTotals.paid - currentTotals.total);
 
-      if (targetStatus === "COMPLETED" && Math.abs(currentPaymentDifference) > 0.009) {
-        if (currentPaymentDifference > 0) {
-          setErrorMessage(
-            `Payment total is ${formatCurrency(currentPaymentDifference)} higher than the Net Total. Reduce the payment or use "Full Amount" before completing the sale.`,
-          );
-        } else {
-          setErrorMessage(
-            `Payment is short by ${formatCurrency(Math.abs(currentPaymentDifference))}. Enter the full Net Total to complete the sale, or use "Save Advance Order" for a partial payment.`,
-          );
-        }
+      if (targetStatus === "COMPLETED" && currentPaymentDifference < -0.009) {
+        setErrorMessage(
+          `Payment is short by ${formatCurrency(Math.abs(currentPaymentDifference))}. Enter the full Net Total to complete the sale, or use "Save Advance Order" for a partial payment.`,
+        );
         return;
+      }
+
+      if (targetStatus === "COMPLETED" && currentPaymentDifference > 0.009) {
+        const cashTendered = formData.payments
+          .filter((payment) => String(payment.paymentMode).toUpperCase() === "CASH")
+          .reduce((sum, payment) => sum + Math.max(0, Number(payment.amount) || 0), 0);
+
+        if (cashTendered + 0.009 < currentPaymentDifference) {
+          setErrorMessage(
+            `Excess payment ${formatCurrency(currentPaymentDifference)} can only be returned as cash change. Add enough CASH tender or reduce the non-cash payment.`,
+          );
+          return;
+        }
+
+        if (Math.abs(roundCurrency(exchangeAmount) - currentPaymentDifference) > 0.009) {
+          setErrorMessage(
+            `Change / Exchange must equal ${formatCurrency(currentPaymentDifference)} before completing the sale.`,
+          );
+          return;
+        }
       }
 
       if (
@@ -817,6 +866,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
               <input
                 type="date"
                 value={formData.transactionDate}
+                max={today}
                 disabled={isViewMode}
                 onChange={(event) => updateForm("transactionDate", event.target.value)}
                 className="field-input"
@@ -1046,13 +1096,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
                     <div className={shouldShowVariant ? "md:col-span-2" : "md:col-span-3"}>
                       <Field label="Quantity" required>
-                        <input
-                          type="number"
-                          min="0.000001"
-                          step="any"
+                        <NumericInput
+                          min={0}
                           value={detail.quantity}
                           disabled={isViewMode}
-                          onChange={(event) => updateDetail(detail.id, "quantity", Number(event.target.value))}
+                          allowDecimal
+                          maxDecimals={6}
+                          onValueChange={(value) => updateDetail(detail.id, "quantity", value)}
                           className="field-input"
                         />
                       </Field>
@@ -1060,13 +1110,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
                     <div className={shouldShowVariant ? "md:col-span-2" : "md:col-span-3"}>
                       <Field label="Unit Price" required>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
+                        <NumericInput
+                          min={0}
                           value={detail.unitPrice}
                           disabled={isViewMode}
-                          onChange={(event) => updateDetail(detail.id, "unitPrice", Number(event.target.value))}
+                          allowDecimal
+                          maxDecimals={2}
+                          onValueChange={(value) => updateDetail(detail.id, "unitPrice", value)}
                           className="field-input"
                         />
                       </Field>
@@ -1221,10 +1271,12 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                                 <div className={availableStockSerials.length > 0 ? "md:col-span-7" : "md:col-span-12"}>
                                   <div className="flex gap-2">
                                     <div className="relative flex-1">
-                                      <Barcode
-                                        size={16}
-                                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"
-                                      />
+                                      <span
+                                        className="pointer-events-none absolute inset-y-px left-px z-10 flex w-10 items-center justify-center rounded-l-[0.7rem] border-r border-slate-200 bg-slate-50"
+                                        aria-hidden="true"
+                                      >
+                                        <Barcode size={16} className="text-slate-400" />
+                                      </span>
                                       <input
                                         type="text"
                                         value={serialInputMap[detail.id] || ""}
@@ -1238,7 +1290,8 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                                           }
                                         }}
                                         placeholder="Scan or type serial number and press Enter..."
-                                        className="field-input pl-9 text-xs"
+                                        className="field-input text-xs"
+                                        style={{ paddingLeft: "3rem" }}
                                       />
                                     </div>
                                     <button
@@ -1287,14 +1340,14 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                             placeholder="Discount name"
                             className="field-input"
                           />
-                          <input
-                            type="number"
-                            min="0"
-                            step="0.01"
+                          <NumericInput
+                            min={0}
                             value={discount.discountAmount}
                             disabled={isViewMode}
-                            onChange={(event) =>
-                              updateDiscount(detail.id, discount.id, "discountAmount", Number(event.target.value))
+                            allowDecimal
+                            maxDecimals={2}
+                            onValueChange={(value) =>
+                              updateDiscount(detail.id, discount.id, "discountAmount", value)
                             }
                             placeholder="Amount"
                             className="field-input"
@@ -1333,7 +1386,7 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                 <CreditCard size={20} className="text-accent-blue" />
                 <div>
                   <h2 className="text-sm font-bold uppercase text-slate-800">Payments</h2>
-                  <p className="text-xs text-slate-500">Payment total must equal the completed sale total.</p>
+                  <p className="text-xs text-slate-500">Match the Net Total, or accept CASH over-tender and return the negative balance as change.</p>
                 </div>
               </div>
               {!isViewMode && (
@@ -1351,19 +1404,21 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
               <div
                 className={`mb-4 flex flex-col gap-3 rounded-xl border px-4 py-3 text-sm md:flex-row md:items-center md:justify-between ${
                   paymentDifference > 0
-                    ? "border-red-200 bg-red-50 text-red-700"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800"
                     : "border-amber-200 bg-amber-50 text-amber-800"
                 }`}
               >
                 <div>
                   <p className="font-bold">
                     {paymentDifference > 0
-                      ? `Payment exceeds Net Total by ${formatCurrency(paymentDifference)}.`
+                      ? `Cash change due: ${formatCurrency(paymentDifference)}.`
                       : `Payment is short by ${formatCurrency(Math.abs(paymentDifference))}.`}
                   </p>
                   <p className="mt-0.5 text-xs font-medium opacity-80">
                     {paymentDifference > 0
-                      ? "Reduce the payment before completing or saving this sale."
+                      ? canReturnCashChange
+                        ? "The negative balance is the amount to return to the customer. Confirm it in Change / Exchange before completing the sale."
+                        : "Excess non-cash payment cannot be returned as change. Add enough CASH tender or reduce the payment."
                       : "Complete Sale requires the full Net Total. Use Save Advance Order for a partial payment."}
                   </p>
                 </div>
@@ -1412,13 +1467,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
 
                     <Field label="Amount" required>
                       <div className="flex gap-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
+                        <NumericInput
+                          min={0}
                           value={payment.amount}
                           disabled={isViewMode}
-                          onChange={(event) => updatePayment(payment.id, "amount", Number(event.target.value))}
+                          allowDecimal
+                          maxDecimals={2}
+                          onValueChange={(value) => updatePayment(payment.id, "amount", value)}
                           className="field-input"
                         />
                         {!isViewMode && (
@@ -1521,13 +1576,13 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
               <SummaryRow label="Subtotal" value={formatCurrency(totals.subtotal)} />
               <div>
                 <label className="mb-2 block text-xs font-bold uppercase text-slate-500">Global Discount</label>
-                <input
-                  type="number"
-                  min="0"
-                  step="0.01"
+                <NumericInput
+                  min={0}
                   value={formData.discountAmount}
                   disabled={isViewMode}
-                  onChange={(event) => updateForm("discountAmount", Number(event.target.value))}
+                  allowDecimal
+                  maxDecimals={2}
+                  onValueChange={(value) => updateForm("discountAmount", value)}
                   className="field-input text-right"
                 />
               </div>
@@ -1537,15 +1592,29 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
               <SummaryRow label="Paid" value={formatCurrency(totals.paid)} />
               <SummaryRow
                 label="Balance"
-                value={formatCurrency(totals.due)}
-                danger={totals.due > 0.009}
+                value={formatCurrency(balance)}
+                danger={balance > 0.009}
               />
               {paymentDifference > 0.009 && (
-                <SummaryRow
-                  label="Excess Payment"
-                  value={formatCurrency(paymentDifference)}
-                  danger
-                />
+                <div className={`rounded-xl border p-3 ${canReturnCashChange ? "border-emerald-200 bg-emerald-50/70" : "border-red-200 bg-red-50/70"}`}>
+                  <label className="mb-2 block text-xs font-bold uppercase text-slate-600">
+                    Change / Exchange
+                  </label>
+                  <NumericInput
+                    min={0}
+                    value={exchangeAmount}
+                    disabled={isViewMode || !canReturnCashChange}
+                    allowDecimal
+                    maxDecimals={2}
+                    onValueChange={(value) => setExchangeAmount(roundCurrency(value))}
+                    className="field-input text-right font-bold"
+                  />
+                  <p className={`mt-2 text-[11px] font-medium ${canReturnCashChange ? "text-emerald-700" : "text-red-600"}`}>
+                    {canReturnCashChange
+                      ? `Return exactly ${formatCurrency(paymentDifference)} to the customer.`
+                      : "Change can only be returned from CASH tender."}
+                  </p>
+                </div>
               )}
             </div>
           </aside>

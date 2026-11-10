@@ -106,8 +106,8 @@ const reportOptions: Array<{
   },
   {
     id: "returns",
-    label: "POS Returns Register",
-    title: "POS Returns Register Report",
+    label: "Return & Refund Register",
+    title: "POS Return & Refund Report",
   },
 ];
 
@@ -585,6 +585,9 @@ export default function RetailPosReportsPage() {
             : "—"),
         customerName: tx.customerName || "Walk-in Customer",
         warehouseName: tx.warehouseName || "—",
+        itemCount: Number(tx.itemCount || 0),
+        returnQty: Number(tx.returnQty || 0),
+        createdBy: tx.createdBy || "—",
         status: tx.status || "COMPLETED",
         refundAmount: Number(tx.totalAmount || 0),
       }));
@@ -602,6 +605,15 @@ export default function RetailPosReportsPage() {
       ),
     );
   }, [rows, searchTerm]);
+
+  const returnSummary = useMemo(() => {
+    if (activeTab !== "returns") return null;
+    return {
+      returnsCount: rows.length,
+      returnedQty: rows.reduce((sum, row) => sum + Number(row.returnQty || 0), 0),
+      refundAmount: rows.reduce((sum, row) => sum + Number(row.refundAmount || 0), 0),
+    };
+  }, [activeTab, rows]);
 
   const paginatedData = useMemo(() => {
     const startIndex = (currentPage - 1) * itemsPerPage;
@@ -670,6 +682,9 @@ export default function RetailPosReportsPage() {
       { header: "Original Sale Ref", key: "referenceTransactionNo", render: (r) => formatCellValue("referenceTransactionNo", r.referenceTransactionNo) },
       { header: "Customer", key: "customerName", render: (r) => formatCellValue("customerName", r.customerName) },
       { header: "Outlet / Warehouse", key: "warehouseName", render: (r) => formatCellValue("warehouseName", r.warehouseName) },
+      { header: "Items", key: "itemCount", render: (r) => formatCellValue("itemCount", r.itemCount) },
+      { header: "Return Qty", key: "returnQty", render: (r) => <span className="font-semibold text-slate-900">{formatCellValue("returnQty", r.returnQty)}</span> },
+      { header: "Created By", key: "createdBy", render: (r) => formatCellValue("createdBy", r.createdBy) },
       { header: "Status", key: "status", render: (r) => formatCellValue("status", r.status) },
       { header: "Refund Amount", key: "refundAmount", render: (r) => <span className="font-semibold text-rose-700">{formatCellValue("refundAmount", r.refundAmount)}</span> },
     ];
@@ -811,6 +826,23 @@ export default function RetailPosReportsPage() {
             </div>
           </div>
         </div>
+
+        {activeTab === "returns" && returnSummary && (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Return Transactions</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{returnSummary.returnsCount}</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Returned Quantity</p>
+              <p className="mt-1 text-2xl font-bold text-slate-900">{formatCellValue("returnQty", returnSummary.returnedQty)}</p>
+            </div>
+            <div className="rounded-xl border border-rose-100 bg-rose-50/60 p-4 shadow-sm">
+              <p className="text-[10px] font-bold uppercase tracking-wider text-rose-500">Refund Amount</p>
+              <p className="mt-1 text-2xl font-bold text-rose-700">{formatCellValue("refundAmount", returnSummary.refundAmount)}</p>
+            </div>
+          </div>
+        )}
 
         <ListToolbar
           searchValue={searchTerm}

@@ -50,6 +50,7 @@ export interface RetailTransactionFormData {
   transactionDate: string;
   referenceTransactionId?: string;
   referenceTransactionNo?: string;
+  referenceTransactionDate?: string;
   customer: string;
   customerName?: string;
   customerCode?: string;
@@ -75,6 +76,7 @@ export interface RetailTransactionRecord {
   transactionDate: string;
   referenceTransactionId?: string;
   referenceTransactionNo?: string;
+  referenceTransactionDate?: string;
   customerId?: string;
   customerName: string;
   warehouseId?: string;
@@ -86,6 +88,9 @@ export interface RetailTransactionRecord {
   paidAmount: number;
   dueAmount: number;
   itemCount: number;
+  returnQty?: number;
+  createdBy?: string;
+  createdAt?: string;
 }
 
 export interface RetailTransactionListResponse<T> {
@@ -125,6 +130,7 @@ export interface RetailReferenceSaleOption extends InventorySelectOption {
   warehouseName: string;
   totalAmount?: number;
   status: string;
+  transactionDate?: string;
   disabled?: boolean;
 }
 

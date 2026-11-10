@@ -65,6 +65,22 @@ const columns: Column<RetailTransactionRecord>[] = [
     ),
   },
   {
+    header: "Return Qty",
+    key: "returnQty",
+    render: (record) => (
+      <span className="font-semibold text-slate-700">
+        {formatQuantity(record.returnQty)}
+      </span>
+    ),
+  },
+  {
+    header: "Created By",
+    key: "createdBy",
+    render: (record) => (
+      <span className="text-slate-600">{formatValue(record.createdBy)}</span>
+    ),
+  },
+  {
     header: "Status",
     key: "status",
     render: (record) => (
@@ -108,6 +124,13 @@ function formatCurrency(value: number | undefined) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value ?? 0);
+}
+
+function formatQuantity(value: number | undefined) {
+  const numeric = Number(value ?? 0);
+  return Number.isInteger(numeric)
+    ? String(numeric)
+    : numeric.toLocaleString("en-BD", { maximumFractionDigits: 6 });
 }
 
 function getStatusVariant(status: string) {

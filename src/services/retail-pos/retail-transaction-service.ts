@@ -68,9 +68,14 @@ export function createRetailPayment(id: number): RetailTransactionPaymentFormDat
   };
 }
 
+function getLocalDateInputValue(date = new Date()) {
+  const offsetMs = date.getTimezoneOffset() * 60_000;
+  return new Date(date.getTime() - offsetMs).toISOString().slice(0, 10);
+}
+
 export const emptyRetailSalesFormData: RetailTransactionFormData = {
   transactionNo: "",
-  transactionDate: new Date().toISOString().slice(0, 10),
+  transactionDate: getLocalDateInputValue(),
   customer: WALK_IN_CUSTOMER,
   customerName: "Walk-in Customer",
   walkInCustomerName: "Walk-in Customer",
@@ -89,7 +94,7 @@ export const emptyRetailSalesFormData: RetailTransactionFormData = {
 
 export const emptyRetailReturnFormData: RetailTransactionFormData = {
   transactionNo: "",
-  transactionDate: new Date().toISOString().slice(0, 10),
+  transactionDate: getLocalDateInputValue(),
   referenceTransactionId: "",
   referenceTransactionNo: "",
   customer: WALK_IN_CUSTOMER,
@@ -230,6 +235,30 @@ function readEntityLabel(value: unknown, fallback = "") {
   }
 
   return String(value);
+}
+
+function readCreatedBy(item: UnknownRecord) {
+  const creator =
+    item.createdBy ??
+    item.createdUser ??
+    item.createdByUser ??
+    item.creator ??
+    item.createdByName ??
+    item.createdByUsername;
+
+  if (creator && typeof creator === "object") {
+    const creatorRecord = creator as UnknownRecord;
+    return toStringValue(
+      creatorRecord.name ??
+        creatorRecord.fullName ??
+        creatorRecord.username ??
+        creatorRecord.email ??
+        creatorRecord.code ??
+        creatorRecord.id,
+    );
+  }
+
+  return toOptionalString(creator);
 }
 
 function readCollection(record: UnknownRecord, keys: string[]) {
@@ -443,7 +472,10 @@ function mapDetail(record: unknown, index = 0): RetailTransactionDetailFormData 
     quantity,
     soldQuantity: soldQuantity || undefined,
     alreadyReturnedQuantity: alreadyReturnedQuantity || undefined,
-    availableQuantity: availableQuantity || soldQuantity || undefined,
+    availableQuantity:
+      soldQuantity > 0 || alreadyReturnedQuantity > 0
+        ? availableQuantity
+        : undefined,
     unitPrice,
     discounts,
     lineTotal: explicitLineTotal !== undefined ? explicitLineTotal : calculatedLineTotal,
@@ -580,6 +612,9 @@ export function mapRetailTransactionRecord(record: unknown, index = 0): RetailTr
       toOptionalString(
         item.referenceTransactionNo ?? item.originalTransactionNo ?? item.referenceSaleNo,
       ),
+    referenceTransactionDate:
+      readEntityValue(referenceTransaction, ["transactionDate", "date", "createdAt"]) ||
+      toOptionalString(item.referenceTransactionDate ?? item.originalTransactionDate),
     customerId: readEntityValue(customer ?? item.customerId, ["id"]),
     customerName: customerLabel || "Walk-in Customer",
     warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
@@ -591,6 +626,12 @@ export function mapRetailTransactionRecord(record: unknown, index = 0): RetailTr
     paidAmount,
     dueAmount,
     itemCount: details.length,
+    returnQty:
+      transactionType === "RETURN"
+        ? details.reduce((sum, detail) => sum + Math.max(0, toNumberValue(detail.quantity)), 0)
+        : undefined,
+    createdBy: readCreatedBy(item),
+    createdAt: toOptionalString(item.createdAt ?? item.createdDate ?? item.creationDate),
   };
 }
 
@@ -692,6 +733,9 @@ export function mapRetailTransactionToFormData(record: unknown): RetailTransacti
       toStringValue(
         item.referenceTransactionNo ?? item.originalTransactionNo ?? item.referenceSaleNo,
       ),
+    referenceTransactionDate:
+      readEntityValue(referenceTransaction, ["transactionDate", "date", "createdAt"]) ||
+      toStringValue(item.referenceTransactionDate ?? item.originalTransactionDate),
     customer: customerId,
     customerName: customerLabel || rawCustomerName || "Walk-in Customer",
     customerCode: readEntityValue(customer, ["code"]),
@@ -715,6 +759,11 @@ export function mapRetailTransactionToFormData(record: unknown): RetailTransacti
 export function buildRetailSalesPayload(formData: RetailTransactionFormData): RetailTransactionPayload {
   if (!formData.transactionDate) {
     throw new Error("Transaction date is required.");
+  }
+
+  const today = getLocalDateInputValue();
+  if (formData.transactionDate > today) {
+    throw new Error("Sales transaction date cannot be in the future. Use today or a backdated date.");
   }
 
   const warehouseId = toOptionalNumber(formData.warehouse);
@@ -804,7 +853,7 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     throw new Error("Global discount cannot exceed the subtotal.");
   }
 
-  const payments = formData.payments.map((payment, index) => {
+  let payments = formData.payments.map((payment, index) => {
     const amount = toNumberValue(payment.amount);
     if (!payment.paymentMode) throw new Error(`Select a Payment Mode for payment ${index + 1}.`);
     if (amount < 0) throw new Error(`Payment amount cannot be negative for payment ${index + 1}.`);
@@ -820,27 +869,58 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
 
   if (!payments.length) throw new Error("Add at least one Payment.");
 
-  const paidAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
-  const paidCents = Math.round((paidAmount + Number.EPSILON) * 100);
+  const tenderedAmount = payments.reduce((sum, payment) => sum + payment.amount, 0);
+  const tenderedCents = Math.round((tenderedAmount + Number.EPSILON) * 100);
   const totalCents = Math.round((totals.total + Number.EPSILON) * 100);
-  const paymentDifference = (paidCents - totalCents) / 100;
+  const paymentDifferenceCents = tenderedCents - totalCents;
 
-  if (isAdvanceOrder && !details.length && paidCents <= 0) {
+  if (isAdvanceOrder && !details.length && tenderedCents <= 0) {
     throw new Error("Enter an advance payment amount greater than zero when saving without products.");
   }
 
-  if (!isAdvanceOrder && paidCents !== totalCents) {
-    const differenceText = paymentDifference > 0
-      ? `Payment exceeds the transaction total by ${paymentDifference.toFixed(2)}.`
-      : `Payment is short by ${Math.abs(paymentDifference).toFixed(2)}.`;
-
+  if (!isAdvanceOrder && paymentDifferenceCents < 0) {
     throw new Error(
-      `${differenceText} Payment total (${paidAmount.toFixed(2)}) must match the transaction total (${totals.total.toFixed(2)}) to complete the sale.`,
+      `Payment is short by ${(Math.abs(paymentDifferenceCents) / 100).toFixed(2)}. ` +
+        `Payment total (${tenderedAmount.toFixed(2)}) must cover the transaction total (${totals.total.toFixed(2)}) to complete the sale.`,
     );
   }
-  if (isAdvanceOrder && details.length > 0 && paidCents > totalCents) {
+
+  // Cash over-tender is valid at a POS counter when the excess is handed back as change.
+  // The backend contract does not expose a change/exchange field, so only the net applied
+  // payment is sent while the UI keeps the tendered and change amounts visible to the cashier.
+  if (!isAdvanceOrder && paymentDifferenceCents > 0) {
+    let remainingChangeCents = paymentDifferenceCents;
+    const adjustedPayments = payments.map((payment) => ({ ...payment }));
+
+    for (let index = adjustedPayments.length - 1; index >= 0 && remainingChangeCents > 0; index -= 1) {
+      const payment = adjustedPayments[index];
+      if (String(payment.paymentMode || "").toUpperCase() !== "CASH") continue;
+
+      const paymentCents = Math.round((toNumberValue(payment.amount) + Number.EPSILON) * 100);
+      const returnedChangeCents = Math.min(paymentCents, remainingChangeCents);
+      payment.amount = (paymentCents - returnedChangeCents) / 100;
+      remainingChangeCents -= returnedChangeCents;
+    }
+
+    if (remainingChangeCents > 0) {
+      throw new Error(
+        `Excess payment ${(paymentDifferenceCents / 100).toFixed(2)} can only be returned as change from CASH payment.`,
+      );
+    }
+
+    payments = adjustedPayments;
+  }
+
+  const paidAmount = payments.reduce((sum, payment) => sum + toNumberValue(payment.amount), 0);
+  const paidCents = Math.round((paidAmount + Number.EPSILON) * 100);
+
+  if (!isAdvanceOrder && paidCents !== totalCents) {
+    throw new Error("The applied payment total must equal the completed sale total after cash change is returned.");
+  }
+
+  if (isAdvanceOrder && details.length > 0 && tenderedCents > totalCents) {
     throw new Error(
-      `Advance payment (${paidAmount.toFixed(2)}) cannot exceed the transaction total (${totals.total.toFixed(2)}).`,
+      `Advance payment (${tenderedAmount.toFixed(2)}) cannot exceed the transaction total (${totals.total.toFixed(2)}).`,
     );
   }
 
@@ -931,8 +1011,14 @@ export function createRetailReturnFromSale(
       serialNo: detail.serialNo || "",
       quantity: 0,
       soldQuantity,
-      alreadyReturnedQuantity: 0,
-      availableQuantity: soldQuantity,
+      alreadyReturnedQuantity: Math.max(0, toNumberValue(detail.alreadyReturnedQuantity)),
+      availableQuantity: Math.max(
+        0,
+        toNumberValue(
+          detail.availableQuantity,
+          soldQuantity - Math.max(0, toNumberValue(detail.alreadyReturnedQuantity)),
+        ),
+      ),
       unitPrice: refundableUnitValue,
       discounts: [],
       lineTotal: 0,
@@ -941,9 +1027,10 @@ export function createRetailReturnFromSale(
 
   return {
     ...emptyRetailReturnFormData,
-    transactionDate: new Date().toISOString().slice(0, 10),
+    transactionDate: getLocalDateInputValue(),
     referenceTransactionId: String(saleId),
     referenceTransactionNo: sale.transactionNo,
+    referenceTransactionDate: sale.transactionDate,
     customer: sale.customer,
     customerName: sale.customerName,
     customerCode: sale.customerCode,
@@ -983,6 +1070,17 @@ export function hydrateRetailReturnFromReference(
     if (!original) return detail;
 
     const soldQuantity = Math.max(0, toNumberValue(original.quantity));
+    const alreadyReturnedQuantity = Math.max(
+      0,
+      toNumberValue(original.alreadyReturnedQuantity, detail.alreadyReturnedQuantity ?? 0),
+    );
+    const availableQuantity = Math.max(
+      0,
+      toNumberValue(
+        original.availableQuantity,
+        soldQuantity - alreadyReturnedQuantity,
+      ),
+    );
     return {
       ...detail,
       sourceDetailId: detail.sourceDetailId ?? original.apiId,
@@ -995,10 +1093,8 @@ export function hydrateRetailReturnFromReference(
       serialNumbers: detail.serialNumbers?.length ? detail.serialNumbers : original.serialNumbers,
       serialNo: detail.serialNo || original.serialNo,
       soldQuantity,
-      alreadyReturnedQuantity: detail.alreadyReturnedQuantity ?? 0,
-      availableQuantity:
-        detail.availableQuantity ??
-        Math.max(0, soldQuantity - (detail.alreadyReturnedQuantity ?? 0)),
+      alreadyReturnedQuantity,
+      availableQuantity,
     };
   });
 
@@ -1008,6 +1104,8 @@ export function hydrateRetailReturnFromReference(
       returnData.referenceTransactionId || String(saleData.id ?? ""),
     referenceTransactionNo:
       returnData.referenceTransactionNo || saleData.transactionNo,
+    referenceTransactionDate:
+      returnData.referenceTransactionDate || saleData.transactionDate,
     customerName: returnData.customerName || saleData.customerName,
     customerCode: returnData.customerCode || saleData.customerCode,
     warehouseName: returnData.warehouseName || saleData.warehouseName,
@@ -1025,6 +1123,15 @@ export function buildRetailReturnPayload(
 ): RetailTransactionPayload {
   if (!formData.transactionDate) {
     throw new Error("Return date is required.");
+  }
+
+  if (
+    formData.referenceTransactionDate &&
+    formData.transactionDate < formData.referenceTransactionDate
+  ) {
+    throw new Error(
+      `Return date cannot be earlier than the original sale date (${formData.referenceTransactionDate}).`,
+    );
   }
 
   const referenceTransactionId = toOptionalNumber(formData.referenceTransactionId);
@@ -1075,7 +1182,9 @@ export function buildRetailReturnPayload(
     if (!(quantity > 0)) {
       throw new Error(`Return quantity must be greater than zero for line ${index + 1}.`);
     }
-    if (availableQuantity > 0 && quantity > availableQuantity) {
+    const hasAvailabilityLimit =
+      detail.availableQuantity !== undefined || detail.soldQuantity !== undefined;
+    if (hasAvailabilityLimit && quantity > availableQuantity + 0.000001) {
       throw new Error(
         `Return quantity for ${detail.productName || `line ${index + 1}`} ` +
           `cannot exceed the available quantity ${availableQuantity}.`,
@@ -1287,6 +1396,7 @@ export async function fetchRetailReturnDependencies(): Promise<RetailReturnDepen
       warehouseName: sale.warehouseName,
       totalAmount: sale.totalAmount,
       status,
+      transactionDate: sale.transactionDate,
       disabled,
     };
   });
@@ -1513,8 +1623,139 @@ export async function getRetailTransactionById(id: string | number) {
   return getRetailTransactionFormById(id, "SALES");
 }
 
-export async function getRetailSaleReferenceById(id: string | number) {
-  return getRetailTransactionFormById(id, "SALES");
+async function fetchReturnFormsForSale(
+  saleId: number,
+  excludeReturnId?: number,
+): Promise<RetailTransactionFormData[]> {
+  const pageSize = 500;
+  const rawReturns: unknown[] = [];
+  let page = 0;
+  let total = 0;
+
+  do {
+    const result = await api.get(BASE_PATH, {
+      params: {
+        page,
+        size: pageSize,
+        limit: pageSize,
+        transactionType: "RETURN",
+      },
+    });
+
+    if (!result.success) {
+      throw new Error(
+        formatApiError(
+          result,
+          "Unable to verify previous POS Returns before calculating the refundable quantity",
+        ),
+      );
+    }
+
+    const response = normalizeListResponse<unknown>(result.data);
+    rawReturns.push(...response.data);
+    total = response.total ?? rawReturns.length;
+    page += 1;
+
+    if (response.data.length === 0) break;
+  } while (rawReturns.length < total && page < 20);
+
+  if (rawReturns.length < total) {
+    throw new Error(
+      "Unable to verify all previous POS Returns. Reduce the return history page size requirement or use a backend return-availability endpoint before creating another return.",
+    );
+  }
+
+  const candidates = rawReturns
+    .map((raw, index) => ({
+      record: mapRetailTransactionRecord(raw, index),
+      form: mapRetailTransactionToFormData(raw),
+    }))
+    .filter(({ record }) => {
+      if (record.transactionType !== "RETURN") return false;
+      if (String(record.referenceTransactionId || "") !== String(saleId)) return false;
+      if (excludeReturnId && Number(record.id) === Number(excludeReturnId)) return false;
+      const status = String(record.status || "COMPLETED").toUpperCase();
+      return !["PENDING", "DRAFT", "VOIDED", "CANCELLED", "FAILED"].includes(status);
+    });
+
+  return Promise.all(
+    candidates.map(async ({ record, form }) => {
+      const hasSourceLinks = form.details.some((detail) => Boolean(detail.sourceDetailId));
+      if (hasSourceLinks) return form;
+
+      const detailResult = await api.get(`${BASE_PATH}/${record.id}`);
+      if (!detailResult.success) {
+        throw new Error(
+          formatApiError(
+            detailResult,
+            `Unable to verify returned quantities for POS Return ${record.transactionNo || record.id}`,
+          ),
+        );
+      }
+      const detailedForm = mapRetailTransactionToFormData(detailResult.data);
+      const missingSourceLink = detailedForm.details.some(
+        (detail) => Math.max(0, toNumberValue(detail.quantity)) > 0 && !detail.sourceDetailId,
+      );
+      if (missingSourceLink) {
+        throw new Error(
+          `POS Return ${record.transactionNo || record.id} does not expose the original sale-detail reference. ` +
+            "Returned quantity cannot be verified safely until the backend returns that relationship.",
+        );
+      }
+      return detailedForm;
+    }),
+  );
+}
+
+async function applyPreviousReturnQuantities(
+  sale: RetailTransactionFormData,
+  excludeReturnId?: number,
+): Promise<RetailTransactionFormData> {
+  const saleId = toOptionalNumber(sale.id);
+  if (!saleId) return sale;
+
+  const returns = await fetchReturnFormsForSale(saleId, excludeReturnId);
+  const returnedBySourceDetailId = new Map<number, number>();
+
+  returns.forEach((returnTx) => {
+    returnTx.details.forEach((detail) => {
+      const sourceDetailId = toOptionalNumber(detail.sourceDetailId);
+      if (!sourceDetailId) return;
+      const quantity = Math.max(0, toNumberValue(detail.quantity));
+      returnedBySourceDetailId.set(
+        sourceDetailId,
+        (returnedBySourceDetailId.get(sourceDetailId) || 0) + quantity,
+      );
+    });
+  });
+
+  return {
+    ...sale,
+    details: sale.details.map((detail) => {
+      const sourceDetailId = toOptionalNumber(detail.apiId);
+      const soldQuantity = Math.max(0, toNumberValue(detail.quantity));
+      const backendReturned = Math.max(0, toNumberValue(detail.alreadyReturnedQuantity));
+      const historyReturned = sourceDetailId
+        ? Math.max(0, returnedBySourceDetailId.get(sourceDetailId) || 0)
+        : 0;
+      const alreadyReturnedQuantity = Math.max(backendReturned, historyReturned);
+
+      return {
+        ...detail,
+        soldQuantity,
+        alreadyReturnedQuantity,
+        availableQuantity: Math.max(0, soldQuantity - alreadyReturnedQuantity),
+      };
+    }),
+  };
+}
+
+export async function getRetailSaleReferenceById(
+  id: string | number,
+  excludeReturnId?: string | number,
+) {
+  const sale = await getRetailTransactionFormById(id, "SALES");
+  return applyPreviousReturnQuantities(sale, toOptionalNumber(excludeReturnId));
 }
 
 export async function getRetailReturnById(id: string | number) {

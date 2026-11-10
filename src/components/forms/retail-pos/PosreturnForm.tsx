@@ -1,5 +1,6 @@
 "use client";
 import SearchableSelect from "@/components/ui/SearchableSelect";
+import NumericInput from "@/components/ui/NumericInput";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -104,6 +105,7 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
           try {
             const referenceSale = await getRetailSaleReferenceById(
               loadedRecord.referenceTransactionId,
+              loadedRecord.id,
             );
             hydratedRecord = hydrateRetailReturnFromReference(
               loadedRecord,
@@ -154,6 +156,12 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
     0,
   );
   const refundBalance = Math.abs(roundRefundCurrency(formData.totalAmount - refundPaid));
+  const returnDateError =
+    formData.referenceTransactionDate &&
+    formData.transactionDate &&
+    formData.transactionDate < formData.referenceTransactionDate
+      ? `Return date cannot be earlier than the original sale date (${formData.referenceTransactionDate}).`
+      : "";
   const enabledReferenceCount = dependencies.referenceSales.filter(
     (option) => !option.disabled,
   ).length;
@@ -228,14 +236,24 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
   }
 
   function setFullRefund(paymentId: number) {
-    setFormData((previous) => ({
-      ...previous,
-      payments: previous.payments.map((payment) =>
-        payment.id === paymentId
-          ? { ...payment, amount: roundRefundCurrency(previous.totalAmount) }
-          : payment,
-      ),
-    }));
+    setFormData((previous) => {
+      const otherRefunds = previous.payments.reduce(
+        (sum, payment) =>
+          payment.id === paymentId ? sum : sum + Math.max(0, Number(payment.amount) || 0),
+        0,
+      );
+      const remainingRefund = roundRefundCurrency(
+        Math.max(0, previous.totalAmount - otherRefunds),
+      );
+      return {
+        ...previous,
+        payments: previous.payments.map((payment) =>
+          payment.id === paymentId
+            ? { ...payment, amount: remainingRefund }
+            : payment,
+        ),
+      };
+    });
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
@@ -245,6 +263,11 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
     try {
       setSaving(true);
       setErrorMessage("");
+
+      if (returnDateError) {
+        setErrorMessage(returnDateError);
+        return;
+      }
 
       if (isEditMode) {
         await updateRetailReturn(id || "", formData);
@@ -359,6 +382,7 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
               <input
                 type="date"
                 value={formData.transactionDate}
+                min={formData.referenceTransactionDate || undefined}
                 disabled={isViewMode}
                 onChange={(event) =>
                   setFormData((previous) => ({
@@ -366,8 +390,15 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
                     transactionDate: event.target.value,
                   }))
                 }
-                className="field-input"
+                className={`field-input ${returnDateError ? "border-red-400" : ""}`}
               />
+              {returnDateError ? (
+                <p className="mt-1.5 text-xs font-medium text-red-600">{returnDateError}</p>
+              ) : formData.referenceTransactionDate ? (
+                <p className="mt-1.5 text-xs text-slate-400">
+                  Original sale date: {formData.referenceTransactionDate}
+                </p>
+              ) : null}
             </Field>
 
             <div className="md:col-span-2">
@@ -551,17 +582,17 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
 
                     <Field label="Refund Amount" required>
                       <div className="flex gap-2">
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.01"
+                        <NumericInput
+                          min={0}
                           value={payment.amount}
                           disabled={isViewMode}
-                          onChange={(event) =>
+                          allowDecimal
+                          maxDecimals={2}
+                          onValueChange={(value) =>
                             updatePayment(
                               payment.id,
                               "amount",
-                              roundRefundCurrency(Number(event.target.value)),
+                              roundRefundCurrency(value),
                             )
                           }
                           className="field-input"
@@ -694,14 +725,13 @@ function ReturnLine({
           value={String(availableQuantity)}
         />
         <Field label="Return Qty">
-          <input
-            type="number"
-            min="0"
-            max={availableQuantity || undefined}
-            step="0.000001"
+          <NumericInput
+            min={0}
             value={detail.quantity}
-            disabled={disabled}
-            onChange={(event) => onQuantityChange(Number(event.target.value))}
+            disabled={disabled || availableQuantity <= 0}
+            allowDecimal
+            maxDecimals={6}
+            onValueChange={onQuantityChange}
             className={`field-input ${overLimit ? "border-red-400" : ""}`}
           />
         </Field>
