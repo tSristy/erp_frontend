@@ -2,42 +2,139 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { CheckCircle2, Plus, Send } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { GoodsReceiptRecord } from "@/types/inventory/goods-receipt";
-import { deleteGoodsReceipt, fetchGoodsReceipts } from "@/services/inventory/goods-receipt-service";
+import { deleteGoodsReceipt, fetchGoodsReceipts, postGoodsReceipt } from "@/services/inventory/goods-receipt-service";
+import { fetchPurchaseOrders } from "@/services/inventory/purchase-order-service";
 
 export default function GoodsReceiptListPage() {
   const router = useRouter();
   const [data, setData] = useState<GoodsReceiptRecord[]>([]);
+  const [poNumberById, setPoNumberById] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
+  const [postingId, setPostingId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
+  const isDraftRecord = (record?: GoodsReceiptRecord) =>
+    String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
+
+  const handlePost = async (record: GoodsReceiptRecord) => {
+    if (!record.id) return;
+    if (!confirm(`Post goods receipt ${record.grnNo || record.id}? This will update stock balances and post accounting entries.`)) {
+      return;
+    }
+
+    try {
+      setPostingId(String(record.id));
+      setErrorMessage("");
+      setSuccessMessage("");
+      await postGoodsReceipt(record.id);
+      setSuccessMessage(`Goods receipt ${record.grnNo || record.id} posted successfully.`);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to post goods receipt:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to post goods receipt.");
+    } finally {
+      setPostingId(null);
+    }
+  };
+
   const columns: Column<GoodsReceiptRecord>[] = [
     { header: "GRN No", key: "grnNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.grnNo}</span> },
+    {
+      header: "Purchase Order No",
+      key: "purchaseOrderNo",
+      render: (item) => {
+        const resolvedPoNo =
+          item.purchaseOrderNo ||
+          (item.purchaseOrderId ? poNumberById[String(item.purchaseOrderId)] : "") ||
+          (item.purchaseOrderId ? `PO #${item.purchaseOrderId}` : "—");
+        return (
+          <span className="font-mono text-[13px] font-semibold text-accent-blue">
+            {resolvedPoNo}
+          </span>
+        );
+      },
+    },
     { header: "Date", key: "grnDate", className: "text-slate-500 font-semibold" },
     { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor || "—"}</span> },
     { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
-    { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> }
+    { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> },
+    {
+      header: "Posting",
+      key: "id",
+      render: (item) => {
+        const isPostingThis = postingId === String(item.id);
+        if (isDraftRecord(item)) {
+          return (
+            <button
+              type="button"
+              disabled={isPostingThis}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handlePost(item);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-tight text-accent-blue transition-all hover:bg-accent-blue hover:text-white disabled:cursor-not-allowed disabled:opacity-60 hover:cursor-pointer"
+              title="Post this Goods Receipt to update inventory and accounting"
+            >
+              <Send size={12} />
+              {isPostingThis ? "Posting..." : "Post Receipt"}
+            </button>
+          );
+        }
+
+        if (String(item.status || "").toUpperCase() === "POSTED") {
+          return (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+              <CheckCircle2 size={13} />
+              Posted
+            </span>
+          );
+        }
+
+        return <span className="text-xs text-slate-400">—</span>;
+      },
+    },
   ];
 
   const loadRecords = async (cancelled = false) => {
     try {
       setLoading(true);
-      const result = await fetchGoodsReceipts({
-        page: currentPage,
-        limit: itemsPerPage,
-        search: searchTerm,
-      });
+      const [result, poResult] = await Promise.allSettled([
+        fetchGoodsReceipts({
+          page: currentPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        }),
+        fetchPurchaseOrders({ page: 1, limit: 500 }),
+      ]);
 
       if (!cancelled) {
-        setData(result.data);
-        setTotalItems(result.total);
+        if (poResult.status === "fulfilled") {
+          const map: Record<string, string> = {};
+          for (const po of poResult.value.data) {
+            if (po.id && po.poNo) {
+              map[String(po.id)] = String(po.poNo);
+            }
+          }
+          setPoNumberById(map);
+        }
+
+        if (result.status === "fulfilled") {
+          setData(result.value.data);
+          setTotalItems(result.value.total);
+        } else {
+          setData([]);
+          setTotalItems(0);
+        }
       }
     } catch (error) {
       console.error(error);
@@ -59,9 +156,6 @@ export default function GoodsReceiptListPage() {
       cancelled = true;
     };
   }, [currentPage, searchTerm]);
-
-  const isDraftRecord = (record?: GoodsReceiptRecord) =>
-    String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
 
   const goToManage = (mode: "create" | "edit" | "view", item?: GoodsReceiptRecord) => {
     if (mode === "create") {
@@ -111,9 +205,19 @@ export default function GoodsReceiptListPage() {
         </button>
       </div>
 
-      
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
-            <ListToolbar
+      {successMessage && (
+        <div className="mb-6 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {successMessage}
+        </div>
+      )}
+
+      <ListToolbar
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);

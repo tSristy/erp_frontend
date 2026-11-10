@@ -3,10 +3,10 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Save, Undo2, Plus, Trash2 } from "lucide-react";
+import { ChevronDown, ExternalLink, Package, Save, Send, Undo2, Plus, Trash2 } from "lucide-react";
 import type { InventoryFieldConfig, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import { emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
-import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById, updatePurchaseOrder } from "@/services/inventory/purchase-order-service";
+import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById, submitPurchaseOrderToWorkflow, updatePurchaseOrder } from "@/services/inventory/purchase-order-service";
 import { getProductById } from "@/services/inventory/product-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
@@ -54,15 +54,22 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
 
   const [formData, setFormData] = useState<PurchaseOrderFormDataExtended>(emptyPurchaseOrderFormData);
   const [loading, setLoading] = useState(mode === "edit" || mode === "view");
+  const normalizedStatus = String(formData.status || "DRAFT").toUpperCase();
+  const isEditableStatus = normalizedStatus === "DRAFT" || normalizedStatus === "REJECTED";
   const isLockedNonDraft =
     mode === "edit" &&
     !loading &&
     Boolean(formData.status) &&
-    String(formData.status).toUpperCase() !== "DRAFT";
+    !isEditableStatus;
   const isViewMode = mode === "view" || isLockedNonDraft;
   const isEditMode = mode === "edit" && !isLockedNonDraft;
+  const canSendToWorkflow =
+    isEditableStatus ||
+    (normalizedStatus === "SUBMITTED" && (!formData.workflowInstanceId || Number(formData.workflowInstanceId) <= 0));
   const [saving, setSaving] = useState(false);
+  const [submittingWorkflow, setSubmittingWorkflow] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [variantsMap, setVariantsMap] = useState<Record<string, InventorySelectOption[]>>({});
   const [selectOptions, setSelectOptions] = useState({
     vendors: [] as InventorySelectOption[],
@@ -285,6 +292,83 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     });
   };
 
+  const buildPayloadFromForm = () => {
+    const vatCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('VAT'))?.value;
+    const vdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('VDS'))?.value;
+    const tdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('TDS'))?.value;
+    const discountCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('DISCOUNT'))?.value;
+
+    const augmentedFormData = {
+      ...formData, details: formData.details.map(detail => {
+        const rawPrice = parseFloat(detail.unitPrice) || 0;
+        const lineDiscountAmt = parseFloat(detail.lineDiscountAmount || "0");
+
+        let exclusivePrice = rawPrice;
+        let vatAmount = 0;
+        let vdsAmount = 0;
+        let tdsAmount = 0;
+
+        const vatRate = parseFloat(detail.vatRate || "0") / 100;
+        const vdsRate = parseFloat(detail.vdsRate || "0") / 100;
+        const tdsRate = parseFloat(detail.tdsRate || "0") / 100;
+
+        if (formData.isVatInclusive) {
+          vatAmount = rawPrice * (vatRate / (1 + vatRate));
+          exclusivePrice = rawPrice - vatAmount;
+        } else {
+          vatAmount = rawPrice * vatRate;
+        }
+
+        vdsAmount = vatAmount * vdsRate;
+        tdsAmount = exclusivePrice * tdsRate;
+
+        const generatedCosts = [];
+
+        if (lineDiscountAmt > 0 && discountCostHead) {
+          generatedCosts.push({
+            id: Date.now() + Math.random(),
+            costHead: String(discountCostHead),
+            amount: (-lineDiscountAmt).toFixed(2),
+            includedInInventoryCost: true
+          });
+        }
+
+        if (vatAmount > 0 && vatCostHead) {
+          generatedCosts.push({
+            id: Date.now() + Math.random(),
+            costHead: String(vatCostHead),
+            amount: vatAmount.toFixed(2),
+            includedInInventoryCost: false
+          });
+        }
+        if (vdsAmount > 0 && vdsCostHead) {
+          generatedCosts.push({
+            id: Date.now() + Math.random(),
+            costHead: String(vdsCostHead),
+            amount: (-vdsAmount).toFixed(2),
+            includedInInventoryCost: false
+          });
+        }
+        if (tdsAmount > 0 && tdsCostHead) {
+          generatedCosts.push({
+            id: Date.now() + Math.random(),
+            costHead: String(tdsCostHead),
+            amount: (-tdsAmount).toFixed(2),
+            includedInInventoryCost: false
+          });
+        }
+
+        return {
+          ...detail,
+          unitPrice: formData.isVatInclusive ? exclusivePrice.toFixed(2) : detail.unitPrice,
+          costs: [...detail.costs, ...generatedCosts]
+        };
+      })
+    };
+
+    return buildPurchaseOrderPayload(augmentedFormData);
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
@@ -296,84 +380,9 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     try {
       setSaving(true);
       setErrorMessage("");
+      setSuccessMessage("");
 
-      // Automatically generate CostHead details for VAT, VDS, TDS and discount based on rates entered.
-      const vatCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('VAT'))?.value;
-      const vdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('VDS'))?.value;
-      const tdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('TDS'))?.value;
-      const discountCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('DISCOUNT'))?.value;
-
-      const augmentedFormData = {
-        ...formData, details: formData.details.map(detail => {
-          const rawPrice = parseFloat(detail.unitPrice) || 0;
-          const qty = parseFloat(detail.orderedQty) || 0;
-          const lineDiscountAmt = parseFloat(detail.lineDiscountAmount || "0");
-
-          let exclusivePrice = rawPrice;
-          let vatAmount = 0;
-          let vdsAmount = 0;
-          let tdsAmount = 0;
-
-          const vatRate = parseFloat(detail.vatRate || "0") / 100;
-          const vdsRate = parseFloat(detail.vdsRate || "0") / 100;
-          const tdsRate = parseFloat(detail.tdsRate || "0") / 100;
-
-          if (formData.isVatInclusive) {
-            vatAmount = rawPrice * (vatRate / (1 + vatRate));
-            exclusivePrice = rawPrice - vatAmount;
-          } else {
-            vatAmount = rawPrice * vatRate;
-          }
-
-          vdsAmount = vatAmount * vdsRate;
-          tdsAmount = exclusivePrice * tdsRate;
-
-          const generatedCosts = [];
-
-          if (lineDiscountAmt > 0 && discountCostHead) {
-            generatedCosts.push({
-              id: Date.now() + Math.random(),
-              costHead: String(discountCostHead),
-              amount: (-lineDiscountAmt).toFixed(2), // Negative since it's a discount
-              includedInInventoryCost: true // Discounts usually reduce inventory valuation
-            });
-          }
-
-          if (vatAmount > 0 && vatCostHead) {
-            generatedCosts.push({
-              id: Date.now() + Math.random(),
-              costHead: String(vatCostHead),
-              amount: vatAmount.toFixed(2),
-              includedInInventoryCost: false
-            });
-          }
-          if (vdsAmount > 0 && vdsCostHead) {
-            generatedCosts.push({
-              id: Date.now() + Math.random(),
-              costHead: String(vdsCostHead),
-              amount: (-vdsAmount).toFixed(2),
-              includedInInventoryCost: false
-            });
-          }
-          if (tdsAmount > 0 && tdsCostHead) {
-            generatedCosts.push({
-              id: Date.now() + Math.random(),
-              costHead: String(tdsCostHead),
-              amount: (-tdsAmount).toFixed(2),
-              includedInInventoryCost: false
-            });
-          }
-
-          return {
-            ...detail,
-            // If VAT inclusive, the base unit price sent to backend should be the exclusive price!
-            unitPrice: formData.isVatInclusive ? exclusivePrice.toFixed(2) : detail.unitPrice,
-            costs: [...detail.costs, ...generatedCosts]
-          };
-        })
-      };
-
-      const payload = buildPurchaseOrderPayload(augmentedFormData);
+      const payload = buildPayloadFromForm();
 
       if (isEditMode && id) {
         await updatePurchaseOrder(id, payload);
@@ -394,6 +403,51 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleSubmitForApproval = async () => {
+    try {
+      setSubmittingWorkflow(true);
+      setErrorMessage("");
+      setSuccessMessage("");
+
+      let targetId: string | number | null = id;
+
+      if (!isViewMode) {
+        const payload = buildPayloadFromForm();
+        if (isEditMode && id) {
+          await updatePurchaseOrder(id, payload);
+        } else {
+          const created = (await createPurchaseOrder(payload)) as { id?: number | string } | undefined;
+          targetId = created?.id ?? null;
+        }
+      }
+
+      if (!targetId) {
+        throw new Error("Could not determine Purchase Order ID to submit for workflow approval.");
+      }
+
+      const submitted = await submitPurchaseOrderToWorkflow(targetId);
+      const reloaded = await getPurchaseOrderById(targetId);
+      setFormData(reloaded);
+      setSuccessMessage(
+        `Purchase Order ${submitted.poNo || reloaded.poNo || targetId} submitted to workflow${
+          submitted.workflowInstanceId ? ` (Instance #${submitted.workflowInstanceId})` : ""
+        } for approval.`,
+      );
+
+      if (mode === "create") {
+        router.push("/inventory/purchaseorder");
+        router.refresh();
+      }
+    } catch (error) {
+      console.error("Failed to submit purchase order to workflow:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to submit purchase order to workflow.",
+      );
+    } finally {
+      setSubmittingWorkflow(false);
     }
   };
 
@@ -430,14 +484,32 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
             {isViewMode ? "Back" : "Discard"}
           </button>
 
+          {canSendToWorkflow && (
+            <button
+              type="button"
+              disabled={saving || submittingWorkflow}
+              onClick={handleSubmitForApproval}
+              className="flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-5 py-2 text-xs font-bold uppercase text-indigo-700 transition-all hover:bg-indigo-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <Send size={15} />
+              {submittingWorkflow
+                ? "Submitting..."
+                : mode === "create"
+                  ? "Save & Send to Workflow"
+                  : normalizedStatus === "REJECTED"
+                    ? "Resubmit to Workflow"
+                    : "Send to Workflow"}
+            </button>
+          )}
+
           {!isViewMode && (
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || submittingWorkflow}
               className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed hover:cursor-pointer disabled:opacity-70"
             >
               <Save size={16} />
-              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update Draft" : "Save Draft"}
             </button>
           )}
         </div>
@@ -446,6 +518,20 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
       {errorMessage && (
         <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
           {errorMessage}
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="mb-6 flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          <span>{successMessage}</span>
+          <button
+            type="button"
+            onClick={() => router.push("/workflow")}
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold uppercase text-white transition-all hover:bg-emerald-700 hover:cursor-pointer"
+          >
+            Open Workflow Inbox
+            <ExternalLink size={12} />
+          </button>
         </div>
       )}
 
@@ -535,10 +621,17 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
             <div className="space-y-4">
               <div>
                 <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Status</label>
-                <select disabled={isViewMode || saving} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-accent-blue" value={formData.status} onChange={(e) => updateForm("status", e.target.value)}>
-                  <option value="">Select Status</option>
-                  {inventorySelectOptions.poStatus.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={
+                    inventorySelectOptions.poStatus.find((o) => o.value === (formData.status || "DRAFT"))?.label ||
+                    formData.status ||
+                    "DRAFT"
+                  }
+                  className="w-full cursor-not-allowed rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm font-semibold text-slate-700 outline-none"
+                />
               </div>
               <div>
                 <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Order Type</label>
@@ -550,6 +643,37 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               <div>
                 <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Expected Delivery</label>
                 <input type="date" disabled={isViewMode || saving} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm outline-none focus:border-accent-blue" value={formData.expectedDeliveryDate} onChange={(e) => updateForm("expectedDeliveryDate", e.target.value)} />
+              </div>
+              <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Workflow Approval</span>
+                  {Number(formData.workflowInstanceId) > 0 ? (
+                    <span className="rounded-md bg-blue-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-700">
+                      Instance #{formData.workflowInstanceId}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium text-slate-400">Not submitted</span>
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-slate-500">
+                  {normalizedStatus === "SUBMITTED"
+                    ? "Pending approval in Workflow Inbox."
+                    : normalizedStatus === "APPROVED" || normalizedStatus === "PARTIAL_RECEIVED" || normalizedStatus === "CLOSED"
+                      ? "This purchase order has been approved."
+                      : normalizedStatus === "REJECTED"
+                        ? "Rejected in workflow. Update and resubmit for approval."
+                        : "Submit this purchase order to start the PO_APPROVAL workflow."}
+                </p>
+                {Number(formData.workflowInstanceId) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => router.push("/workflow")}
+                    className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-accent-blue hover:underline hover:cursor-pointer"
+                  >
+                    Go to Workflow Inbox
+                    <ExternalLink size={12} />
+                  </button>
+                )}
               </div>
             </div>
           </div>

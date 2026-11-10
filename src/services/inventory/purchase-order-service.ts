@@ -146,6 +146,7 @@ export function mapPurchaseOrderRecord(record: unknown, index = 0): PurchaseOrde
     status: toStringValue(item.status, "DRAFT"),
     orderType: toStringValue(item.orderType),
     expectedDeliveryDate: toStringValue(item.expectedDeliveryDate),
+    workflowInstanceId: toNullableNumber(item.workflowInstanceId as string | number | null | undefined),
     totalAmount: toNumberValue(item.totalAmount, 0),
     taxAmount: toNumberValue(item.taxAmount, 0),
     discountAmount: toNumberValue(item.discountAmount, 0),
@@ -302,13 +303,109 @@ export async function deletePurchaseOrder(id: string | number) {
   return result.data;
 }
 
-export async function fetchPurchaseOrderOptions(): Promise<InventorySelectOption[]> {
-  const result = await fetchPurchaseOrders({ page: 1, limit: 500 });
+export async function submitPurchaseOrderToWorkflow(id: string | number): Promise<PurchaseOrderRecord> {
+  const result = await api.post(`${BASE_PATH}/${id}/submit`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to submit purchase order to workflow"));
+  return mapPurchaseOrderRecord(result.data);
+}
 
-  return result.data.map((order) => ({
-    value: String(order.id),
-    label: String(order.poNo || order.id),
-    meta: [order.vendor, order.status].filter(Boolean).join(" · "),
-    vendorId: String(order.vendorId),
-  }));
+export async function approvePurchaseOrder(id: string | number): Promise<PurchaseOrderRecord> {
+  const result = await api.post(`${BASE_PATH}/${id}/approve`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to approve purchase order"));
+  return mapPurchaseOrderRecord(result.data);
+}
+
+export async function fetchPurchaseOrderOptions(options: { receivableOnly?: boolean; excludeDraft?: boolean } = {}): Promise<InventorySelectOption[]> {
+  const request = buildDedicatedSearchRequest(BASE_PATH, { page: 1, limit: 500 }, 0);
+  const [poResult, grnResult] = await Promise.allSettled([
+    api.get(request.endpoint, { params: request.params }),
+    options.receivableOnly
+      ? api.get("/api/v1/inventory/goods-receipts", { params: { page: 0, size: 500, limit: 500 } })
+      : Promise.resolve({ success: true, data: [] }),
+  ]);
+
+  if (poResult.status !== "fulfilled" || !poResult.value.success) {
+    throw new Error(
+      poResult.status === "fulfilled"
+        ? formatApiError(poResult.value, "Failed to fetch purchase orders")
+        : "Failed to fetch purchase orders",
+    );
+  }
+
+  const rawPoRecords = normalizeListResponse<UnknownRecord>(poResult.value.data).data;
+
+  // Build a map of quantities already received in Goods Receipts per PO and product
+  const grnReceivedByPoProduct = new Map<string, number>();
+  if (options.receivableOnly && grnResult.status === "fulfilled" && grnResult.value.success) {
+    const rawGrns = normalizeListResponse<UnknownRecord>(grnResult.value.data).data;
+    for (const grn of rawGrns) {
+      const receiptType = toStringValue(grn.receiptType, "INBOUND_RECEIPT").toUpperCase();
+      if (receiptType === "OUTBOUND_RETURN") continue;
+      const poId = readEntityValue(grn.purchaseOrder ?? grn.purchaseOrderId, ["id"]);
+      if (!poId) continue;
+      const grnDetails = Array.isArray(grn.details) ? (grn.details as UnknownRecord[]) : [];
+      for (const d of grnDetails) {
+        const prodId = readEntityValue(d.product ?? d.productId, ["id"]);
+        const qty = toNumberValue(d.quantity, 0) - toNumberValue(d.returnedQuantity, 0);
+        if (prodId && qty > 0) {
+          const key = `${poId}:${prodId}`;
+          grnReceivedByPoProduct.set(key, (grnReceivedByPoProduct.get(key) || 0) + qty);
+        }
+      }
+    }
+  }
+
+  const filteredRecords = rawPoRecords.filter((raw) => {
+    const status = toStringValue(raw.status, "DRAFT").toUpperCase();
+
+    if (options.excludeDraft) {
+      if (
+        status === "DRAFT" ||
+        status === "PENDING_APPROVAL" ||
+        status === "REJECTED" ||
+        status === "CANCELLED"
+      ) {
+        return false;
+      }
+    }
+
+    if (!options.receivableOnly) return true;
+
+    if (status !== "APPROVED" && status !== "PARTIAL_RECEIVED") {
+      return false;
+    }
+
+    const poId = toStringValue(raw.id);
+    const details = Array.isArray(raw.details)
+      ? (raw.details as UnknownRecord[])
+      : Array.isArray(raw.items)
+        ? (raw.items as UnknownRecord[])
+        : [];
+
+    if (details.length === 0) {
+      return true;
+    }
+
+    const totalRemainingQty = details.reduce((sum, detail) => {
+      const prodId = readEntityValue(detail.product ?? detail.productId, ["id"]);
+      const orderedQty = toNumberValue(detail.orderedQty ?? detail.quantity, 0);
+      const poReceivedQty =
+        toNumberValue(detail.receivedQty, 0) - toNumberValue(detail.returnedQty, 0);
+      const grnReceivedQty = prodId ? grnReceivedByPoProduct.get(`${poId}:${prodId}`) || 0 : 0;
+      const effectiveReceived = Math.max(poReceivedQty, grnReceivedQty);
+      return sum + Math.max(0, orderedQty - effectiveReceived);
+    }, 0);
+
+    return totalRemainingQty > 0;
+  });
+
+  return filteredRecords.map((raw, index) => {
+    const order = mapPurchaseOrderRecord(raw, index);
+    return {
+      value: String(order.id),
+      label: String(order.poNo || order.id),
+      meta: [order.vendor, order.status].filter(Boolean).join(" · "),
+      vendorId: String(order.vendorId),
+    };
+  });
 }

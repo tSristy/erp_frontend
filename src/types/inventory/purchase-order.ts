@@ -11,6 +11,7 @@ export interface PurchaseOrderRecord {
   status: string | number;
   orderType?: string | number;
   expectedDeliveryDate?: string | number;
+  workflowInstanceId?: number;
   totalAmount: string | number;
   taxAmount?: string | number;
   discountAmount?: string | number;

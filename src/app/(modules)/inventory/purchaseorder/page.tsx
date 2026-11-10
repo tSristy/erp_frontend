@@ -1,61 +1,24 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { CheckCircle2, ExternalLink, Plus, Send } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { PurchaseOrderRecord } from "@/types/inventory/purchase-order";
-import { deletePurchaseOrder, fetchPurchaseOrders } from "@/services/inventory/purchase-order-service";
-
-const columns: Column<PurchaseOrderRecord>[] = [
-  {
-    header: "PO No",
-    key: "poNo",
-    render: (record) => (
-      <span className="font-semibold leading-tight text-slate-900">
-        {formatValue(record.poNo)}
-      </span>
-    ),
-  },
-  {
-    header: "Date",
-    key: "poDate",
-    render: (record) => <span className="text-slate-500">{formatValue(record.poDate)}</span>,
-  },
-  {
-    header: "Vendor",
-    key: "vendor",
-    render: (record) => <span className="text-slate-500">{formatValue(record.vendor)}</span>,
-  },
-  {
-    header: "Warehouse",
-    key: "warehouse",
-    render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
-  },
-  {
-    header: "Status",
-    key: "status",
-    render: (record) => <Badge variant={getBadgeVariant(record.status)}>{formatValue(record.status)}</Badge>,
-  },
-  {
-    header: "Total",
-    key: "totalAmount",
-    render: (record) => (
-      <span className="font-mono text-sm text-slate-600">
-        {Number(record.totalAmount ?? 0).toLocaleString()}
-      </span>
-    ),
-  },
-];
+import {
+  deletePurchaseOrder,
+  fetchPurchaseOrders,
+  submitPurchaseOrderToWorkflow,
+} from "@/services/inventory/purchase-order-service";
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
   const normalized = String(value ?? "").toLowerCase();
 
-  if (["active", "completed", "posted", "approved", "true"].includes(normalized)) return "success" as const;
-  if (["draft", "pending"].includes(normalized)) return "warning" as const;
-  if (["cancelled", "inactive", "false"].includes(normalized)) return "neutral" as const;
+  if (["active", "completed", "posted", "approved", "closed", "true"].includes(normalized)) return "success" as const;
+  if (["draft", "pending", "submitted", "partial_received"].includes(normalized)) return "warning" as const;
+  if (["cancelled", "rejected", "inactive", "false"].includes(normalized)) return "neutral" as const;
 
   return "blue" as const;
 }
@@ -70,6 +33,8 @@ export default function PurchaseOrderPage() {
   const [data, setData] = useState<PurchaseOrderRecord[]>([]);
   const [loading, setLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+  const [submittingId, setSubmittingId] = useState<number | null>(null);
   const [searchTerm, setSearchTerm] = useState("");
   const [listFilters, setListFilters] = useState<ListFilterValues>({});
   const [currentPage, setCurrentPage] = useState(1);
@@ -100,8 +65,149 @@ export default function PurchaseOrderPage() {
     loadRecords();
   }, [loadRecords]);
 
-  const isDraftRecord = (record?: PurchaseOrderRecord) =>
-    String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
+  const isDraftRecord = (record?: PurchaseOrderRecord) => {
+    const status = String(record?.status || "DRAFT").toUpperCase();
+    return status === "DRAFT" || status === "REJECTED";
+  };
+
+  const canSubmitToWorkflow = (record?: PurchaseOrderRecord) => {
+    const status = String(record?.status || "DRAFT").toUpperCase();
+    return (
+      status === "DRAFT" ||
+      status === "REJECTED" ||
+      (status === "SUBMITTED" && (!record?.workflowInstanceId || Number(record.workflowInstanceId) <= 0))
+    );
+  };
+
+  const handleSendToWorkflow = useCallback(
+    async (record: PurchaseOrderRecord) => {
+      if (!record.id) return;
+      try {
+        setSubmittingId(record.id);
+        setErrorMessage("");
+        setSuccessMessage("");
+        const updated = await submitPurchaseOrderToWorkflow(record.id);
+        setSuccessMessage(
+          `Purchase order ${updated.poNo || record.poNo || record.id} submitted to workflow${
+            updated.workflowInstanceId ? ` (Instance #${updated.workflowInstanceId})` : ""
+          } for approval.`,
+        );
+        await loadRecords();
+      } catch (error) {
+        console.error("Failed to submit purchase order to workflow:", error);
+        setErrorMessage(
+          error instanceof Error ? error.message : "Failed to submit purchase order to workflow.",
+        );
+      } finally {
+        setSubmittingId(null);
+      }
+    },
+    [loadRecords],
+  );
+
+  const columns = useMemo<Column<PurchaseOrderRecord>[]>(
+    () => [
+      {
+        header: "PO No",
+        key: "poNo",
+        render: (record) => (
+          <span className="font-semibold leading-tight text-slate-900">
+            {formatValue(record.poNo)}
+          </span>
+        ),
+      },
+      {
+        header: "Date",
+        key: "poDate",
+        render: (record) => <span className="text-slate-500">{formatValue(record.poDate)}</span>,
+      },
+      {
+        header: "Vendor",
+        key: "vendor",
+        render: (record) => <span className="text-slate-500">{formatValue(record.vendor)}</span>,
+      },
+      {
+        header: "Warehouse",
+        key: "warehouse",
+        render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
+      },
+      {
+        header: "Status",
+        key: "status",
+        render: (record) => (
+          <Badge variant={getBadgeVariant(record.status)}>{formatValue(record.status)}</Badge>
+        ),
+      },
+      {
+        header: "Total",
+        key: "totalAmount",
+        render: (record) => (
+          <span className="font-mono text-sm text-slate-600">
+            {Number(record.totalAmount ?? 0).toLocaleString()}
+          </span>
+        ),
+      },
+      {
+        header: "Workflow",
+        key: "workflowInstanceId",
+        render: (record) => {
+          const status = String(record.status || "DRAFT").toUpperCase();
+          const isSubmitting = submittingId === record.id;
+
+          if (canSubmitToWorkflow(record)) {
+            return (
+              <button
+                type="button"
+                disabled={isSubmitting}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleSendToWorkflow(record);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-tight text-accent-blue transition-all hover:bg-accent-blue hover:text-white disabled:cursor-not-allowed disabled:opacity-60 hover:cursor-pointer"
+                title="Submit this Purchase Order for Workflow Approval"
+              >
+                <Send size={12} />
+                {isSubmitting
+                  ? "Sending..."
+                  : status === "REJECTED"
+                    ? "Resubmit"
+                    : "Send to Workflow"}
+              </button>
+            );
+          }
+
+          if (status === "SUBMITTED") {
+            return (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  router.push("/workflow");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-tight text-amber-700 transition-all hover:bg-amber-100 hover:cursor-pointer"
+                title="View Pending Approval in Workflow Inbox"
+              >
+                <span>In Workflow{record.workflowInstanceId ? ` #${record.workflowInstanceId}` : ""}</span>
+                <ExternalLink size={11} />
+              </button>
+            );
+          }
+
+          if (["APPROVED", "PARTIAL_RECEIVED", "CLOSED"].includes(status)) {
+            return (
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                <CheckCircle2 size={13} />
+                Approved
+              </span>
+            );
+          }
+
+          return <span className="text-xs text-slate-400">—</span>;
+        },
+      },
+    ],
+    [handleSendToWorkflow, router, submittingId],
+  );
 
   const goToManage = (mode: "create" | "view" | "edit", record?: PurchaseOrderRecord) => {
     if (mode === "create") {
@@ -157,6 +263,20 @@ export default function PurchaseOrderPage() {
       {errorMessage && (
         <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
           {errorMessage}
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="mb-6 flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          <span>{successMessage}</span>
+          <button
+            type="button"
+            onClick={() => router.push("/workflow")}
+            className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold uppercase text-white transition-all hover:bg-emerald-700 hover:cursor-pointer"
+          >
+            Open Workflow Inbox
+            <ExternalLink size={12} />
+          </button>
         </div>
       )}
 

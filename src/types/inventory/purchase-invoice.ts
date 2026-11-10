@@ -5,6 +5,7 @@ export interface PurchaseInvoiceRecord {
   vendor: string;
   vendorId?: string;
   goodsReceiptId?: string;
+  goodsReceiptIds?: string[];
   purchaseOrderId?: string;
   grnNo: string;
   poNo: string;
@@ -20,6 +21,9 @@ export interface PurchaseInvoiceDetailFormData {
   quantity: string;
   unitPrice: string;
   lineTotal: string;
+  goodsReceiptId?: string;
+  goodsReceiptDetailId?: string;
+  grnNo?: string;
 }
 
 export interface PurchaseInvoiceFormData {
@@ -28,6 +32,7 @@ export interface PurchaseInvoiceFormData {
   vendorId: string;
   purchaseOrderId: string;
   goodsReceiptId: string;
+  goodsReceiptIds: string[];
   grnNo?: string;
   poNo?: string;
   totalAmount: string;
@@ -42,6 +47,8 @@ export interface PurchaseInvoiceDetailPayload {
   id?: number;
   product?: { id: number };
   variant?: { id: number };
+  goodsReceipt?: { id: number };
+  goodsReceiptDetail?: { id: number };
   quantity?: number;
   unitPrice?: number;
   lineTotal?: number;
@@ -56,6 +63,7 @@ export interface PurchaseInvoicePayload {
   purchaseOrder?: { id: number };
   goodsReceiptId?: number;
   goodsReceipt?: { id: number };
+  goodsReceipts?: Array<{ id: number }>;
   totalAmount?: number;
   taxAmount?: number;
   discountAmount?: number;

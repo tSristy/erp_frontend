@@ -135,11 +135,13 @@ function getRoleEndpoint(id: string | number) {
 
 export function mapRoleRecord(record: unknown): RoleData {
   const item = getObject(record) ?? {};
+  const code = toStringValue(item.code ?? item.roleCode ?? item.authority);
+  const name = toStringValue(item.name ?? item.roleName ?? item.displayName, code);
 
   return {
     id: toNumberValue(item.id),
-    code: toStringValue(item.code ?? item.roleCode ?? item.authority),
-    name: toStringValue(item.name ?? item.roleName ?? item.displayName),
+    code,
+    name: name || code,
     active: toBooleanValue(item.active ?? item.enabled ?? item.isActive, true),
   };
 }

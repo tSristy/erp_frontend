@@ -132,11 +132,23 @@ export const emptyGoodsReceiptFormData: GoodsReceiptFormData = {
   vendorId: "",
   warehouseId: "",
   purchaseOrderId: "",
+  purchaseOrderNo: "",
   status: "DRAFT",
   totalAmount: "0",
   grnNo: "",
   details: [],
 };
+
+function readPurchaseOrderNo(item: UnknownRecord, purchaseOrder: unknown): string {
+  if (purchaseOrder && typeof purchaseOrder === "object") {
+    const poRecord = purchaseOrder as UnknownRecord;
+    const fromObj = toStringValue(
+      poRecord.poNo ?? poRecord.purchaseOrderNo ?? poRecord.orderNo ?? poRecord.code ?? poRecord.documentNo,
+    );
+    if (fromObj) return fromObj;
+  }
+  return toStringValue(item.purchaseOrderNo ?? item.poNo ?? item.orderNo);
+}
 
 export function mapGoodsReceiptRecord(record: unknown, index = 0): GoodsReceiptRecord {
   const item = (record || {}) as UnknownRecord;
@@ -153,9 +165,21 @@ export function mapGoodsReceiptRecord(record: unknown, index = 0): GoodsReceiptR
     warehouse: readEntityLabel(warehouse ?? item.warehouseName),
     warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     purchaseOrderId: readEntityValue(purchaseOrder ?? item.purchaseOrderId, ["id"]),
+    purchaseOrderNo: readPurchaseOrderNo(item, purchaseOrder),
     status: toStringValue(item.status, "DRAFT"),
     totalAmount: toNumberValue(item.totalAmount ?? item.amount ?? item.netAmount),
   };
+}
+
+function toDateInputValue(value: unknown, fallback = "") {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (Array.isArray(value) && value.length >= 3) {
+    const [year, month, day] = value;
+    return `${String(year).padStart(4, "0")}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+  }
+  const str = String(value).trim();
+  if (!str) return fallback;
+  return str.includes("T") ? str.split("T")[0] : str;
 }
 
 export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData {
@@ -166,10 +190,11 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
   const details = Array.isArray(item.details) ? item.details : [];
 
   return {
-    grnDate: toStringValue(item.grnDate ?? item.receiptDate ?? item.postingDate, new Date().toISOString().split("T")[0]),
+    grnDate: toDateInputValue(item.grnDate ?? item.receiptDate ?? item.postingDate, new Date().toISOString().split("T")[0]),
     vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
     warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     purchaseOrderId: readEntityValue(purchaseOrder ?? item.purchaseOrderId, ["id"]),
+    purchaseOrderNo: readPurchaseOrderNo(item, purchaseOrder),
     status: toStringValue(item.status, "DRAFT"),
     grnNo: toStringValue(item.grnNo ?? item.receiptNo ?? item.code),
     totalAmount: toStringValue(item.totalAmount ?? item.amount ?? item.netAmount, "0"),
@@ -177,7 +202,7 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
       const d = (detail || {}) as UnknownRecord;
       const product = d.product;
       const variant = d.variant;
-      const batch = d.batch;
+      const batch = d.batch && typeof d.batch === "object" ? (d.batch as UnknownRecord) : undefined;
       return {
         id: detailIndex + 1,
         productId: readEntityValue(product ?? d.productId, ["id"]),
@@ -186,9 +211,10 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
         productName: readEntityLabel(product ?? d.productName ?? d.productId),
         quantity: toStringValue(d.quantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
-        batchNo: toStringValue((batch as UnknownRecord | undefined)?.batchNo ?? d.batchNo),
-        manufactureDate: toStringValue((batch as UnknownRecord | undefined)?.manufactureDate ?? d.manufactureDate),
-        expiryDate: toStringValue((batch as UnknownRecord | undefined)?.expiryDate ?? d.expiryDate),
+        batchId: readEntityValue(batch ?? d.batchId, ["id"]),
+        batchNo: toStringValue(d.batchNo ?? batch?.batchNo),
+        manufactureDate: toDateInputValue(d.manufactureDate ?? batch?.manufactureDate),
+        expiryDate: toDateInputValue(d.expiryDate ?? batch?.expiryDate),
         serialNumbers: Array.isArray(d.serialNumbers) ? d.serialNumbers.join(",") : toStringValue(d.serialNumbers),
       };
     }),
@@ -212,6 +238,8 @@ export function buildGoodsReceiptPayload(formData: GoodsReceiptFormData): GoodsR
       variant: toEntityReference(detail.variant || detail.variantId),
       quantity: toNullableNumber(detail.quantity),
       unitCost: toNullableNumber(detail.unitCost),
+      batchId: toNullableNumber(detail.batchId),
+      batch: toEntityReference(detail.batchId),
       batchNo: toNullableString(detail.batchNo),
       manufactureDate: toNullableString(detail.manufactureDate),
       expiryDate: toNullableString(detail.expiryDate),
@@ -277,7 +305,50 @@ export async function fetchGoodsReceiptOptions(options: { uninvoiced?: boolean }
     ...(options.uninvoiced ? { uninvoiced: true } : {}),
   });
 
-  return result.data.map((receipt) => ({
+  let receipts = result.data;
+
+  if (options.uninvoiced) {
+    // 1. Only POSTED GRNs should be visible
+    receipts = receipts.filter(
+      (receipt) => String(receipt.status || "").toUpperCase() === "POSTED",
+    );
+
+    // 2. Also cross-check against existing non-cancelled Purchase Invoices on the client
+    // so already-invoiced GRNs are always excluded even if the backend query was not yet reloaded
+    try {
+      const { fetchPurchaseInvoices } = await import("@/services/inventory/purchase-invoice-service");
+      const invoicesRes = await fetchPurchaseInvoices({ page: 1, limit: 500 });
+      const invoicedGrnIds = new Set<string>();
+      const invoicedGrnNos = new Set<string>();
+
+      for (const inv of invoicesRes.data) {
+        if (String(inv.status || "").toUpperCase() === "CANCELLED") continue;
+        if (inv.goodsReceiptId) invoicedGrnIds.add(String(inv.goodsReceiptId));
+        if (Array.isArray(inv.goodsReceiptIds)) {
+          inv.goodsReceiptIds.forEach((id) => {
+            if (id) invoicedGrnIds.add(String(id));
+          });
+        }
+        if (inv.grnNo) {
+          inv.grnNo
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .forEach((no) => invoicedGrnNos.add(no));
+        }
+      }
+
+      receipts = receipts.filter(
+        (receipt) =>
+          !invoicedGrnIds.has(String(receipt.id)) &&
+          !(receipt.grnNo && invoicedGrnNos.has(String(receipt.grnNo).trim())),
+      );
+    } catch (error) {
+      console.warn("Failed to cross-check uninvoiced goods receipts:", error);
+    }
+  }
+
+  return receipts.map((receipt) => ({
     value: String(receipt.id),
     label: receipt.grnNo || String(receipt.id),
     meta: [receipt.vendor, receipt.status].filter(Boolean).join(" · "),

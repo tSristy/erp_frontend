@@ -16,7 +16,9 @@ export interface WorkflowStepFormData {
   name: string;
   approvalType: string;
   roleId?: number | string | null;
+  roleName?: string | null;
   userId?: number | string | null;
+  userName?: string | null;
   mandatory: boolean;
   parallelApproval: boolean;
   escalationHours?: number;

@@ -39,18 +39,39 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
   const [roles, setRoles] = useState<any[]>([]);
 
   useEffect(() => {
-    Promise.all([
+    Promise.allSettled([
       fetchUsers({ page: 1, limit: 100 }),
       fetchRoles({ page: 1, limit: 100 })
-    ]).then(([usersRes, rolesRes]) => {
-      setUsers(usersRes.data || []);
-      setRoles(rolesRes.data || []);
-    }).catch(console.error);
+    ]).then(([usersResult, rolesResult]) => {
+      if (usersResult.status === "fulfilled") {
+        setUsers(usersResult.value.data || []);
+      } else {
+        console.error("Failed to fetch users for workflow definition:", usersResult.reason);
+      }
+
+      if (rolesResult.status === "fulfilled") {
+        setRoles(rolesResult.value.data || []);
+      } else {
+        console.error("Failed to fetch roles for workflow definition:", rolesResult.reason);
+      }
+    });
 
     if ((mode === "edit" || mode === "view") && effectiveId) {
       fetchWorkflowDefinition(effectiveId)
         .then(data => {
-          setFormData(data);
+          const normalizedSteps = (data.steps || []).map((step: any) => ({
+            ...step,
+            approvalType: String(step.approvalType || "ROLE").trim().toUpperCase(),
+            roleId: step.roleId ?? step.role?.id ?? null,
+            roleName: step.roleName ?? step.role?.name ?? step.role?.code ?? null,
+            userId: step.userId ?? step.user?.id ?? null,
+            userName: step.userName ?? step.user?.username ?? step.user?.name ?? null,
+          }));
+          setFormData({
+            ...data,
+            steps: normalizedSteps,
+            rules: data.rules || [],
+          });
         })
         .catch(err => {
           console.error(err);
@@ -100,6 +121,22 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
   const handleStepChange = (index: number, field: keyof WorkflowStepFormData, value: any) => {
     const newSteps = [...formData.steps];
     const step: any = { ...newSteps[index], [field]: value };
+    if (field === "approvalType") {
+      const normalizedType = String(value || "ROLE").toUpperCase();
+      step.approvalType = normalizedType;
+      if (normalizedType === "ROLE") {
+        step.userId = null;
+        step.userName = null;
+      } else if (normalizedType === "USER") {
+        step.roleId = null;
+        step.roleName = null;
+      } else {
+        step.roleId = null;
+        step.roleName = null;
+        step.userId = null;
+        step.userName = null;
+      }
+    }
     newSteps[index] = step;
     setFormData({ ...formData, steps: newSteps });
   };
@@ -313,44 +350,90 @@ export default function ManageWorkflowdefinitionsPage(props: { mode?: string, id
                     <tr>
                       <td colSpan={6} className="px-4 py-8 text-center text-slate-500">No steps defined. Click "Add Step".</td>
                     </tr>
-                  ) : formData.steps.map((row, idx) => (
+                  ) : formData.steps.map((row, idx) => {
+                    const approvalType = String(row.approvalType || "ROLE").trim().toUpperCase();
+                    const hasRoleInList = row.roleId != null && roles.some(r => String(r.id) === String(row.roleId));
+                    const hasUserInList = row.userId != null && users.some(u => String(u.id) === String(row.userId));
+
+                    return (
                     <tr key={idx} className="hover:bg-slate-50/50">
                       <td className="px-4 py-3">
-                        <input disabled={isViewMode} type="number" value={row.stepNo || ''} onChange={(e) => handleStepChange(idx, 'stepNo', parseInt(e.target.value))} className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue" />
+                        <input disabled={isViewMode} type="number" value={row.stepNo || ''} onChange={(e) => handleStepChange(idx, 'stepNo', e.target.value ? parseInt(e.target.value, 10) : 1)} className="w-16 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
                         <input disabled={isViewMode} type="text" value={row.name || ''} onChange={(e) => handleStepChange(idx, 'name', e.target.value)} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
-                        <select disabled={isViewMode} value={row.approvalType || ''} onChange={(e) => handleStepChange(idx, 'approvalType', e.target.value)} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
+                        <select disabled={isViewMode} value={approvalType} onChange={(e) => handleStepChange(idx, 'approvalType', e.target.value)} className="w-32 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
                           <option value="ROLE">Role</option>
                           <option value="USER">User</option>
                           <option value="DYNAMIC">Dynamic</option>
                         </select>
                       </td>
                       <td className="px-4 py-3">
-                        {row.approvalType === 'ROLE' && (
-                          <SearchableSelect disabled={isViewMode} value={row.roleId || ''} onChange={(e) => handleStepChange(idx, 'roleId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
+                        {approvalType === 'ROLE' && (
+                          <select
+                            disabled={isViewMode}
+                            value={row.roleId != null ? String(row.roleId) : ''}
+                            onChange={(e) => handleStepChange(idx, 'roleId', e.target.value ? parseInt(e.target.value, 10) : null)}
+                            className="w-48 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50"
+                          >
                             <option value="">Select Role</option>
-                            {roles.map(r => <option key={r.id} value={r.id}>{r.name || r.code || r.roleName || `Role ${r.id}`}</option>)}
-                          </SearchableSelect>
+                            {!hasRoleInList && row.roleId != null && (
+                              <option value={String(row.roleId)}>
+                                {row.roleName || `Role #${row.roleId}`}
+                              </option>
+                            )}
+                            {roles.map(r => {
+                              const label =
+                                r.name && r.code && r.name !== r.code
+                                  ? `${r.name} (${r.code})`
+                                  : r.name || r.code || r.roleName || `Role #${r.id}`;
+                              return (
+                                <option key={r.id} value={String(r.id)}>
+                                  {label}
+                                </option>
+                              );
+                            })}
+                          </select>
                         )}
-                        {row.approvalType === 'USER' && (
-                          <SearchableSelect disabled={isViewMode} value={row.userId || ''} onChange={(e) => handleStepChange(idx, 'userId', parseInt(e.target.value))} className="w-40 rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-accent-blue">
+                        {approvalType === 'USER' && (
+                          <select
+                            disabled={isViewMode}
+                            value={row.userId != null ? String(row.userId) : ''}
+                            onChange={(e) => handleStepChange(idx, 'userId', e.target.value ? parseInt(e.target.value, 10) : null)}
+                            className="w-48 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-accent-blue disabled:bg-slate-50"
+                          >
                             <option value="">Select User</option>
-                            {users.map(u => <option key={u.id} value={u.id}>{u.name || u.username || u.email || `User ${u.id}`}</option>)}
-                          </SearchableSelect>
+                            {!hasUserInList && row.userId != null && (
+                              <option value={String(row.userId)}>
+                                {row.userName || `User #${row.userId}`}
+                              </option>
+                            )}
+                            {users.map(u => {
+                              const label =
+                                u.name && u.username && u.name !== u.username
+                                  ? `${u.name} (${u.username})`
+                                  : u.name || u.username || u.email || `User #${u.id}`;
+                              return (
+                                <option key={u.id} value={String(u.id)}>
+                                  {label}
+                                </option>
+                              );
+                            })}
+                          </select>
                         )}
-                        {row.approvalType === 'DYNAMIC' && <span className="text-slate-400 italic">Determined at runtime</span>}
+                        {approvalType === 'DYNAMIC' && <span className="text-slate-400 italic">Determined at runtime</span>}
                       </td>
                       <td className="px-4 py-3 text-center">
-                        <input disabled={isViewMode} type="checkbox" checked={row.finalStep} onChange={(e) => handleStepChange(idx, 'finalStep', e.target.checked)} className="w-4 h-4 rounded text-accent-blue focus:ring-accent-blue" />
+                        <input disabled={isViewMode} type="checkbox" checked={Boolean(row.finalStep)} onChange={(e) => handleStepChange(idx, 'finalStep', e.target.checked)} className="w-4 h-4 rounded text-accent-blue focus:ring-accent-blue" />
                       </td>
                       <td className="px-4 py-3">
                         <button type="button" disabled={isViewMode} onClick={() => handleRemoveStep(idx)} className="erp-delete-icon-button disabled:hidden"><Trash2 size={16} /></button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -6,6 +6,7 @@ export interface GoodsReceiptDetailFormData {
   productName: string;
   quantity: string;
   unitCost: string;
+  batchId?: string;
   batchNo: string;
   manufactureDate: string;
   expiryDate: string;
@@ -21,6 +22,7 @@ export interface GoodsReceiptRecord {
   warehouse: string;
   warehouseId?: string;
   purchaseOrderId?: string;
+  purchaseOrderNo?: string;
   status: string;
   totalAmount: number;
 }
@@ -30,6 +32,7 @@ export interface GoodsReceiptFormData {
   vendorId: string;
   warehouseId: string;
   purchaseOrderId: string;
+  purchaseOrderNo?: string;
   status: string;
   totalAmount: string;
   grnNo: string;
@@ -43,6 +46,8 @@ export interface GoodsReceiptPayloadDetail {
   variant?: { id: number };
   quantity?: number;
   unitCost?: number;
+  batchId?: number;
+  batch?: { id: number };
   batchNo?: string;
   manufactureDate?: string;
   expiryDate?: string;

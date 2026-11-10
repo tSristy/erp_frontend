@@ -135,7 +135,53 @@ function readInvoiceNumber(item: UnknownRecord) {
   );
 }
 
+function extractGrnEntries(item: UnknownRecord): Array<{ id: string; grnNo: string; purchaseOrderId?: string; poNo?: string }> {
+  const seenIds = new Set<string>();
+  const entries: Array<{ id: string; grnNo: string; purchaseOrderId?: string; poNo?: string }> = [];
+
+  const pushGrn = (raw: unknown) => {
+    if (!raw || typeof raw !== "object") return;
+    const rec = raw as UnknownRecord;
+    const id = readEntityValue(rec, ["id"]);
+    const grnNo = toStringValue(
+      rec.grnNo ?? rec.goodsReceiptNo ?? rec.receiptNo ?? rec.documentNo ?? rec.number ?? rec.code,
+    );
+    const po = rec.purchaseOrder ?? rec.po;
+    const poRec = po && typeof po === "object" ? (po as UnknownRecord) : undefined;
+    const purchaseOrderId = readEntityValue(po ?? rec.purchaseOrderId, ["id"]);
+    const poNo = toStringValue(
+      rec.poNo ?? rec.purchaseOrderNo ?? poRec?.poNo ?? poRec?.purchaseOrderNo ?? poRec?.orderNo,
+    );
+    const key = id || grnNo;
+    if (!key || seenIds.has(key)) return;
+    seenIds.add(key);
+    entries.push({ id, grnNo, purchaseOrderId: purchaseOrderId || undefined, poNo: poNo || undefined });
+  };
+
+  if (Array.isArray(item.goodsReceipts)) {
+    item.goodsReceipts.forEach(pushGrn);
+  }
+  if (item.goodsReceipt) {
+    pushGrn(item.goodsReceipt);
+  }
+  if (Array.isArray(item.details)) {
+    item.details.forEach((d) => {
+      if (d && typeof d === "object") {
+        pushGrn((d as UnknownRecord).goodsReceipt);
+      }
+    });
+  }
+
+  return entries;
+}
+
 function readGrnNumber(item: UnknownRecord) {
+  const entries = extractGrnEntries(item);
+  const grnNos = entries.map((e) => e.grnNo).filter(Boolean);
+  if (grnNos.length > 0) {
+    return Array.from(new Set(grnNos)).join(", ");
+  }
+
   const grn = item.goodsReceipt ?? item.grn;
   const grnRecord = grn && typeof grn === "object" ? (grn as UnknownRecord) : undefined;
   return toStringValue(
@@ -153,6 +199,8 @@ function readGrnNumber(item: UnknownRecord) {
 }
 
 function readPoNumber(item: UnknownRecord) {
+  const entries = extractGrnEntries(item);
+  const entryPoNo = entries.map((e) => e.poNo).find(Boolean);
   const grn = item.goodsReceipt ?? item.grn;
   const grnRecord = grn && typeof grn === "object" ? (grn as UnknownRecord) : undefined;
   const po = item.purchaseOrder ?? item.po ?? grnRecord?.purchaseOrder ?? grnRecord?.po;
@@ -161,6 +209,7 @@ function readPoNumber(item: UnknownRecord) {
     item.poNo ??
       item.purchaseOrderNo ??
       item.orderNo ??
+      entryPoNo ??
       grnRecord?.poNo ??
       grnRecord?.purchaseOrderNo ??
       grnRecord?.orderNo ??
@@ -181,6 +230,7 @@ export const emptyPurchaseInvoiceFormData: PurchaseInvoiceFormData = {
   vendorId: "",
   purchaseOrderId: "",
   goodsReceiptId: "",
+  goodsReceiptIds: [],
   totalAmount: "0",
   taxAmount: "0",
   discountAmount: "0",
@@ -211,9 +261,16 @@ export function createPurchaseInvoiceDetail(id: string | number) {
 export function mapPurchaseInvoiceRecord(record: unknown, index = 0): PurchaseInvoiceRecord {
   const item = (record || {}) as UnknownRecord;
   const vendor = item.vendor ?? item.businessPartner ?? item.supplier;
+  const grnEntries = extractGrnEntries(item);
   const grn = item.goodsReceipt ?? item.grn;
   const grnRecord = grn && typeof grn === "object" ? (grn as UnknownRecord) : undefined;
   const po = item.purchaseOrder ?? item.po ?? grnRecord?.purchaseOrder ?? grnRecord?.po;
+  const goodsReceiptIds = grnEntries.map((e) => e.id).filter(Boolean);
+  const primaryGrnId = readEntityValue(grn ?? item.goodsReceiptId, ["id"]) || goodsReceiptIds[0] || "";
+  const primaryPoId =
+    readEntityValue(po ?? item.purchaseOrderId ?? grnRecord?.purchaseOrderId, ["id"]) ||
+    grnEntries.map((e) => e.purchaseOrderId).find(Boolean) ||
+    "";
 
   return {
     id: toStringValue(item.id, `purchase-invoice-${index + 1}`),
@@ -221,8 +278,9 @@ export function mapPurchaseInvoiceRecord(record: unknown, index = 0): PurchaseIn
     invoiceDate: toStringValue(item.invoiceDate ?? item.billDate ?? item.postingDate),
     vendor: readEntityLabel(vendor ?? item.vendorName ?? item.supplierName),
     vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
-    goodsReceiptId: readEntityValue(grn ?? item.goodsReceiptId, ["id"]),
-    purchaseOrderId: readEntityValue(po ?? item.purchaseOrderId ?? grnRecord?.purchaseOrderId, ["id"]),
+    goodsReceiptId: primaryGrnId,
+    goodsReceiptIds: goodsReceiptIds.length > 0 ? goodsReceiptIds : primaryGrnId ? [primaryGrnId] : [],
+    purchaseOrderId: primaryPoId,
     grnNo: readGrnNumber(item),
     poNo: readPoNumber(item),
     totalAmount: toNumberValue(item.totalAmount ?? item.netAmount ?? item.amount),
@@ -233,16 +291,31 @@ export function mapPurchaseInvoiceRecord(record: unknown, index = 0): PurchaseIn
 export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFormData {
   const item = (record || {}) as UnknownRecord;
   const vendor = item.vendor ?? item.businessPartner ?? item.supplier;
+  const grnEntries = extractGrnEntries(item);
   const grn = item.goodsReceipt as any;
   const po = item.purchaseOrder ?? grn?.purchaseOrder;
   const details = Array.isArray(item.details) ? item.details : [];
-  
+  const goodsReceiptIds = Array.from(
+    new Set(
+      [
+        ...grnEntries.map((e) => e.id),
+        readEntityValue(grn ?? item.goodsReceiptId, ["id"]),
+      ].filter(Boolean),
+    ),
+  );
+  const primaryGrnId = goodsReceiptIds[0] || "";
+  const primaryPoId =
+    readEntityValue(po ?? item.purchaseOrderId ?? grn?.purchaseOrderId, ["id"]) ||
+    grnEntries.map((e) => e.purchaseOrderId).find(Boolean) ||
+    "";
+
   return {
     invoiceNo: readInvoiceNumber(item),
     invoiceDate: toStringValue(item.invoiceDate ?? item.billDate ?? item.postingDate, new Date().toISOString().split("T")[0]),
     vendorId: readEntityValue(vendor ?? item.vendorId ?? item.businessPartnerId ?? item.supplierId, ["id"]),
-    purchaseOrderId: readEntityValue(po ?? item.purchaseOrderId ?? grn?.purchaseOrderId, ["id"]),
-    goodsReceiptId: readEntityValue(grn ?? item.goodsReceiptId, ["id"]),
+    purchaseOrderId: primaryPoId,
+    goodsReceiptId: primaryGrnId,
+    goodsReceiptIds,
     grnNo: readGrnNumber(item),
     poNo: readPoNumber(item),
     totalAmount: toStringValue(item.totalAmount ?? item.netAmount ?? item.amount, "0"),
@@ -250,19 +323,49 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
     discountAmount: toStringValue(item.discountAmount, "0"),
     status: toStringValue(item.status, "DRAFT"),
     remarks: toStringValue(item.remarks ?? item.description),
-    details: details.map((d: any) => ({
-      id: d.id,
-      product: readEntityValue(d.product ?? d.productId, ["id"]),
-      variant: readEntityValue(d.variant ?? d.variantId, ["id"]),
-      variantId: readEntityValue(d.variant ?? d.variantId, ["id"]),
-      quantity: toStringValue(d.quantity, "0"),
-      unitPrice: toStringValue(d.unitPrice, "0"),
-      lineTotal: toStringValue(d.lineTotal, "0"),
-    })),
+    details: details.map((d: any) => {
+      const detailGrn = d.goodsReceipt ?? d.grn;
+      const detailGrnId = readEntityValue(detailGrn ?? d.goodsReceiptId, ["id"]) || primaryGrnId;
+      const detailGrnNo =
+        (detailGrn && typeof detailGrn === "object"
+          ? toStringValue((detailGrn as UnknownRecord).grnNo ?? (detailGrn as UnknownRecord).receiptNo)
+          : "") ||
+        toStringValue(d.grnNo) ||
+        grnEntries.find((e) => e.id === detailGrnId)?.grnNo ||
+        "";
+      return {
+        id: d.id,
+        product: readEntityValue(d.product ?? d.productId, ["id"]),
+        variant: readEntityValue(d.variant ?? d.variantId, ["id"]),
+        variantId: readEntityValue(d.variant ?? d.variantId, ["id"]),
+        quantity: toStringValue(d.quantity, "0"),
+        unitPrice: toStringValue(d.unitPrice, "0"),
+        lineTotal: toStringValue(d.lineTotal, "0"),
+        goodsReceiptId: detailGrnId || undefined,
+        goodsReceiptDetailId: readEntityValue(d.goodsReceiptDetail ?? d.goodsReceiptDetailId, ["id"]) || undefined,
+        grnNo: detailGrnNo || undefined,
+      };
+    }),
   };
 }
 
 export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): PurchaseInvoicePayload {
+  const allGrnIds = Array.from(
+    new Set(
+      [
+        ...(formData.goodsReceiptIds || []),
+        formData.goodsReceiptId,
+        ...formData.details.map((d) => d.goodsReceiptId || ""),
+      ]
+        .map((v) => String(v || "").trim())
+        .filter(Boolean),
+    ),
+  );
+  const primaryGrnId = allGrnIds[0] || formData.goodsReceiptId;
+  const goodsReceiptsRefs = allGrnIds
+    .map((id) => toEntityReference(id))
+    .filter((ref): ref is { id: number } => Boolean(ref));
+
   return cleanPayload({
     invoiceNo: toNullableString(formData.invoiceNo),
     invoiceDate: toNullableString(formData.invoiceDate),
@@ -270,8 +373,9 @@ export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): 
     vendor: toEntityReference(formData.vendorId),
     purchaseOrderId: toNullableNumber(formData.purchaseOrderId),
     purchaseOrder: toEntityReference(formData.purchaseOrderId),
-    goodsReceiptId: toNullableNumber(formData.goodsReceiptId),
-    goodsReceipt: toEntityReference(formData.goodsReceiptId),
+    goodsReceiptId: toNullableNumber(primaryGrnId),
+    goodsReceipt: toEntityReference(primaryGrnId),
+    goodsReceipts: goodsReceiptsRefs.length > 0 ? goodsReceiptsRefs : undefined,
     totalAmount: toNullableNumber(formData.totalAmount),
     taxAmount: toNullableNumber(formData.taxAmount),
     discountAmount: toNullableNumber(formData.discountAmount),
@@ -280,6 +384,8 @@ export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): 
     details: formData.details.map((detail) => cleanPayload({
       product: toEntityReference(detail.product),
       variant: toEntityReference(detail.variantId || detail.variant),
+      goodsReceipt: toEntityReference(detail.goodsReceiptId || primaryGrnId),
+      goodsReceiptDetail: toEntityReference(detail.goodsReceiptDetailId),
       quantity: toNullableNumber(detail.quantity),
       unitPrice: toNullableNumber(detail.unitPrice),
       lineTotal: toNullableNumber(detail.lineTotal),
@@ -321,6 +427,15 @@ export async function fetchPurchaseInvoices(params: FetchPurchaseInvoiceParams =
       const poById = new Map(pos.map((p) => [String(p.id), p]));
 
       for (const record of records) {
+        if (!record.grnNo && record.goodsReceiptIds && record.goodsReceiptIds.length > 0) {
+          const resolvedNos = record.goodsReceiptIds
+            .map((id) => grnById.get(String(id))?.grnNo)
+            .filter(Boolean);
+          if (resolvedNos.length > 0) {
+            record.grnNo = Array.from(new Set(resolvedNos)).join(", ");
+          }
+        }
+
         const matchedGrn =
           (record.goodsReceiptId ? grnById.get(String(record.goodsReceiptId)) : undefined) ??
           (record.grnNo ? grnByNo.get(String(record.grnNo)) : undefined);
@@ -377,9 +492,16 @@ export async function updatePurchaseInvoiceStatus(id: string | number, status: s
 }
 
 export async function postPurchaseInvoice(id: string | number) {
-  const result = await api.post(`${BASE_PATH}/${encodeURIComponent(String(id))}/post`, {});
-  if (!result.success) throw new Error(formatApiError(result, "Failed to post purchase invoice"));
-  return result.data;
+  const encodedId = encodeURIComponent(String(id));
+  const result = await api.post(`${BASE_PATH}/${encodedId}/post`, {});
+  if (result.success) {
+    return result.data;
+  }
+  const fallbackResult = await api.put(`${BASE_PATH}/${encodedId}/status?status=POSTED`, {});
+  if (!fallbackResult.success) {
+    throw new Error(formatApiError(fallbackResult, "Failed to post purchase invoice"));
+  }
+  return fallbackResult.data;
 }
 
 export async function fetchPurchaseInvoiceOptions(): Promise<InventorySelectOption[]> {

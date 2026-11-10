@@ -2,21 +2,58 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { CheckCircle2, Plus, Send } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { PurchaseInvoiceRecord } from "@/types/inventory/purchase-invoice";
-import { deletePurchaseInvoice, fetchPurchaseInvoices } from "@/services/inventory/purchase-invoice-service";
+import {
+  deletePurchaseInvoice,
+  fetchPurchaseInvoices,
+  postPurchaseInvoice,
+} from "@/services/inventory/purchase-invoice-service";
 
 export default function PurchaseInvoicePage() {
   const router = useRouter();
   const [data, setData] = useState<PurchaseInvoiceRecord[]>([]);
   const [loading, setLoading] = useState(true);
+  const [postingId, setPostingId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
+
+  const isDraftRecord = (item?: PurchaseInvoiceRecord) =>
+    String(item?.status || "DRAFT").toUpperCase() === "DRAFT";
+
+  const handlePost = async (item: PurchaseInvoiceRecord) => {
+    if (!item.id) return;
+    if (
+      !confirm(
+        `Post purchase invoice ${item.invoiceNo || item.id}? This will update GRN invoiced quantities and post accounting entries.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPostingId(String(item.id));
+      setErrorMessage("");
+      setSuccessMessage("");
+      await postPurchaseInvoice(item.id);
+      setSuccessMessage(`Purchase invoice ${item.invoiceNo || item.id} posted successfully.`);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to post purchase invoice:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to post purchase invoice.",
+      );
+    } finally {
+      setPostingId(null);
+    }
+  };
 
   const columns: Column<PurchaseInvoiceRecord>[] = [
     { header: "Invoice No", key: "invoiceNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.invoiceNo}</span> },
@@ -25,7 +62,44 @@ export default function PurchaseInvoicePage() {
     { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
     { header: "GRN No", key: "grnNo", render: (item) => <span className="font-semibold text-slate-900">{item.grnNo || "—"}</span> },
     { header: "PO NO", key: "poNo", render: (item) => <span className="font-semibold text-slate-900">{item.poNo || "—"}</span> },
-    { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> }
+    { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' || item.status === 'PAID' ? "success" : "neutral"}>{item.status}</Badge> },
+    {
+      header: "Posting",
+      key: "id",
+      render: (item) => {
+        const isPostingThis = postingId === String(item.id);
+        const normalizedStatus = String(item.status || "DRAFT").toUpperCase();
+
+        if (isDraftRecord(item)) {
+          return (
+            <button
+              type="button"
+              disabled={isPostingThis}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handlePost(item);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-tight text-accent-blue transition-all hover:bg-accent-blue hover:text-white disabled:cursor-not-allowed disabled:opacity-60 hover:cursor-pointer"
+              title="Post this Purchase Invoice to update GRN invoiced quantity and accounting"
+            >
+              <Send size={12} />
+              {isPostingThis ? "Posting..." : "Post Invoice"}
+            </button>
+          );
+        }
+
+        if (normalizedStatus === "POSTED" || normalizedStatus === "PAID") {
+          return (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+              <CheckCircle2 size={13} />
+              {normalizedStatus === "PAID" ? "Paid" : "Posted"}
+            </span>
+          );
+        }
+
+        return <span className="text-xs text-slate-400">—</span>;
+      },
+    },
   ];
 
   const loadRecords = async (cancelled = false) => {
@@ -61,9 +135,6 @@ export default function PurchaseInvoicePage() {
       cancelled = true;
     };
   }, [currentPage, searchTerm]);
-
-  const isDraftRecord = (item?: PurchaseInvoiceRecord) =>
-    String(item?.status || "DRAFT").toUpperCase() === "DRAFT";
 
   const goToManage = (mode: "create" | "edit" | "view", item?: PurchaseInvoiceRecord) => {
     if (mode === "create") {
@@ -111,9 +182,19 @@ export default function PurchaseInvoicePage() {
         </button>
       </div>
 
-      
+      {errorMessage && (
+        <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
 
-            <ListToolbar
+      {successMessage && (
+        <div className="mb-6 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          {successMessage}
+        </div>
+      )}
+
+      <ListToolbar
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);
