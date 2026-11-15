@@ -2,10 +2,10 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Save, Undo2, ClipboardList, CheckCircle, Wrench, Package } from "lucide-react";
+import { Loader2, Save, Undo2, ClipboardList, CheckCircle, Wrench, Package, FileText } from "lucide-react";
 import type { ServiceOrderFormData } from "@/types/service-crm/service-order";
 import type { TechnicianStockBalanceItem } from "@/types/service-crm/technician-stock";
-import { createServiceOrder, getServiceOrderById, updateServiceOrder } from "@/services/service-crm/service-order-service";
+import { createServiceOrder, getServiceOrderById, updateServiceOrder, generateServiceOrderBill } from "@/services/service-crm/service-order-service";
 import { fetchServiceRequestOptions } from "@/services/service-crm/service-request-service";
 import { calculateTechnicianStockBalances } from "@/services/service-crm/technician-stock-service";
 import SearchableSelect from "@/components/ui/SearchableSelect";
@@ -34,6 +34,10 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
     qcStatus: "PENDING",
     qcNotes: "",
     qcInspectorId: "",
+    serviceBay: "",
+    odometerReading: "",
+    salesInvoiceId: null,
+    salesInvoiceNo: null,
   });
 
   const [requestOptions, setRequestOptions] = useState<{ value: string; label: string }[]>([]);
@@ -43,6 +47,7 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
   const [loadingOptions, setLoadingOptions] = useState(true);
   const [loadingRecord, setLoadingRecord] = useState(isEditMode);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGeneratingBill, setIsGeneratingBill] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -91,6 +96,10 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
             qcStatus: record.qcStatus || "PENDING",
             qcNotes: record.qcNotes || "",
             qcInspectorId: record.qcInspectorId ? String(record.qcInspectorId) : "",
+            serviceBay: record.serviceBay || "",
+            odometerReading: record.odometerReading != null ? String(record.odometerReading) : "",
+            salesInvoiceId: record.salesInvoiceId ?? null,
+            salesInvoiceNo: record.salesInvoiceNo ?? null,
           });
         }
       } catch (err) {
@@ -129,6 +138,8 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
         serviceRequestId: Number(formData.serviceRequestId),
         assignedTechnicianId: formData.assignedTechnicianId ? Number(formData.assignedTechnicianId) : null,
         qcInspectorId: formData.qcInspectorId ? Number(formData.qcInspectorId) : null,
+        serviceBay: formData.serviceBay || null,
+        odometerReading: formData.odometerReading !== "" && formData.odometerReading != null ? Number(formData.odometerReading) : null,
       };
 
       if (isEditMode && id) {
@@ -142,6 +153,24 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
       setError(err instanceof Error ? err.message : "Failed to save service order.");
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleGenerateBill = async () => {
+    if (!id) return;
+    setIsGeneratingBill(true);
+    setError("");
+    try {
+      const invoice = await generateServiceOrderBill(id);
+      if (invoice?.id) {
+        router.push(`/sales/sales-invoice/${invoice.id}?mode=edit`);
+      } else {
+        router.push("/sales/sales-invoice");
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to generate customer bill.");
+    } finally {
+      setIsGeneratingBill(false);
     }
   };
 
@@ -159,6 +188,28 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
           <button type="button" onClick={() => router.push("/service-crm/serviceorders")} className="flex items-center gap-2 rounded-lg px-5 py-2 text-xs font-bold uppercase text-slate-500 hover:bg-slate-200">
             <Undo2 size={16} /> {isViewMode ? "Back" : "Discard"}
           </button>
+          {id && (
+            formData.salesInvoiceId ? (
+              <button
+                type="button"
+                onClick={() => router.push(`/sales/sales-invoice/${formData.salesInvoiceId}?mode=edit`)}
+                className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-5 py-2 text-xs font-bold uppercase text-emerald-700 hover:bg-emerald-100"
+              >
+                <FileText size={16} />
+                View Bill ({formData.salesInvoiceNo || `#${formData.salesInvoiceId}`})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleGenerateBill()}
+                disabled={isGeneratingBill || loadingRecord}
+                className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-700 disabled:opacity-70"
+              >
+                {isGeneratingBill ? <Loader2 size={16} className="animate-spin" /> : <FileText size={16} />}
+                {isGeneratingBill ? "Generating Bill..." : "Generate Customer Bill"}
+              </button>
+            )
+          )}
           {!isViewMode && (
           <button type="button" onClick={() => void handleSave()} disabled={isSubmitting || loadingRecord} className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white hover:bg-blue-700 disabled:opacity-70">
             {isSubmitting ? <Loader2 size={16} className="animate-spin" /> : <Save size={16} />}
@@ -226,6 +277,14 @@ export default function ServiceordersForm({ mode = "create", id = null }: Props)
                 <div>
                   <label className={labelClasses}>Scheduled Time</label>
                   <input type="time" name="scheduledTime" value={String(formData.scheduledTime)} onChange={handleChange} className={inputClasses} />
+                </div>
+                <div>
+                  <label className={labelClasses}>Workshop Bay / Lift</label>
+                  <input type="text" name="serviceBay" value={String(formData.serviceBay || "")} onChange={handleChange} className={inputClasses} placeholder="e.g. Bay 1, Lift B2" />
+                </div>
+                <div>
+                  <label className={labelClasses}>Odometer Reading (km)</label>
+                  <input type="number" name="odometerReading" value={String(formData.odometerReading ?? "")} onChange={handleChange} className={inputClasses} placeholder="e.g. 45200" />
                 </div>
               </div>
               <div className="col-span-2">

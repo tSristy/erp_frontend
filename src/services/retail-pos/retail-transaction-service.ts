@@ -1626,6 +1626,7 @@ export async function getRetailTransactionById(id: string | number) {
 async function fetchReturnFormsForSale(
   saleId: number,
   excludeReturnId?: number,
+  referenceSale?: RetailTransactionFormData,
 ): Promise<RetailTransactionFormData[]> {
   const pageSize = 500;
   const rawReturns: unknown[] = [];
@@ -1680,8 +1681,13 @@ async function fetchReturnFormsForSale(
 
   return Promise.all(
     candidates.map(async ({ record, form }) => {
-      const hasSourceLinks = form.details.some((detail) => Boolean(detail.sourceDetailId));
-      if (hasSourceLinks) return form;
+      const hydratedInitial = referenceSale
+        ? hydrateRetailReturnFromReference(form, referenceSale)
+        : form;
+      const hasSourceLinks = hydratedInitial.details.every(
+        (detail) => Math.max(0, toNumberValue(detail.quantity)) <= 0 || Boolean(detail.sourceDetailId),
+      );
+      if (hasSourceLinks && hydratedInitial.details.length > 0) return hydratedInitial;
 
       const detailResult = await api.get(`${BASE_PATH}/${record.id}`);
       if (!detailResult.success) {
@@ -1692,7 +1698,10 @@ async function fetchReturnFormsForSale(
           ),
         );
       }
-      const detailedForm = mapRetailTransactionToFormData(detailResult.data);
+      const rawDetailedForm = mapRetailTransactionToFormData(detailResult.data);
+      const detailedForm = referenceSale
+        ? hydrateRetailReturnFromReference(rawDetailedForm, referenceSale)
+        : rawDetailedForm;
       const missingSourceLink = detailedForm.details.some(
         (detail) => Math.max(0, toNumberValue(detail.quantity)) > 0 && !detail.sourceDetailId,
       );
@@ -1714,7 +1723,7 @@ async function applyPreviousReturnQuantities(
   const saleId = toOptionalNumber(sale.id);
   if (!saleId) return sale;
 
-  const returns = await fetchReturnFormsForSale(saleId, excludeReturnId);
+  const returns = await fetchReturnFormsForSale(saleId, excludeReturnId, sale);
   const returnedBySourceDetailId = new Map<number, number>();
 
   returns.forEach((returnTx) => {

@@ -12,6 +12,10 @@ export interface ServiceOrderRecord {
   qcStatus: "PENDING" | "PASSED" | "FAILED";
   qcNotes?: string;
   qcInspectorId?: string | number | null;
+  serviceBay?: string | null;
+  odometerReading?: number | string | null;
+  salesInvoiceId?: number | string | null;
+  salesInvoiceNo?: string | null;
 }
 
 export type ServiceOrderFormData = Omit<ServiceOrderRecord, "id" | "orderNumber">;

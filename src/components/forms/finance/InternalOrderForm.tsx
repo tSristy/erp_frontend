@@ -24,8 +24,12 @@ export default function InternalOrderForm({ mode = "create", id }: { mode?: Fina
   const [loading, setLoading] = useState(isView || isEdit);
   const [formData, setFormData] = useState<InternalOrderPayload>({
     code: "",
+    name: "",
     description: "",
     budget: 0,
+    utilizedAmount: 0,
+    availableBudget: 0,
+    budgetControlled: true,
     active: true,
   });
 
@@ -36,7 +40,23 @@ export default function InternalOrderForm({ mode = "create", id }: { mode?: Fina
       if (id && (isView || isEdit)) {
         try {
           const data = await getInternalOrderById(id);
-          setFormData(data);
+          const resolvedName = data.description || data.name || "";
+          const budget = Number(data.budget || 0);
+          const utilizedAmount = Number(data.utilizedAmount || 0);
+          const availableBudget =
+            data.availableBudget !== undefined
+              ? Number(data.availableBudget)
+              : budget - utilizedAmount;
+          setFormData({
+            code: data.code || "",
+            name: resolvedName,
+            description: resolvedName,
+            budget,
+            utilizedAmount,
+            availableBudget,
+            budgetControlled: data.budgetControlled ?? true,
+            active: data.active ?? true,
+          });
         } catch (error) {
           console.error("Failed to load internal order:", error);
         } finally {
@@ -50,10 +70,15 @@ export default function InternalOrderForm({ mode = "create", id }: { mode?: Fina
   const saveRecord = async () => {
     if (isView) return;
     try {
+      const payload: InternalOrderPayload = {
+        ...formData,
+        name: formData.description || formData.name || "",
+        description: formData.description || formData.name || "",
+      };
       if (mode === "edit" && id) {
-        await updateInternalOrder(id, formData);
+        await updateInternalOrder(id, payload);
       } else {
-        await createInternalOrder(formData);
+        await createInternalOrder(payload);
       }
       router.push("/finance/internal-order");
     } catch (error) {
@@ -120,12 +145,16 @@ export default function InternalOrderForm({ mode = "create", id }: { mode?: Fina
                 <input disabled={isView || isEdit} className={simpleInputClasses} placeholder="Auto-generated if left blank" value={formData.code || ""} onChange={(event) => setFormData({ ...formData, code: event.target.value })} />
               </div>
               <div>
-                <label className={labelClasses}>Description *</label>
-                <input required disabled={isView} className={simpleInputClasses} placeholder="Marketing Event" value={formData.description} onChange={(event) => setFormData({ ...formData, description: event.target.value })} />
+                <label className={labelClasses}>Name / Description *</label>
+                <input required disabled={isView} className={simpleInputClasses} placeholder="Marketing Event" value={formData.description || formData.name || ""} onChange={(event) => setFormData({ ...formData, name: event.target.value, description: event.target.value })} />
               </div>
               <div>
-                <label className={labelClasses}>Budget *</label>
-                <input required type="number" disabled={isView} className={simpleInputClasses} value={formData.budget} onChange={(event) => setFormData({ ...formData, budget: Number(event.target.value) })} />
+                <label className={labelClasses}>Allocated Budget *</label>
+                <input required type="number" step="0.01" disabled={isView} className={simpleInputClasses} value={formData.budget} onChange={(event) => setFormData({ ...formData, budget: Number(event.target.value) })} />
+              </div>
+              <div>
+                <label className={labelClasses}>Utilized Amount</label>
+                <input type="number" step="0.01" disabled className={simpleInputClasses} value={Number(formData.utilizedAmount || 0).toFixed(2)} readOnly />
               </div>
             </div>
           </div>
@@ -136,7 +165,7 @@ export default function InternalOrderForm({ mode = "create", id }: { mode?: Fina
             <div className="mb-6 flex items-center gap-2">
               <Settings2 size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
-                Configuration
+                Configuration & Control
               </h3>
             </div>
 
@@ -144,11 +173,43 @@ export default function InternalOrderForm({ mode = "create", id }: { mode?: Fina
               <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white">
                 <div>
                   <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">
+                    Budget Control
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Block journal postings that exceed allocated budget
+                  </p>
+                </div>
+                <input disabled={isView} type="checkbox" className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue" checked={formData.budgetControlled ?? true} onChange={(event) => setFormData({ ...formData, budgetControlled: event.target.checked })} />
+              </label>
+
+              <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4 transition-all hover:bg-white">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-tighter text-slate-700">
                     Active
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    Allow posting transactions to this internal order
                   </p>
                 </div>
                 <input disabled={isView} type="checkbox" className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue" checked={formData.active} onChange={(event) => setFormData({ ...formData, active: event.target.checked })} />
               </label>
+            </div>
+
+            <div className="mt-6 space-y-2 border-t border-slate-100 pt-4 text-xs">
+              <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-2.5">
+                <span className="font-bold uppercase text-slate-500">Allocated Budget</span>
+                <span className="font-semibold text-slate-900">${Number(formData.budget || 0).toFixed(2)}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl bg-slate-50 px-4 py-2.5">
+                <span className="font-bold uppercase text-slate-500">Utilized Spend</span>
+                <span className="font-semibold text-slate-900">${Number(formData.utilizedAmount || 0).toFixed(2)}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl bg-blue-50/60 px-4 py-2.5">
+                <span className="font-bold uppercase text-accent-blue">Available Budget</span>
+                <span className="font-bold text-accent-blue">
+                  ${(Number(formData.budget || 0) - Number(formData.utilizedAmount || 0)).toFixed(2)}
+                </span>
+              </div>
             </div>
           </div>
         </div>

@@ -7,9 +7,11 @@ import { BookOpenCheck, Plus, Save, Trash2, Undo2 } from "lucide-react";
 import { fetchAccounts } from "@/services/finance/account-service";
 import { fetchCostCenters } from "@/services/finance/cost-center-service";
 import { fetchProfitCenters } from "@/services/finance/profit-center-service";
+import { fetchInternalOrders } from "@/services/finance/internal-order-service";
 import type { AccountRecord } from "@/types/finance/account";
 import type { CostCenterRecord } from "@/types/finance/cost-center";
 import type { ProfitCenterRecord } from "@/types/finance/profit-center";
+import type { InternalOrderData } from "@/types/finance/internal-order";
 import type { FinanceFormMode, FinanceSelectOption } from "@/types/finance/finance";
 import type { JournalEntryFormData, JournalEntryLineFormData } from "@/types/finance/journal";
 import { createJournalEntryLineRow, emptyJournalEntryFormData, financeSelectOptions } from "@/services/finance/finance-service";
@@ -104,11 +106,12 @@ function JournalEntryManageForm({
 
     async function loadSelectOptions() {
       try {
-        const [accountResult, costCenterResult, profitCenterResult] =
+        const [accountResult, costCenterResult, profitCenterResult, internalOrderResult] =
           await Promise.allSettled([
             fetchAccounts({ page: 1, limit: 500 }),
             fetchCostCenters({ page: 1, limit: 500 }),
             fetchProfitCenters({ page: 1, limit: 500 }),
+            fetchInternalOrders({ page: 1, limit: 500 }),
           ]);
 
         if (cancelled) return;
@@ -163,6 +166,11 @@ function JournalEntryManageForm({
               ? profitCenterResult.value.data
               : [];
 
+          const internalOrders: InternalOrderData[] =
+            internalOrderResult.status === "fulfilled"
+              ? internalOrderResult.value.data
+              : [];
+
           return {
             ...previous,
             accounts: accountHierarchicalOptions.length
@@ -188,6 +196,23 @@ function JournalEntryManageForm({
                   meta: profitCenter.code,
                 }))
               : previous.profitCenters,
+
+            internalOrders: internalOrders.length
+              ? internalOrders
+                .filter((io: InternalOrderData) => io.id)
+                .map((io: InternalOrderData) => {
+                  const available =
+                    io.availableBudget !== undefined
+                      ? Number(io.availableBudget)
+                      : Number(io.budget || 0) - Number(io.utilizedAmount || 0);
+                  return {
+                    value: String(io.id),
+                    label: `${io.code} - ${io.description || io.name || ""}`,
+                    meta: `Avail: $${available.toFixed(2)}`,
+                    disabled: io.active === false,
+                  };
+                })
+              : previous.internalOrders,
           };
         });
       } catch (error) {
@@ -594,6 +619,22 @@ function JournalEntryManageForm({
                         searchable
                         options={selectOptions.profitCenters}
                         placeholder="Select Profit Center (Optional)"
+                      />
+
+                      <SelectField
+                        label={selectedAccount?.internalOrderRequired ? "Internal Order *" : "Internal Order"}
+                        disabled={isViewMode || saving}
+                        value={String(row.internalOrder)}
+                        onChange={(value) =>
+                          updateLine(index, "internalOrder", value)
+                        }
+                        searchable
+                        options={selectOptions.internalOrders}
+                        placeholder={
+                          selectedAccount?.internalOrderRequired
+                            ? "Select Internal Order (Required)"
+                            : "Select Internal Order (Optional)"
+                        }
                       />
                     </div>
 

@@ -2,11 +2,11 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, FileText, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ServiceOrderRecord } from "@/types/service-crm/service-order";
-import { searchServiceOrders, deleteServiceOrder } from "@/services/service-crm/service-order-service";
+import { searchServiceOrders, deleteServiceOrder, generateServiceOrderBill } from "@/services/service-crm/service-order-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 
 export default function ServiceOrdersPage() {
@@ -20,7 +20,26 @@ export default function ServiceOrdersPage() {
   const [employeeMap, setEmployeeMap] = useState<Record<string, string>>({});
   const [reloadKey, setReloadKey] = useState(0);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [billingId, setBillingId] = useState<string | null>(null);
   const itemsPerPage = 10;
+
+  async function handleGenerateBill(record: ServiceOrderRecord) {
+    if (billingId !== null) return;
+    setBillingId(String(record.id));
+    setError("");
+    try {
+      const invoice = await generateServiceOrderBill(record.id);
+      if (invoice?.id) {
+        router.push(`/sales/sales-invoice/${invoice.id}?mode=edit`);
+      } else {
+        setReloadKey((prev) => prev + 1);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to generate customer bill.");
+    } finally {
+      setBillingId(null);
+    }
+  }
 
   useEffect(() => {
     fetchEmployeeOptions()
@@ -65,9 +84,22 @@ export default function ServiceOrdersPage() {
       ),
     },
     {
-      header: "Schedule",
+      header: "Schedule / Bay",
       key: "scheduledDate",
-      render: (record) => record.scheduledDate ? `${record.scheduledDate} ${record.scheduledTime || ""}` : "—",
+      render: (record) => (
+        <div>
+          <div className="text-slate-800">
+            {record.scheduledDate ? `${record.scheduledDate} ${record.scheduledTime || ""}` : "—"}
+          </div>
+          {(record.serviceBay || record.odometerReading != null) && (
+            <div className="text-xs text-slate-500">
+              {record.serviceBay ? `Bay: ${record.serviceBay}` : ""}
+              {record.serviceBay && record.odometerReading != null ? " · " : ""}
+              {record.odometerReading != null ? `${Number(record.odometerReading).toLocaleString()} km` : ""}
+            </div>
+          )}
+        </div>
+      ),
     },
     {
       header: "Status",
@@ -75,7 +107,7 @@ export default function ServiceOrdersPage() {
       render: (record) => {
         let color: "neutral" | "success" | "blue" | "warning" = "neutral";
         if (record.status === "RESOLVED") color = "success";
-        else if (record.status === "IN_PROGRESS") color = "blue";
+        else if (record.status === "IN_PROGRESS" || record.status === "DIAGNOSED") color = "blue";
         else if (record.status === "WAITING_PARTS") color = "warning";
         
         return (
@@ -102,17 +134,39 @@ export default function ServiceOrdersPage() {
       },
     },
     {
-      header: "QC Inspector",
-      key: "qcInspectorId",
-      render: (record) => (
-        <span className="text-slate-600">
-          {record.qcInspectorId
-            ? employeeMap[String(record.qcInspectorId)] || `Emp #${record.qcInspectorId}`
-            : "—"}
-        </span>
-      ),
+      header: "Customer Bill",
+      key: "salesInvoiceNo",
+      render: (record) => {
+        if (record.salesInvoiceId) {
+          return (
+            <button
+              type="button"
+              onClick={() => router.push(`/sales/sales-invoice/${record.salesInvoiceId}?mode=edit`)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              <FileText size={13} />
+              {record.salesInvoiceNo || `INV #${record.salesInvoiceId}`}
+            </button>
+          );
+        }
+        return (
+          <button
+            type="button"
+            disabled={billingId === String(record.id)}
+            onClick={() => void handleGenerateBill(record)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-accent-blue hover:bg-blue-100 disabled:opacity-60"
+          >
+            {billingId === String(record.id) ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <FileText size={13} />
+            )}
+            Generate Bill
+          </button>
+        );
+      },
     },
-  ], [employeeMap]);
+  ], [employeeMap, billingId, router]);
 
   useEffect(() => {
     let cancelled = false;

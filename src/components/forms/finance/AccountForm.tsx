@@ -30,6 +30,7 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
     businessPartnerRequired: false,
     costCenterRequired: false,
     projectRequired: false,
+    internalOrderRequired: false,
     lcRequired: false,
     loanRequired: false,
   });
@@ -277,6 +278,13 @@ export default function AccountForm({ mode = "create", id }: { mode?: FinanceFor
                 disabled={isView}
                 checked={formData.projectRequired}
                 onChange={(checked) => setFormData({ ...formData, projectRequired: checked })}
+              />
+              <CheckboxField
+                label="Internal Order"
+                description="Require Internal Order tag."
+                disabled={isView}
+                checked={formData.internalOrderRequired}
+                onChange={(checked) => setFormData({ ...formData, internalOrderRequired: checked })}
               />
               <CheckboxField
                 label="Letter of Credit"

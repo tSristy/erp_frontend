@@ -119,3 +119,16 @@ export async function fetchServiceOrderOptions(): Promise<{ value: string; label
     label: record.orderNumber || `Order #${record.id}`,
   }));
 }
+
+export async function generateServiceOrderBill(
+  id: string | number,
+): Promise<{ id: number; invoiceNo: string }> {
+  const result = await api.post(
+    `${BASE_PATH}/${encodeURIComponent(String(id))}/generate-bill`,
+    {},
+  );
+  if (!result.success) {
+    throw new Error(result.message || "Failed to generate customer bill for service order");
+  }
+  return result.data;
+}

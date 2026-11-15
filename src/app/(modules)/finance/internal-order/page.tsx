@@ -33,7 +33,7 @@ export default function InternalOrderPage() {
       key: "description",
       render: (item) => (
         <span className="font-semibold leading-tight text-slate-900">
-          {item.description}
+          {item.description || item.name}
         </span>
       ),
     },
@@ -41,9 +41,42 @@ export default function InternalOrderPage() {
       header: "Budget",
       key: "budget",
       render: (item) => (
-        <span className="text-slate-500">
-          ${Number(item.budget).toFixed(2)}
+        <span className="text-slate-600 font-medium">
+          ${Number(item.budget || 0).toFixed(2)}
         </span>
+      ),
+    },
+    {
+      header: "Utilized",
+      key: "utilizedAmount",
+      render: (item) => (
+        <span className="text-slate-500">
+          ${Number(item.utilizedAmount || 0).toFixed(2)}
+        </span>
+      ),
+    },
+    {
+      header: "Available",
+      key: "availableBudget",
+      render: (item) => {
+        const available =
+          item.availableBudget !== undefined
+            ? Number(item.availableBudget)
+            : Number(item.budget || 0) - Number(item.utilizedAmount || 0);
+        return (
+          <span className={available < 0 ? "font-semibold text-red-600" : "font-semibold text-emerald-700"}>
+            ${available.toFixed(2)}
+          </span>
+        );
+      },
+    },
+    {
+      header: "Control",
+      key: "budgetControlled",
+      render: (item) => (
+        <Badge variant={(item.budgetControlled ?? true) ? "blue" : "neutral"}>
+          {(item.budgetControlled ?? true) ? "Enforced" : "Advisory"}
+        </Badge>
       ),
     },
     {

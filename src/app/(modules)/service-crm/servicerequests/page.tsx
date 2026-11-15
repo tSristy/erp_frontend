@@ -1,95 +1,12 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, FileText, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { ServiceRequestRecord } from "@/types/service-crm/service-request";
-import { searchServiceRequests, deleteServiceRequest } from "@/services/service-crm/service-request-service";
-
-const columns: Column<ServiceRequestRecord>[] = [
-  {
-    header: "Request No",
-    key: "requestNumber",
-    render: (record) => (
-      <span className="font-semibold text-slate-900">
-        {record.requestNumber || `#${record.id}`}
-      </span>
-    ),
-  },
-  {
-    header: "Customer",
-    key: "customer",
-    render: (record) => (
-      <span className="font-semibold text-slate-800">
-        {record.customer?.name || record.customerName || (record.customerId ? `Customer #${record.customerId}` : "—")}
-      </span>
-    ),
-  },
-  {
-    header: "Product",
-    key: "product",
-    render: (record) => (
-      <div>
-        <div className="font-semibold text-slate-900">
-          {record.product?.name || record.productName || record.registeredProduct?.productName || (record.productId ? `Product #${record.productId}` : record.registeredProductId ? `Reg Product #${record.registeredProductId}` : "—")}
-        </div>
-        {(record.variantSku || record.variant?.sku || record.variantId || record.variant?.id) && (
-          <div className="text-xs text-slate-500">
-            Variant: {record.variantSku || record.variant?.sku || `Variant #${record.variantId ?? record.variant?.id}`}
-          </div>
-        )}
-      </div>
-    ),
-  },
-  {
-    header: "Description",
-    key: "issueDescription",
-    render: (record) => (
-      <span className="block max-w-xs truncate font-semibold text-slate-900">
-        {record.issueDescription || "—"}
-      </span>
-    ),
-  },
-  {
-    header: "Priority",
-    key: "priority",
-    render: (record) => (
-      <Badge
-        variant={
-          record.priority === "CRITICAL"
-            ? "error"
-            : record.priority === "HIGH"
-              ? "warning"
-              : record.priority === "MEDIUM"
-                ? "blue"
-                : "neutral"
-        }
-      >
-        {record.priority || "—"}
-      </Badge>
-    ),
-  },
-  {
-    header: "Status",
-    key: "status",
-    render: (record) => (
-      <Badge
-        variant={
-          record.status === "CLOSED" || record.status === "RESOLVED"
-            ? "success"
-            : record.status === "WAITING_PARTS" ||
-                record.status === "WAITING_APPROVAL"
-              ? "warning"
-              : "blue"
-        }
-      >
-        {record.status || "—"}
-      </Badge>
-    ),
-  },
-];
+import { searchServiceRequests, deleteServiceRequest, generateServiceRequestBill } from "@/services/service-crm/service-request-service";
 
 export default function ServiceRequestsPage() {
   const router = useRouter();
@@ -101,7 +18,155 @@ export default function ServiceRequestsPage() {
   const [totalItems, setTotalItems] = useState(0);
   const [reloadKey, setReloadKey] = useState(0);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [billingId, setBillingId] = useState<string | null>(null);
   const itemsPerPage = 10;
+
+  async function handleGenerateBill(record: ServiceRequestRecord) {
+    if (billingId !== null) return;
+    setBillingId(String(record.id));
+    setError("");
+    try {
+      const invoice = await generateServiceRequestBill(record.id);
+      if (invoice?.id) {
+        router.push(`/sales/sales-invoice/${invoice.id}?mode=edit`);
+      } else {
+        setReloadKey((prev) => prev + 1);
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to generate customer bill.");
+    } finally {
+      setBillingId(null);
+    }
+  }
+
+  const columns = useMemo<Column<ServiceRequestRecord>[]>(() => [
+    {
+      header: "Request No",
+      key: "requestNumber",
+      render: (record) => (
+        <span className="font-semibold text-slate-900">
+          {record.requestNumber || `#${record.id}`}
+        </span>
+      ),
+    },
+    {
+      header: "Customer",
+      key: "customer",
+      render: (record) => (
+        <span className="font-semibold text-slate-800">
+          {record.customer?.name || record.customerName || (record.customerId ? `Customer #${record.customerId}` : "—")}
+        </span>
+      ),
+    },
+    {
+      header: "Asset / Vehicle",
+      key: "product",
+      render: (record) => (
+        <div>
+          <div className="font-semibold text-slate-900">
+            {record.product?.name || record.productName || record.registeredProduct?.productName || (record.productId ? `Product #${record.productId}` : record.registeredProductId ? `Reg Product #${record.registeredProductId}` : "—")}
+          </div>
+          {(record.registrationNumber || record.odometerReading != null) && (
+            <div className="text-xs font-medium text-blue-600">
+              {record.registrationNumber ? `Plate: ${record.registrationNumber}` : ""}
+              {record.registrationNumber && record.odometerReading != null ? " · " : ""}
+              {record.odometerReading != null ? `${Number(record.odometerReading).toLocaleString()} km` : ""}
+            </div>
+          )}
+          {(record.variantSku || record.variant?.sku || record.variantId || record.variant?.id) && (
+            <div className="text-xs text-slate-500">
+              Variant: {record.variantSku || record.variant?.sku || `Variant #${record.variantId ?? record.variant?.id}`}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      header: "Description",
+      key: "issueDescription",
+      render: (record) => (
+        <span className="block max-w-xs truncate font-semibold text-slate-900">
+          {record.issueDescription || "—"}
+        </span>
+      ),
+    },
+    {
+      header: "Priority",
+      key: "priority",
+      render: (record) => (
+        <Badge
+          variant={
+            record.priority === "CRITICAL"
+              ? "error"
+              : record.priority === "HIGH"
+                ? "warning"
+                : record.priority === "MEDIUM"
+                  ? "blue"
+                  : "neutral"
+          }
+        >
+          {record.priority || "—"}
+        </Badge>
+      ),
+    },
+    {
+      header: "Status",
+      key: "status",
+      render: (record) => (
+        <Badge
+          variant={
+            record.status === "CLOSED" ||
+            record.status === "RESOLVED" ||
+            record.status === "DELIVERED" ||
+            record.status === "READY_FOR_DELIVERY"
+              ? "success"
+              : record.status === "WAITING_PARTS" ||
+                  record.status === "WAITING_APPROVAL" ||
+                  record.status === "PENDING_ESTIMATE"
+                ? "warning"
+                : record.status === "CANCELLED"
+                  ? "error"
+                  : "blue"
+          }
+        >
+          {record.status?.replace(/_/g, " ") || "—"}
+        </Badge>
+      ),
+    },
+    {
+      header: "Customer Bill",
+      key: "salesInvoiceNo",
+      render: (record) => {
+        if (record.salesInvoiceId) {
+          return (
+            <button
+              type="button"
+              onClick={() => router.push(`/sales/sales-invoice/${record.salesInvoiceId}?mode=edit`)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              <FileText size={13} />
+              {record.salesInvoiceNo || `INV #${record.salesInvoiceId}`}
+            </button>
+          );
+        }
+        return (
+          <button
+            type="button"
+            disabled={billingId === String(record.id)}
+            onClick={() => void handleGenerateBill(record)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-xs font-bold text-accent-blue hover:bg-blue-100 disabled:opacity-60"
+          >
+            {billingId === String(record.id) ? (
+              <Loader2 size={13} className="animate-spin" />
+            ) : (
+              <FileText size={13} />
+            )}
+            Generate Bill
+          </button>
+        );
+      },
+    },
+  ], [billingId, router]);
 
   useEffect(() => {
     let cancelled = false;

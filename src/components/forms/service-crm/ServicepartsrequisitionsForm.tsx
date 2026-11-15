@@ -479,7 +479,31 @@ export default function ServicepartsrequisitionsForm({
         [field]: value,
       } as ServicePartsRequisitionDetailFormData;
 
-      return { ...previous, details };
+      let nextStatus = previous.status;
+      if (
+        (field === "quantityIssued" || field === "quantityRequested") &&
+        previous.status !== "CANCELLED"
+      ) {
+        const hasAnyIssued = details.some(
+          (d) => Number(d.quantityIssued ?? 0) > 0,
+        );
+        const allFullyIssued =
+          details.length > 0 &&
+          details.every(
+            (d) =>
+              Number(d.quantityRequested ?? 0) > 0 &&
+              Number(d.quantityIssued ?? 0) >= Number(d.quantityRequested ?? 0),
+          );
+        if (allFullyIssued) {
+          nextStatus = "ISSUED";
+        } else if (hasAnyIssued) {
+          nextStatus = "PARTIALLY_ISSUED";
+        } else {
+          nextStatus = "REQUESTED";
+        }
+      }
+
+      return { ...previous, status: nextStatus, details };
     });
   };
 

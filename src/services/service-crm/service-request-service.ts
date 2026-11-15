@@ -115,3 +115,16 @@ export async function deleteServiceRequest(id: string | number): Promise<void> {
     );
   }
 }
+
+export async function generateServiceRequestBill(
+  id: string | number,
+): Promise<{ id: number; invoiceNo: string }> {
+  const result = await api.post(
+    `${BASE_PATH}/${encodeURIComponent(String(id))}/generate-bill`,
+    {},
+  );
+  if (!result.success) {
+    throw new Error(result.message || "Failed to generate customer bill for service request");
+  }
+  return result.data;
+}

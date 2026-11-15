@@ -11,6 +11,7 @@ export interface AccountRecord {
   businessPartnerRequired?: boolean;
   costCenterRequired?: boolean;
   projectRequired?: boolean;
+  internalOrderRequired?: boolean;
   lcRequired?: boolean;
   loanRequired?: boolean;
 }

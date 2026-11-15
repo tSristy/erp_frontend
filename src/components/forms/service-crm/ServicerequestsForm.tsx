@@ -3,10 +3,10 @@
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Save, Settings2, Undo2, Wrench, UserPlus, MapPin } from "lucide-react";
+import { Loader2, Save, Settings2, Undo2, Wrench, UserPlus, MapPin, Car, Receipt } from "lucide-react";
 import type { ServiceRequestFormData } from "@/types/service-crm/service-request";
 import type { RegisteredProductRecord } from "@/types/service-crm/registered-product";
-import { createServiceRequest, getServiceRequestById, updateServiceRequest } from "@/services/service-crm/service-request-service";
+import { createServiceRequest, getServiceRequestById, updateServiceRequest, generateServiceRequestBill } from "@/services/service-crm/service-request-service";
 import { fetchRegisteredProducts, createRegisteredProduct } from "@/services/service-crm/registered-product-service";
 import { fetchBusinessPartnerOptions, createBusinessPartner } from "@/services/inventory/business-partner-service";
 import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
@@ -74,7 +74,16 @@ export default function ServicerequestsForm({
     resolutionNotes: "",
     serviceLocationType: "IN_SHOP",
     serviceAddress: "",
+    registrationNumber: "",
+    odometerReading: "",
+    nextServiceMileage: "",
+    fuelLevel: "N/A",
+    intakeConditionNotes: "",
+    warrantyCovered: false,
+    salesInvoiceId: "",
+    salesInvoiceNo: "",
   });
+  const [isGeneratingBill, setIsGeneratingBill] = useState(false);
 
   const [quickCreate, setQuickCreate] = useState({
     enabled: false,
@@ -184,6 +193,14 @@ export default function ServicerequestsForm({
             resolutionNotes: record.resolutionNotes || "",
             serviceLocationType: record.serviceLocationType || "IN_SHOP",
             serviceAddress: record.serviceAddress || "",
+            registrationNumber: record.registrationNumber || "",
+            odometerReading: record.odometerReading != null ? String(record.odometerReading) : "",
+            nextServiceMileage: record.nextServiceMileage != null ? String(record.nextServiceMileage) : "",
+            fuelLevel: record.fuelLevel || "N/A",
+            intakeConditionNotes: record.intakeConditionNotes || "",
+            warrantyCovered: Boolean(record.warrantyCovered),
+            salesInvoiceId: record.salesInvoiceId != null ? String(record.salesInvoiceId) : "",
+            salesInvoiceNo: record.salesInvoiceNo || "",
           });
         }
       } catch (err) {
@@ -290,6 +307,11 @@ export default function ServicerequestsForm({
         await loadVariantsForProduct(rpProdId);
       }
 
+      const todayStr = new Date().toISOString().split("T")[0];
+      const isUnderWarranty = Boolean(
+        foundRp.warrantyExpiryDate && foundRp.warrantyExpiryDate >= todayStr,
+      );
+
       setFormData((prev) => ({
         ...prev,
         registeredProductId: rpId,
@@ -297,6 +319,8 @@ export default function ServicerequestsForm({
         productId: rpProdId || prev.productId,
         variantId: rpVarId || prev.variantId,
         variantSku: rpVarSku || prev.variantSku,
+        registrationNumber: prev.registrationNumber || foundRp.serialNumber || "",
+        warrantyCovered: isUnderWarranty,
       }));
     } else {
       setFormData((prev) => ({ ...prev, registeredProductId: rpId }));
@@ -375,6 +399,12 @@ export default function ServicerequestsForm({
         resolutionNotes: formData.resolutionNotes,
         serviceLocationType: formData.serviceLocationType as any,
         serviceAddress: formData.serviceAddress,
+        registrationNumber: formData.registrationNumber || undefined,
+        odometerReading: formData.odometerReading ? Number(formData.odometerReading) : null,
+        nextServiceMileage: formData.nextServiceMileage ? Number(formData.nextServiceMileage) : null,
+        fuelLevel: formData.fuelLevel || undefined,
+        intakeConditionNotes: formData.intakeConditionNotes || undefined,
+        warrantyCovered: formData.warrantyCovered,
       };
 
       if (isEditMode && id) {
@@ -392,6 +422,24 @@ export default function ServicerequestsForm({
       );
     } finally {
       setIsSubmitting(false);
+    }
+  };
+
+  const handleGenerateBill = async () => {
+    if (!id) return;
+    setIsGeneratingBill(true);
+    setError("");
+    try {
+      const invoice = await generateServiceRequestBill(id);
+      if (invoice?.id) {
+        router.push(`/sales/sales-invoice/${invoice.id}?mode=edit`);
+      }
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Failed to generate customer bill.",
+      );
+    } finally {
+      setIsGeneratingBill(false);
     }
   };
 
@@ -414,6 +462,27 @@ export default function ServicerequestsForm({
           >
             <Undo2 size={16} /> {isViewMode ? "Back" : "Discard"}
           </button>
+          {id && (
+            formData.salesInvoiceId ? (
+              <button
+                type="button"
+                onClick={() => router.push(`/sales/sales-invoice/${formData.salesInvoiceId}?mode=view`)}
+                className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2 text-xs font-bold uppercase text-emerald-700 hover:bg-emerald-100"
+              >
+                <Receipt size={16} /> View Bill ({formData.salesInvoiceNo || `#${formData.salesInvoiceId}`})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void handleGenerateBill()}
+                disabled={isGeneratingBill || loadingRecord}
+                className="flex items-center gap-2 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-bold uppercase text-white hover:bg-emerald-700 disabled:opacity-70"
+              >
+                {isGeneratingBill ? <Loader2 size={16} className="animate-spin" /> : <Receipt size={16} />}
+                {isGeneratingBill ? "Generating Bill..." : "Generate Customer Bill"}
+              </button>
+            )
+          )}
           {!isViewMode && (
           <button
             type="button"
@@ -637,6 +706,112 @@ export default function ServicerequestsForm({
 
             <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
               <div className="mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
+                <div className="rounded-lg bg-indigo-50 p-2 text-indigo-600">
+                  <Car size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                    Vehicle / Asset Check-In (Car & Equipment Service)
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Record registration/VIN, odometer mileage, fuel level and walk-around inspection notes.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+                <div>
+                  <label className={labelClasses}>Registration Plate / VIN / Serial</label>
+                  <input
+                    type="text"
+                    name="registrationNumber"
+                    value={formData.registrationNumber}
+                    onChange={handleChange}
+                    className={inputClasses}
+                    placeholder="e.g. DHA-METRO-GA-12-3456 or VIN"
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClasses}>Fuel Level at Intake</label>
+                  <select
+                    name="fuelLevel"
+                    value={formData.fuelLevel}
+                    onChange={handleChange}
+                    className={inputClasses}
+                  >
+                    <option value="N/A">N/A (Non-Vehicle)</option>
+                    <option value="EMPTY">Empty / Reserve</option>
+                    <option value="QUARTER">1/4 Tank</option>
+                    <option value="HALF">1/2 Tank</option>
+                    <option value="THREE_QUARTERS">3/4 Tank</option>
+                    <option value="FULL">Full Tank</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className={labelClasses}>Current Mileage / Odometer (km)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    name="odometerReading"
+                    value={formData.odometerReading}
+                    onChange={handleChange}
+                    className={inputClasses}
+                    placeholder="e.g. 45200"
+                  />
+                </div>
+
+                <div>
+                  <label className={labelClasses}>Next Service Due Mileage (km)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    name="nextServiceMileage"
+                    value={formData.nextServiceMileage}
+                    onChange={handleChange}
+                    className={inputClasses}
+                    placeholder="e.g. 50000"
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className={labelClasses}>Walk-Around / Intake Condition Notes</label>
+                  <textarea
+                    name="intakeConditionNotes"
+                    value={formData.intakeConditionNotes}
+                    onChange={handleChange}
+                    rows={2}
+                    className={inputClasses}
+                    placeholder="Scratches, dents, spare tire, floor mats, valuables declared at drop-off..."
+                  />
+                </div>
+
+                <div className="md:col-span-2">
+                  <label className="flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 p-4">
+                    <div>
+                      <p className="text-xs font-bold uppercase text-slate-700">
+                        Warranty Covered Service
+                      </p>
+                      <p className="text-[11px] text-slate-500">
+                        When enabled, generating the customer bill applies 100% warranty coverage discount.
+                      </p>
+                    </div>
+                    <input
+                      type="checkbox"
+                      checked={formData.warrantyCovered}
+                      onChange={(e) =>
+                        setFormData((prev) => ({ ...prev, warrantyCovered: e.target.checked }))
+                      }
+                      className="h-5 w-5 rounded-md border-slate-300 accent-accent-blue"
+                    />
+                  </label>
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm">
+              <div className="mb-6 flex items-center gap-2 border-b border-slate-50 pb-4">
                 <div className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
                   <MapPin size={18} />
                 </div>
@@ -719,6 +894,7 @@ export default function ServicerequestsForm({
                     <option value="WAITING_APPROVAL">Waiting Approval</option>
                     <option value="APPROVED">Approved</option>
                     <option value="IN_PROGRESS">In Progress</option>
+                    <option value="WAITING_PARTS">Waiting Parts</option>
                     <option value="RESOLVED">Resolved</option>
                     <option value="READY_FOR_DELIVERY">Ready for Delivery</option>
                     <option value="DELIVERED">Delivered</option>
