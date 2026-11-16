@@ -295,6 +295,11 @@ export function createSalesInvoiceDetail(id: number): SalesInvoiceDetailFormData
     deliveryNoteDetail: "",
     product: "",
     quantity: 0,
+    sourceQuantity: 0,
+    invoicedQuantity: 0,
+    availableQuantity: 0,
+    discountBaseQuantity: 0,
+    sourceDiscounts: [],
     unitPrice: 0,
     discounts: [],
     vatRate: 15,
@@ -458,6 +463,11 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
     variantId,
     variantSku,
     quantity,
+    sourceQuantity: toNumberValue(item.sourceQuantity ?? item.deliveredQuantity ?? item.orderQuantity ?? item.orderedQuantity),
+    invoicedQuantity: toNumberValue(item.invoicedQuantity ?? item.invoicedQty),
+    availableQuantity: toNumberValue(item.availableQuantity ?? item.availableQty ?? item.remainingQuantity ?? item.remainingQty),
+    discountBaseQuantity: toNumberValue(item.discountBaseQuantity ?? item.orderQuantity ?? item.orderedQuantity ?? item.sourceQuantity),
+    sourceDiscounts: discounts.map((discount) => ({ ...discount })),
     unitPrice,
     discounts,
     vatRate,
@@ -481,6 +491,17 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
         discountName: String(d.discountName).trim(),
         discountAmount: toNullableNumber(d.discountAmount),
       }));
+
+  if (!isCreditMemo) {
+    for (const [index, detail] of formData.details.entries()) {
+      const quantity = Number(detail.quantity ?? 0);
+      if (detail.availableQuantity !== undefined && detail.salesOrderDetail && quantity > Number(detail.availableQuantity) + 1e-9) {
+        throw new Error(
+          `Line #${index + 1} invoice quantity (${quantity}) cannot exceed available quantity (${Number(detail.availableQuantity)}).`,
+        );
+      }
+    }
+  }
 
   const sourceDetails = isCreditMemo
     ? formData.details.filter(

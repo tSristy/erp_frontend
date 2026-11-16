@@ -7,6 +7,7 @@ import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2, X } from
 import type { DeliveryDetailFormData, DeliveryFieldConfig, DeliveryFormData, DeliverySelectOption } from "@/types/sales/delivery";
 import { buildDeliveryPayload, confirmDelivery, createDelivery, createDeliveryDetail, emptyDeliveryFormData, fetchDeliveryDependencyOptions, fetchNextDeliveryNo, getDelivery, updateDelivery } from "@/services/sales/delivery-service";
 import { getSalesOrder } from "@/services/sales/sales-order-service";
+import { remainingQuantity } from "@/utils/sales-allocation";
 import { getProductById } from "@/services/inventory/product-service";
 
 type DeliveryNoteFormMode = "create" | "edit" | "view";
@@ -332,7 +333,10 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
 
     return [
       { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products },
-      { key: "quantity", label: "Quantity", type: "number" },
+      { key: "sourceQuantity", label: "Order Qty", type: "number", readOnly: true },
+      { key: "previouslyDeliveredQuantity", label: "Previously Delivered", type: "number", readOnly: true },
+      { key: "remainingQuantity", label: "Remaining Delivery Qty", type: "number", readOnly: true },
+      { key: "quantity", label: "Delivery Qty", type: "number" },
       { key: "invoicedQuantity", label: "Invoiced Quantity", type: "number", readOnly: true },
       { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
       { key: "batch", label: "Batch", type: "select", searchable: true, options: selectOptions.batches },
@@ -488,10 +492,10 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       const orderDetails = sourceDetails.map((detail, index) => {
         const orderedQuantity = Number(detail.quantity ?? 0);
         const shippedQuantity = Number(detail.shippedQuantity ?? 0);
-        const remainingQuantity = Math.max(orderedQuantity - shippedQuantity, 0);
+        const availableQuantity = remainingQuantity(orderedQuantity, shippedQuantity);
         const deliveryQuantity = isSelectedInboundReturn
           ? orderedQuantity
-          : remainingQuantity || orderedQuantity;
+          : availableQuantity;
         const unitCost = 0;
         const productOption = getProductOption(detail.product, selectOptions.products);
 
@@ -505,6 +509,8 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           variantSku: detail.variantSku || "",
           productSerialTracked: Boolean(detail.productSerialTracked || productOption?.serialTracked),
           sourceQuantity: orderedQuantity,
+          previouslyDeliveredQuantity: isSelectedInboundReturn ? 0 : shippedQuantity,
+          remainingQuantity: isSelectedInboundReturn ? orderedQuantity : availableQuantity,
           quantity: deliveryQuantity,
           invoicedQuantity: 0,
           unitCost,
@@ -526,7 +532,9 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         .map((detail, index) => ({
           value: String(detail.apiId ?? ""),
           label: `${salesOrder.orderNo || "Sales Order"} / ${detail.productName || `Line ${index + 1}`}`,
-          meta: `Qty: ${Number(detail.quantity ?? 0)}`,
+          meta: isSelectedInboundReturn
+            ? `Return Qty: ${Number(detail.quantity ?? 0)}`
+            : `Order ${Number(detail.quantity ?? 0)} · Delivered ${Number(detail.shippedQuantity ?? 0)} · Remaining ${remainingQuantity(Number(detail.quantity ?? 0), Number(detail.shippedQuantity ?? 0))}`,
           orderType: String(salesOrder.orderType),
           status: String(salesOrder.status),
         }))
@@ -660,6 +668,27 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     });
   };
 
+  const validateOutboundDeliveryQuantities = (data: DeliveryFormData) => {
+    if (String(data.deliveryType).toUpperCase() === "INBOUND_RETURN") return "";
+
+    let hasPositiveQuantity = false;
+    for (const [index, detail] of data.details.entries()) {
+      if (!detail.product) continue;
+      const quantity = Number(detail.quantity ?? 0);
+      const remaining = Number(detail.remainingQuantity ?? detail.sourceQuantity ?? 0);
+      if (!Number.isFinite(quantity) || quantity < 0) {
+        return `Line #${index + 1} delivery quantity cannot be negative.`;
+      }
+      if (quantity <= 0) continue;
+      hasPositiveQuantity = true;
+      if (detail.salesOrderDetail && quantity > remaining + 1e-9) {
+        return `Line #${index + 1} delivery quantity (${quantity}) cannot exceed remaining order quantity (${remaining}).`;
+      }
+    }
+
+    return hasPositiveQuantity ? "" : "Enter a positive delivery quantity for at least one order line.";
+  };
+
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
 
@@ -680,6 +709,12 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           serialNumbers: getUniqueSerialNumbers(detail.serialNumbers),
         })),
       };
+
+      const outboundValidationError = validateOutboundDeliveryQuantities(normalizedFormData);
+      if (outboundValidationError) {
+        setErrorMessage(outboundValidationError);
+        return;
+      }
 
       const inboundReturnValidationError = validateInboundReturnDelivery(normalizedFormData);
       if (inboundReturnValidationError) {
@@ -811,6 +846,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           {successMessage}
         </div>
       )}
+
 
       <div className="mx-auto grid grid-cols-1 gap-8 lg:grid-cols-12">
         <div className="space-y-6 lg:col-span-8">

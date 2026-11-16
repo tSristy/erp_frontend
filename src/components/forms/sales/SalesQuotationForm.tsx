@@ -157,8 +157,9 @@ export default function SalesQuotationForm({
 
   const lineFields = useMemo<SalesQuotationFieldConfig[]>(() => [
     { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products },
-    { key: "quantity", label: "Quantity", type: "number" },
+    { key: "quantity", label: "Quoted Quantity", type: "number" },
     { key: "orderedQuantity", label: "Ordered Quantity", type: "number", readOnly: true },
+    { key: "availableQuantity", label: "Available Quantity", type: "number", readOnly: true },
     { key: "unitPrice", label: "Unit Price", type: "number" },
     { key: "vatRate", label: "VAT Rate (%)", type: "number", placeholder: "e.g. 15" },
     {
@@ -306,6 +307,16 @@ export default function SalesQuotationForm({
         if (detail.id !== detailId) return detail;
         let updated = { ...detail, [key]: value };
 
+        if (key === "quantity") {
+          updated = {
+            ...updated,
+            availableQuantity: Math.max(
+              Number(value ?? 0) - Number(detail.orderedQuantity ?? 0),
+              0,
+            ),
+          };
+        }
+
         if (key === "product") {
           updated = { ...updated, variant: "", variantId: "" };
         }
@@ -380,6 +391,17 @@ export default function SalesQuotationForm({
     if (isViewMode) {
       router.back();
       return;
+    }
+
+    for (const [index, detail] of formData.details.entries()) {
+      const quoted = Number(detail.quantity ?? 0);
+      const ordered = Number(detail.orderedQuantity ?? 0);
+      if (quoted + 1e-9 < ordered) {
+        setErrorMessage(
+          `Line #${index + 1} quoted quantity (${quoted}) cannot be lower than already ordered quantity (${ordered}).`,
+        );
+        return;
+      }
     }
 
     try {
@@ -468,7 +490,7 @@ export default function SalesQuotationForm({
 
           <SalesDetailSection
             title="Quotation Lines"
-            description="Add products, quantity, price, and ordered quantity tracking."
+            description="Add products, quoted quantities, pricing, discounts, and VAT."
             fields={lineFields}
             details={formData.details}
             variantsMap={variantsMap}

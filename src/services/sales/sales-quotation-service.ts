@@ -203,7 +203,7 @@ function getValidUntil(item: UnknownRecord) {
 }
 
 export function createSalesQuotationDetail(id: number): SalesQuotationDetailFormData {
-  return { id, product: "", variant: "", variantId: "", quantity: 0, orderedQuantity: 0, unitPrice: 0, discounts: [], vatRate: 15, isVatInclusive: false, vatTotal: 0, lineTotal: 0 };
+  return { id, product: "", variant: "", variantId: "", quantity: 0, orderedQuantity: 0, availableQuantity: 0, unitPrice: 0, discounts: [], vatRate: 15, isVatInclusive: false, vatTotal: 0, lineTotal: 0 };
 }
 
 export function mapSalesQuotationRecord(record: unknown, index = 0): SalesQuotationRecord {
@@ -289,6 +289,7 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
     item.variantSku ?? (variant && typeof variant === "object" ? (variant as UnknownRecord).sku : ""),
   );
   const quantity = toNumberValue(item.quantity ?? item.qty ?? item.quotedQty);
+  const orderedQuantity = toNumberValue(item.orderedQuantity ?? item.orderedQty ?? item.convertedQty);
   const unitPrice = toNumberValue(item.unitPrice ?? item.price);
   const discounts = mapDiscountsToFormData(item);
   const totalDiscount = discounts.reduce((sum, d) => sum + d.discountAmount, 0);
@@ -317,7 +318,8 @@ function mapSalesQuotationDetailToFormData(record: unknown, index = 0): SalesQuo
     variantId: variantId,
     variantSku,
     quantity,
-    orderedQuantity: toNumberValue(item.orderedQuantity ?? item.orderedQty ?? item.convertedQty),
+    orderedQuantity,
+    availableQuantity: Math.max(quantity - orderedQuantity, 0),
     unitPrice,
     discounts,
     vatRate,
@@ -339,6 +341,16 @@ export function buildSalesQuotationPayload(formData: SalesQuotationFormData): Sa
         discountName: String(d.discountName).trim(),
         discountAmount: toNullableNumber(d.discountAmount),
       }));
+
+    for (const [index, detail] of formData.details.entries()) {
+      const quantity = Number(detail.quantity ?? 0);
+      const ordered = Number(detail.orderedQuantity ?? 0);
+      if (quantity + 1e-9 < ordered) {
+        throw new Error(
+          `Line #${index + 1} quotation quantity (${quantity}) cannot be lower than already ordered quantity (${ordered}).`,
+        );
+      }
+    }
 
     const details = formData.details
     .map((detail) => {

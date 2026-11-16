@@ -36,12 +36,22 @@ const REPORT_CONFIGS: Record<string, any> = {
   "profitability": { fetcher: fetchProfitabilityReport },
 };
 
+const DEFAULT_REPORT_TABS = [
+  { id: "daily", name: "Daily Sales", icon: Calendar, ...REPORT_CONFIGS.daily },
+  { id: "customer", name: "Sales by Customer", icon: Users, ...REPORT_CONFIGS.customer },
+  { id: "product", name: "Sales by Product", icon: Package, ...REPORT_CONFIGS.product },
+  { id: "warehouse", name: "Sales by Warehouse", icon: Home, ...REPORT_CONFIGS.warehouse },
+  { id: "salesperson", name: "Sales by Salesperson", icon: UserCheck, ...REPORT_CONFIGS.salesperson },
+  { id: "profitability", name: "Profitability", icon: DollarSign, ...REPORT_CONFIGS.profitability },
+];
+
 export default function SalesReportsPage() {
   const [reportTabs, setReportTabs] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("");
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [columns, setColumns] = useState<Column<any>[]>([]);
+  const [errorMessage, setErrorMessage] = useState("");
 
   // searchable dropdown state for reports
   const [isReportDropdownOpen, setIsReportDropdownOpen] = useState(false);
@@ -67,19 +77,37 @@ export default function SalesReportsPage() {
   }, []);
 
   useEffect(() => {
-    fetchMenusAction('sales').then(menus => {
-      const reportMenus = menus.filter((m: any) => m.isReportMenu);
-      const tabs = reportMenus.map((m: any) => {
-        const id = m.path.split('/').pop() || '';
-        const config = REPORT_CONFIGS[id] || {};
-        const Icon = (Icons as any)[m.icon] || Icons.FileText;
-        return { id, name: m.name, icon: Icon, path: m.path, ...config };
+    let cancelled = false;
+
+    fetchMenusAction("sales")
+      .then((menus) => {
+        if (cancelled) return;
+        const reportMenus = (menus || []).filter((m: any) => m.isReportMenu);
+        const menuById = new Map(
+          reportMenus.map((m: any) => [m.path?.split("/").pop() || "", m]),
+        );
+
+        const tabs = DEFAULT_REPORT_TABS.map((fallback) => {
+          const menu = menuById.get(fallback.id) as any;
+          if (!menu) return fallback;
+          const Icon = (Icons as any)[menu.icon] || fallback.icon || Icons.FileText;
+          return { ...fallback, name: menu.name || fallback.name, icon: Icon, path: menu.path };
+        });
+
+        setReportTabs(tabs);
+        setActiveTab((current) => current || tabs[0]?.id || "daily");
+      })
+      .catch((error) => {
+        console.warn("Sales report menus could not be loaded; using built-in report definitions.", error);
+        if (!cancelled) {
+          setReportTabs(DEFAULT_REPORT_TABS);
+          setActiveTab((current) => current || DEFAULT_REPORT_TABS[0].id);
+        }
       });
-      setReportTabs(tabs);
-      if (tabs.length > 0) {
-        setActiveTab(tabs[0].id);
-      }
-    });
+
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -89,9 +117,13 @@ export default function SalesReportsPage() {
   const fetchReportData = async () => {
     setLoading(true);
     setCurrentPage(1);
+    setErrorMessage("");
     try {
       const activeReport = reportTabs.find(t => t.id === activeTab);
       if (activeReport) {
+        if (typeof activeReport.fetcher !== "function") {
+          throw new Error(`No frontend report fetcher is configured for ${activeReport.name}.`);
+        }
         const result = await activeReport.fetcher(filters.startDate, filters.endDate);
 
         if (activeReport.columns) {
@@ -136,6 +168,9 @@ export default function SalesReportsPage() {
       }
     } catch (error) {
       console.error("Failed to fetch report", error);
+      setData([]);
+      setColumns([]);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to fetch sales report data.");
     } finally {
       setLoading(false);
     }
@@ -224,6 +259,12 @@ export default function SalesReportsPage() {
             )}
           </div>
         </div>
+
+        {errorMessage && (
+          <div className="mb-6 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+            {errorMessage}
+          </div>
+        )}
 
         {/* Filters */}
         <div className="bg-white p-5 rounded-2xl shadow-sm mb-6 flex flex-wrap items-end gap-4 border border-slate-100">

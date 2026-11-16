@@ -290,6 +290,8 @@ export function createDeliveryDetail(id: number): DeliveryDetailFormData {
     variantSku: "",
     productSerialTracked: false,
     sourceQuantity: 0,
+    previouslyDeliveredQuantity: 0,
+    remainingQuantity: 0,
     quantity: 0,
     invoicedQuantity: 0,
     unitCost: 0,
@@ -407,6 +409,10 @@ function mapDeliveryDetailToFormData(record: unknown, index = 0): DeliveryDetail
     variantSku,
     productSerialTracked: isProductSerialTracked(product),
     sourceQuantity: toNumberValue(item.sourceQuantity ?? item.salesOrderQuantity ?? item.orderQuantity),
+    previouslyDeliveredQuantity: toNumberValue(
+      item.previouslyDeliveredQuantity ?? item.previousDeliveredQty ?? item.shippedQuantity ?? item.shippedQty,
+    ),
+    remainingQuantity: toNumberValue(item.remainingQuantity ?? item.remainingQty ?? item.availableQuantity ?? item.availableQty),
     quantity: toNumberValue(item.quantity ?? item.qty ?? item.deliveredQty),
     invoicedQuantity: toNumberValue(item.invoicedQuantity ?? item.invoicedQty),
     unitCost: toNumberValue(item.unitCost ?? item.unitPrice ?? item.cost),
@@ -420,6 +426,18 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
   const salesOrderReference = toEntityReference(formData.salesOrder);
   const customerReference = toEntityReference(formData.customer);
   const warehouseReference = toEntityReference(formData.warehouse);
+
+  if (!isInboundReturn) {
+    for (const [index, detail] of formData.details.entries()) {
+      const quantity = Number(detail.quantity ?? 0);
+      const remaining = detail.remainingQuantity;
+      if (detail.salesOrderDetail && remaining !== undefined && quantity > Number(remaining) + 1e-9) {
+        throw new Error(
+          `Line #${index + 1} delivery quantity (${quantity}) cannot exceed remaining order quantity (${Number(remaining)}).`,
+        );
+      }
+    }
+  }
 
   const sourceDetails = isInboundReturn
     ? formData.details.filter(

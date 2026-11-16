@@ -53,7 +53,12 @@ export interface DeliveryDetailFormData {
   variantId?: string;
   variantSku?: string;
   productSerialTracked: boolean;
+  /** Original ordered/return quantity. UI-only helper for partial fulfillment. */
   sourceQuantity: number;
+  /** Quantity delivered before the current delivery. UI-only. */
+  previouslyDeliveredQuantity?: number;
+  /** Quantity still available to deliver before the current delivery. UI-only. */
+  remainingQuantity?: number;
   quantity: number;
   invoicedQuantity: number;
   unitCost: number;

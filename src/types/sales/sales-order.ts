@@ -73,6 +73,14 @@ export interface SalesOrderDetailFormData {
   variantSku?: string;
   productSerialTracked?: boolean;
   quantity: number;
+  /** Source quotation quantity when the order line is created from a quotation. UI-only. */
+  quotationQuantity?: number;
+  /** Quantity already converted from the quotation before this order. UI-only. */
+  quotationOrderedQuantity?: number;
+  /** Remaining quantity currently available from the quotation. UI-only. */
+  quotationAvailableQuantity?: number;
+  /** Original quotation discounts used for proportional allocation. UI-only. */
+  sourceDiscounts?: DiscountDetailFormData[];
   shippedQuantity: number;
   invoicedQuantity?: number;
   returnedQuantity: number;

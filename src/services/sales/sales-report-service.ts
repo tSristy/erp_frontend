@@ -9,6 +9,23 @@ import type {
   ProfitabilityReportDto,
 } from "@/types/sales/sales-report";
 
+function normalizeReportRows<T>(payload: unknown): T[] {
+  if (Array.isArray(payload)) return payload as T[];
+  if (!payload || typeof payload !== "object") return [];
+
+  const record = payload as Record<string, unknown>;
+  for (const key of ["data", "content", "items", "records", "results", "rows"]) {
+    const value = record[key];
+    if (Array.isArray(value)) return value as T[];
+    if (value && typeof value === "object") {
+      const nested = normalizeReportRows<T>(value);
+      if (nested.length) return nested;
+    }
+  }
+
+  return [];
+}
+
 export async function fetchDailySalesReport(startDate?: string, endDate?: string): Promise<DailySalesReportDto[]> {
   const params: Record<string, string> = {};
   if (startDate) params.startDate = startDate;
@@ -16,7 +33,7 @@ export async function fetchDailySalesReport(startDate?: string, endDate?: string
 
   const result = await api.get("/api/v1/sales/reports/daily", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch daily sales report"));
-  return result.data as DailySalesReportDto[];
+  return normalizeReportRows<DailySalesReportDto>(result.data);
 }
 
 export async function fetchCustomerSalesReport(startDate?: string, endDate?: string): Promise<CustomerSalesReportDto[]> {
@@ -26,7 +43,7 @@ export async function fetchCustomerSalesReport(startDate?: string, endDate?: str
 
   const result = await api.get("/api/v1/sales/reports/by-customer", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch customer sales report"));
-  return result.data as CustomerSalesReportDto[];
+  return normalizeReportRows<CustomerSalesReportDto>(result.data);
 }
 
 export async function fetchProductSalesReport(startDate?: string, endDate?: string): Promise<ProductSalesReportDto[]> {
@@ -36,7 +53,7 @@ export async function fetchProductSalesReport(startDate?: string, endDate?: stri
 
   const result = await api.get("/api/v1/sales/reports/by-product", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch product sales report"));
-  return result.data as ProductSalesReportDto[];
+  return normalizeReportRows<ProductSalesReportDto>(result.data);
 }
 
 export async function fetchWarehouseSalesReport(startDate?: string, endDate?: string): Promise<WarehouseSalesReportDto[]> {
@@ -46,7 +63,7 @@ export async function fetchWarehouseSalesReport(startDate?: string, endDate?: st
 
   const result = await api.get("/api/v1/sales/reports/by-warehouse", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch warehouse sales report"));
-  return result.data as WarehouseSalesReportDto[];
+  return normalizeReportRows<WarehouseSalesReportDto>(result.data);
 }
 
 export async function fetchSalespersonReport(startDate?: string, endDate?: string): Promise<SalespersonReportDto[]> {
@@ -56,7 +73,7 @@ export async function fetchSalespersonReport(startDate?: string, endDate?: strin
 
   const result = await api.get("/api/v1/sales/reports/by-salesperson", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch salesperson report"));
-  return result.data as SalespersonReportDto[];
+  return normalizeReportRows<SalespersonReportDto>(result.data);
 }
 
 export async function fetchProfitabilityReport(startDate?: string, endDate?: string): Promise<ProfitabilityReportDto[]> {
@@ -66,5 +83,5 @@ export async function fetchProfitabilityReport(startDate?: string, endDate?: str
 
   const result = await api.get("/api/v1/sales/reports/profitability", { params });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch profitability report"));
-  return result.data as ProfitabilityReportDto[];
+  return normalizeReportRows<ProfitabilityReportDto>(result.data);
 }

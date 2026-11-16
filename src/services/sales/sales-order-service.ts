@@ -375,6 +375,17 @@ export function buildSalesOrderPayload(formData: SalesOrderFormData): SalesOrder
         discountAmount: toNullableNumber(d.discountAmount),
       }));
 
+  if (!isReturnOrder && formData.salesQuotation) {
+    for (const [index, detail] of formData.details.entries()) {
+      const quantity = Number(detail.quantity ?? 0);
+      if (detail.quotationAvailableQuantity !== undefined && quantity > Number(detail.quotationAvailableQuantity) + 1e-9) {
+        throw new Error(
+          `Line #${index + 1} order quantity (${quantity}) cannot exceed available quotation quantity (${Number(detail.quotationAvailableQuantity)}).`,
+        );
+      }
+    }
+  }
+
   const details = formData.details
     .filter((detail) => Boolean(detail.product) && Number(detail.quantity ?? 0) > 0)
     .map((detail) => {

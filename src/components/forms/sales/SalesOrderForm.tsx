@@ -9,6 +9,7 @@ import { buildSalesOrderPayload, confirmSalesOrder, createSalesOrder, createSale
 import { getSalesQuotation } from "@/services/sales/sales-quotation-service";
 import { getProductById } from "@/services/inventory/product-service";
 import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
+import { prorateLineDiscounts, remainingQuantity } from "@/utils/sales-allocation";
 import DiscountsManager from "./DiscountsManager";
 
 function formatVariantOptions(variants: any[]): SalesOrderSelectOption[] {
@@ -253,8 +254,15 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
 
     return [
       { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products },
-      { key: "quantity", label: "Quantity", type: "number" },
-      { key: "shippedQuantity", label: "Shipped Quantity", type: "number", readOnly: true },
+      ...(formData.salesQuotation
+        ? [
+            { key: "quotationQuantity", label: "Quoted Qty", type: "number", readOnly: true } as SalesOrderFieldConfig,
+            { key: "quotationOrderedQuantity", label: "Previously Ordered", type: "number", readOnly: true } as SalesOrderFieldConfig,
+            { key: "quotationAvailableQuantity", label: "Available Quotation Qty", type: "number", readOnly: true } as SalesOrderFieldConfig,
+          ]
+        : []),
+      { key: "quantity", label: formData.salesQuotation ? "Order Qty" : "Quantity", type: "number" },
+      { key: "shippedQuantity", label: "Delivered / Shipped Qty", type: "number", readOnly: true },
       { key: "returnedQuantity", label: "Returned Quantity", type: "number", readOnly: true },
       { key: "unitPrice", label: "Unit Price", type: "number" },
       { key: "vatRate", label: "VAT Rate (%)", type: "number", placeholder: "e.g. 15" },
@@ -270,7 +278,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       { key: "vatTotal", label: "VAT Amount", type: "number", readOnly: true },
       { key: "lineTotal", label: "Line Total", type: "number", readOnly: true },
     ];
-  }, [isReturnOrder, selectOptions.products]);
+  }, [formData.salesQuotation, isReturnOrder, selectOptions.products]);
 
   useEffect(() => {
     let cancelled = false;
@@ -359,13 +367,16 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       const quotation = await getSalesQuotation(selectedQuotationId);
       const sourceDetails = quotation.details.filter(isMeaningfulSalesOrderDetail);
       const quotationDetails = sourceDetails.map((detail, index) => {
-        const qty = Number(detail.quantity ?? 0);
+        const quotedQuantity = Number(detail.quantity ?? 0);
+        const previouslyOrdered = Number(detail.orderedQuantity ?? 0);
+        const availableQuantity = remainingQuantity(quotedQuantity, previouslyOrdered);
         const price = Number(detail.unitPrice ?? 0);
-        const lineDiscounts = detail.discounts || [];
+        const sourceDiscounts = (detail.discounts || []).map((discount) => ({ ...discount }));
+        const lineDiscounts = prorateLineDiscounts(sourceDiscounts, availableQuantity, quotedQuantity);
         const discountAmt = lineDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
         const vatRate = Number(detail.vatRate ?? 0);
         const isVatInclusive = String(detail.isVatInclusive) === "true" || detail.isVatInclusive === true;
-        const vatResult = calculateLineVat(qty, price, discountAmt, vatRate, isVatInclusive);
+        const vatResult = calculateLineVat(availableQuantity, price, discountAmt, vatRate, isVatInclusive);
 
         return {
           id: Date.now() + index,
@@ -375,15 +386,20 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           variantId: String(detail.variantId || detail.variant || ""),
           variantSku: detail.variantSku || "",
           productSerialTracked: (detail as unknown as { productSerialTracked?: boolean }).productSerialTracked,
-          quantity: qty,
+          quotationQuantity: quotedQuantity,
+          quotationOrderedQuantity: previouslyOrdered,
+          quotationAvailableQuantity: availableQuantity,
+          sourceDiscounts,
+          quantity: availableQuantity,
           shippedQuantity: 0,
+          invoicedQuantity: 0,
           returnedQuantity: 0,
           unitPrice: price,
           vatRate,
           isVatInclusive,
-          vatTotal: detail.vatTotal !== undefined && detail.vatTotal !== null ? Number(detail.vatTotal) : vatResult.vatTotal,
+          vatTotal: vatResult.vatTotal,
           discounts: lineDiscounts,
-          lineTotal: detail.lineTotal !== undefined && detail.lineTotal !== null ? Number(detail.lineTotal) : vatResult.lineTotal,
+          lineTotal: vatResult.lineTotal,
         };
       });
 
@@ -391,6 +407,8 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         setErrorMessage(
           "Selected sales quotation has no line details from backend. Please check GET /api/v1/sales/quotations/{id} returns details.",
         );
+      } else if (!quotationDetails.some((detail) => Number(detail.quotationAvailableQuantity ?? 0) > 0)) {
+        setErrorMessage("All quantities on the selected quotation have already been converted to orders.");
       } else {
         setErrorMessage("");
       }
@@ -585,6 +603,17 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
         if (detail.id !== detailId) return detail;
         let updated = { ...detail, [key]: value };
 
+        if (key === "quantity" && Number(detail.quotationQuantity ?? 0) > 0 && detail.sourceDiscounts) {
+          updated = {
+            ...updated,
+            discounts: prorateLineDiscounts(
+              detail.sourceDiscounts,
+              Number(value ?? 0),
+              Number(detail.quotationQuantity ?? 0),
+            ),
+          };
+        }
+
         if (key === "product") {
           updated = { ...updated, variant: "", variantId: "", variantSku: "" };
         }
@@ -661,10 +690,21 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       return "Select the original sales order before creating a return sales order.";
     }
 
+
     if (!validDetails.length) {
       return isReturnOrder
         ? "Enter a return quantity greater than zero for at least one product."
         : "Add at least one product line with a quantity greater than zero.";
+    }
+
+    if (!isReturnOrder && formData.salesQuotation) {
+      for (const [index, detail] of formData.details.entries()) {
+        const available = Number(detail.quotationAvailableQuantity ?? 0);
+        const quantity = Number(detail.quantity ?? 0);
+        if (quantity > available + 1e-9) {
+          return `Line #${index + 1} order quantity (${quantity}) cannot exceed available quotation quantity (${available}).`;
+        }
+      }
     }
 
     return "";
@@ -819,6 +859,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           {successMessage}
         </div>
       )}
+
 
       {loadingReferenceOrder && (
         <div className="mb-6 rounded-xl border border-blue-100 bg-blue-50 px-4 py-3 text-sm font-medium text-blue-700">
@@ -1073,7 +1114,10 @@ function SalesDetailSection({
               <span className="mb-2 block text-xs font-bold uppercase text-slate-500">Line Discounts</span>
               <DiscountsManager
                 discounts={detail.discounts || []}
-                disabled={isFieldDisabled({ key: "quantity", label: "Mock", type: "number" })}
+                disabled={
+                  isFieldDisabled({ key: "quantity", label: "Mock", type: "number" }) ||
+                  Boolean(detail.sourceDiscounts?.length)
+                }
                 onChange={(discounts) => onChange(detail.id, "discounts", discounts)}
               />
             </div>

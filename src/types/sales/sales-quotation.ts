@@ -72,6 +72,8 @@ export interface SalesQuotationDetailFormData {
   variantSku?: string;
   quantity: number;
   orderedQuantity: number;
+  /** Remaining quotation quantity available for future orders. UI-only. */
+  availableQuantity?: number;
   unitPrice: number;
   discounts: DiscountDetailFormData[];
   vatRate?: number;

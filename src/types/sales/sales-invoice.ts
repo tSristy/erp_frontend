@@ -77,6 +77,16 @@ export interface SalesInvoiceDetailFormData {
   variantId?: string;
   variantSku?: string;
   quantity: number;
+  /** Quantity supplied by the selected order/delivery line. UI-only. */
+  sourceQuantity?: number;
+  /** Quantity already invoiced before this document. UI-only. */
+  invoicedQuantity?: number;
+  /** Remaining quantity available to invoice. UI-only. */
+  availableQuantity?: number;
+  /** Base quantity used to prorate source line discounts. UI-only. */
+  discountBaseQuantity?: number;
+  /** Original source discounts before proportional allocation. UI-only. */
+  sourceDiscounts?: DiscountDetailFormData[];
   unitPrice: number;
   discounts: DiscountDetailFormData[];
   vatRate?: number;

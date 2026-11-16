@@ -11,6 +11,7 @@ import { getSalesOrder } from "@/services/sales/sales-order-service";
 import type { SalesOrderFormData } from "@/types/sales/sales-order";
 import { getProductById } from "@/services/inventory/product-service";
 import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
+import { prorateLineDiscounts, remainingQuantity } from "@/utils/sales-allocation";
 import DiscountsManager from "./DiscountsManager";
 
 type SalesFormMode = "create" | "edit" | "view";
@@ -236,10 +237,9 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
   };
 
   const isCreditMemo = isCreditMemoType(String(formData.invoiceType));
-  const canPostCreditMemo =
+  const canPostInvoice =
     Boolean(id) &&
     (isEditMode || isViewMode) &&
-    isCreditMemo &&
     !isPostedInvoiceStatus(String(formData.status));
 
   const pageTitle = useMemo(() => {
@@ -386,11 +386,18 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       label: "Product",
       type: "select", searchable: true,
       options: selectOptions.products,
-      readOnly: isCreditMemo,
+      readOnly: isCreditMemo || Boolean(formData.salesOrder),
     },
+    ...(!isCreditMemo && formData.salesOrder
+      ? [
+          { key: "sourceQuantity", label: formData.deliveryNote ? "Delivered Qty" : "Order Qty", type: "number", readOnly: true } as SalesInvoiceFieldConfig,
+          { key: "invoicedQuantity", label: "Previously Invoiced", type: "number", readOnly: true } as SalesInvoiceFieldConfig,
+          { key: "availableQuantity", label: "Available Invoice Qty", type: "number", readOnly: true } as SalesInvoiceFieldConfig,
+        ]
+      : []),
     {
       key: "quantity",
-      label: isCreditMemo ? "Returned Quantity" : "Quantity",
+      label: isCreditMemo ? "Returned Quantity" : "Invoice Qty",
       type: "number",
       readOnly: isCreditMemo,
     },
@@ -419,7 +426,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     },
     { key: "vatTotal", label: "VAT Amount", type: "number", readOnly: true },
     { key: "lineTotal", label: isCreditMemo ? "Credit Line Total" : "Line Total", type: "number", readOnly: true },
-  ], [isCreditMemo, selectOptions.products]);
+  ], [formData.deliveryNote, formData.salesOrder, isCreditMemo, selectOptions.products]);
 
   useEffect(() => {
     let cancelled = false;
@@ -553,16 +560,17 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       const invoiceDetails: SalesInvoiceDetailFormData[] = sourceDetails.map((soDetail, index) => {
         const orderedQty = Number(soDetail.quantity ?? 0);
         const alreadyInvoicedQty = Number(soDetail.invoicedQuantity ?? 0);
-        const remainingQty = Math.max(orderedQty - alreadyInvoicedQty, 0);
-        const invoiceQty = remainingQty || orderedQty;
+        const remainingQty = remainingQuantity(orderedQty, alreadyInvoicedQty);
+        const invoiceQty = remainingQty;
         const unitPrice = Number(soDetail.unitPrice ?? 0);
-        const lineDiscounts: DiscountDetailFormData[] = Array.isArray(soDetail.discounts)
+        const sourceDiscounts: DiscountDetailFormData[] = Array.isArray(soDetail.discounts)
           ? soDetail.discounts.map((d, dIdx) => ({
               id: Date.now() + index * 100 + dIdx,
               discountName: String(d.discountName ?? ""),
               discountAmount: Number(d.discountAmount ?? 0),
             }))
           : [];
+        const lineDiscounts = prorateLineDiscounts(sourceDiscounts, invoiceQty, orderedQty);
         const totalLineDiscount = lineDiscounts.reduce(
           (sum, d) => sum + Number(d.discountAmount || 0),
           0,
@@ -592,13 +600,15 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           variantId,
           variantSku,
           quantity: invoiceQty,
+          sourceQuantity: orderedQty,
+          invoicedQuantity: alreadyInvoicedQty,
+          availableQuantity: remainingQty,
+          discountBaseQuantity: orderedQty,
+          sourceDiscounts,
           unitPrice,
           vatRate,
           isVatInclusive,
-          vatTotal:
-            soDetail.vatTotal !== undefined && soDetail.vatTotal !== null
-              ? Number(soDetail.vatTotal)
-              : vatResult.vatTotal,
+          vatTotal: vatResult.vatTotal,
           discounts: lineDiscounts,
           lineTotal: vatResult.lineTotal,
         };
@@ -688,10 +698,10 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       const deliveryDetails: SalesInvoiceDetailFormData[] = sourceDetails.map((detail, index) => {
         const deliveredQuantity = Number(detail.quantity ?? 0);
         const invoicedQuantity = Number(detail.invoicedQuantity ?? 0);
-        const remainingQuantity = Math.max(deliveredQuantity - invoicedQuantity, 0);
+        const availableInvoiceQuantity = remainingQuantity(deliveredQuantity, invoicedQuantity);
         const invoiceQuantity = creditMemoMode
             ? deliveredQuantity
-            : remainingQuantity || deliveredQuantity;
+            : availableInvoiceQuantity;
         const soDetail = salesOrder?.details?.find(
           (d) =>
             (detail.salesOrderDetail && (String(d.apiId ?? "") === String(detail.salesOrderDetail) || String(d.id ?? "") === String(detail.salesOrderDetail))) ||
@@ -704,13 +714,17 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             ? Number(soDetail.unitPrice)
             : Number(detailRec.unitPrice ?? detail.unitCost ?? 0);
 
-        const lineDiscounts: DiscountDetailFormData[] = Array.isArray(soDetail?.discounts)
+        const sourceDiscounts: DiscountDetailFormData[] = Array.isArray(soDetail?.discounts)
           ? soDetail.discounts.map((d, dIdx: number) => ({
               id: Date.now() + index * 100 + dIdx,
               discountName: String(d.discountName ?? ""),
               discountAmount: Number(d.discountAmount ?? 0),
             }))
           : [];
+        const discountBaseQuantity = Number(soDetail?.quantity ?? deliveredQuantity);
+        const lineDiscounts = creditMemoMode
+          ? sourceDiscounts
+          : prorateLineDiscounts(sourceDiscounts, invoiceQuantity, discountBaseQuantity);
         const totalLineDiscount = lineDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
         const soVatRate = soDetail?.vatRate !== undefined && soDetail?.vatRate !== null ? Number(soDetail.vatRate) : undefined;
         const soVatInclusive = soDetail?.isVatInclusive !== undefined && soDetail?.isVatInclusive !== null ? Boolean(soDetail.isVatInclusive) : undefined;
@@ -719,7 +733,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
 
         const vatResult = calculateLineVat(invoiceQuantity, unitPrice, totalLineDiscount, vatRate, isVatInclusive);
         const lineTotal = vatResult.lineTotal;
-        const vatTotal = soDetail?.vatTotal !== undefined && soDetail?.vatTotal !== null ? Number(soDetail.vatTotal) : vatResult.vatTotal;
+        const vatTotal = vatResult.vatTotal;
 
         const variantId = String(detail.variantId || detail.variant || soDetail?.variantId || soDetail?.variant || "");
         const variantSku = detail.variantSku || soDetail?.variantSku || "";
@@ -734,6 +748,11 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           variantId,
           variantSku,
           quantity: invoiceQuantity,
+          sourceQuantity: deliveredQuantity,
+          invoicedQuantity,
+          availableQuantity: creditMemoMode ? deliveredQuantity : availableInvoiceQuantity,
+          discountBaseQuantity,
+          sourceDiscounts,
           unitPrice,
           vatRate,
           isVatInclusive,
@@ -758,7 +777,9 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         .map((detail, index) => ({
           value: String(detail.apiId ?? ""),
           label: `${delivery.deliveryNo || "Delivery"} / ${detail.productName || `Line ${index + 1}`}`,
-          meta: `Qty: ${Number(detail.quantity ?? 0)}`,
+          meta: creditMemoMode
+            ? `Returned Qty: ${Number(detail.quantity ?? 0)}`
+            : `Delivered ${Number(detail.quantity ?? 0)} · Invoiced ${Number(detail.invoicedQuantity ?? 0)} · Available ${remainingQuantity(Number(detail.quantity ?? 0), Number(detail.invoicedQuantity ?? 0))}`,
           deliveryType,
           status: deliveryStatus,
         }))
@@ -925,7 +946,17 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     setFormData((previous) => {
       const details = previous.details.map((detail) => {
         if (detail.id !== detailId) return detail;
-        const updated = { ...detail, [key]: value };
+        let updated = { ...detail, [key]: value };
+        if (key === "quantity" && detail.sourceDiscounts && Number(detail.discountBaseQuantity ?? 0) > 0) {
+          updated = {
+            ...updated,
+            discounts: prorateLineDiscounts(
+              detail.sourceDiscounts,
+              Number(value ?? 0),
+              Number(detail.discountBaseQuantity ?? 0),
+            ),
+          };
+        }
         if (key === "product") {
           return { ...updated, variant: "", variantId: "", variantSku: "" };
         }
@@ -1022,6 +1053,24 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         return;
       }
 
+      if (!isCreditMemo) {
+        const positiveLines = formData.details.filter((detail) => Number(detail.quantity ?? 0) > 0);
+        if (!positiveLines.length) {
+          setErrorMessage("No invoiceable quantity remains on the selected source document.");
+          return;
+        }
+        for (const [index, detail] of formData.details.entries()) {
+          const quantity = Number(detail.quantity ?? 0);
+          const available = Number(detail.availableQuantity ?? 0);
+          if (detail.salesOrderDetail && quantity > available + 1e-9) {
+            setErrorMessage(
+              `Line #${index + 1} invoice quantity (${quantity}) cannot exceed available quantity (${available}).`,
+            );
+            return;
+          }
+        }
+      }
+
       const payload = buildSalesInvoicePayload(formData);
       if (isEditMode && id) {
         await updateSalesInvoice(id, payload);
@@ -1039,8 +1088,8 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     }
   };
 
-  const handlePostCreditMemo = async () => {
-    if (!id || !isCreditMemo || isPostedInvoiceStatus(String(formData.status))) return;
+  const handlePostInvoice = async () => {
+    if (!id || isPostedInvoiceStatus(String(formData.status))) return;
 
     try {
       setSaving(true);
@@ -1050,28 +1099,32 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       const refreshedInvoice = await getSalesInvoice(id);
       let context: CreditMemoContext = { invoice: refreshedInvoice };
 
-      try {
-        context = await hydrateCreditMemoInvoice(refreshedInvoice);
-      } catch (sourceError) {
-        console.error("Failed to reload Inbound Return Delivery context:", sourceError);
-      }
+      if (isCreditMemo) {
+        try {
+          context = await hydrateCreditMemoInvoice(refreshedInvoice);
+        } catch (sourceError) {
+          console.error("Failed to reload Inbound Return Delivery context:", sourceError);
+        }
 
-      if (context.inboundReturnDeliveryOption) {
-        setSelectOptions((previous) => ({
-          ...previous,
-          inboundReturnDeliveries: mergeSalesInvoiceOptions(
-            previous.inboundReturnDeliveries,
-            [context.inboundReturnDeliveryOption as SalesInvoiceSelectOption],
-          ),
-        }));
+        if (context.inboundReturnDeliveryOption) {
+          setSelectOptions((previous) => ({
+            ...previous,
+            inboundReturnDeliveries: mergeSalesInvoiceOptions(
+              previous.inboundReturnDeliveries,
+              [context.inboundReturnDeliveryOption as SalesInvoiceSelectOption],
+            ),
+          }));
+        }
       }
 
       setFormData(context.invoice);
-      setSuccessMessage("Credit Memo posted successfully.");
+      setSuccessMessage(
+        isCreditMemo ? "Credit Memo posted successfully." : "Sales invoice posted successfully.",
+      );
       router.refresh();
     } catch (error) {
-      console.error("Failed to post Credit Memo:", error);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to post Credit Memo.");
+      console.error("Failed to post invoice:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to post invoice.");
     } finally {
       setSaving(false);
     }
@@ -1143,15 +1196,15 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             </>
           )}
 
-          {canPostCreditMemo && (
+          {canPostInvoice && (
             <button
               type="button"
-              onClick={handlePostCreditMemo}
+              onClick={handlePostInvoice}
               disabled={saving}
               className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <CheckCircle2 size={16} />
-              {saving ? "Posting..." : "Post Credit Memo"}
+              {saving ? "Posting..." : isCreditMemo ? "Post Credit Memo" : "Post Invoice"}
             </button>
           )}
 
@@ -1180,6 +1233,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         </div>
       )}
 
+
       <div className="mx-auto max-w-7xl space-y-6">
         <SalesFormSection
           title={isCreditMemo ? "Credit Memo Header" : "Sales Invoice Header"}
@@ -1207,7 +1261,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
               details={formData.details}
               variantsMap={variantsMap}
               disabled={isViewMode || saving}
-              allowLineManagement={!isCreditMemo}
+              allowLineManagement={!isCreditMemo && !formData.salesOrder}
               onAdd={addDetail}
               onRemove={removeDetail}
               onChange={updateDetail}
@@ -1435,7 +1489,7 @@ function SalesDetailSection({
               <span className="mb-2 block text-[11px] font-bold uppercase tracking-wider text-slate-500">Line Discounts</span>
               <DiscountsManager
                 discounts={detail.discounts || []}
-                disabled={disabled}
+                disabled={disabled || Boolean(detail.sourceDiscounts?.length)}
                 onChange={(discounts) => onChange(detail.id, "discounts", discounts)}
               />
             </div>
