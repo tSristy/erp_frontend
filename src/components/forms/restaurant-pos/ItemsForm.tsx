@@ -8,7 +8,7 @@ import { ArrowLeft, Save } from "lucide-react"; import { api } from "@/utils/api
 export default function ManageMenuItemPage({ mode = "create", id = null }: { mode?: string, id?: string | null; }) {
   const router = useRouter();
 
-  const [formData, setFormData] = useState<any>({ value: "", label: "", price: 0, category: "" });
+  const [formData, setFormData] = useState<any>({ value: "", label: "", price: 0, category: "", imageUrl: "" });
   const [originalProduct, setOriginalProduct] = useState<any>(null);
   const [categories, setCategories] = useState<any[]>([]);
 
@@ -25,6 +25,9 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
       api.get(`/api/v1/inventory/products/${id}`).then(res => {
         if (res.success && res.data) {
           setOriginalProduct(res.data);
+          const primaryImg = Array.isArray(res.data.images) && res.data.images.length > 0
+            ? (res.data.images.find((img: any) => img.isPrimary)?.imageUrl || res.data.images[0]?.imageUrl || "")
+            : (res.data.imageUrl || "");
           setFormData({
             id: res.data.id,
             sku: res.data.sku,
@@ -32,6 +35,7 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
             label: res.data.name,
             price: res.data.price,
             category: res.data.category?.id || "",
+            imageUrl: primaryImg,
           });
         }
       });
@@ -53,7 +57,10 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
         productType: "GOODS",
         inventoryItem: false,
         saleable: true,
-        active: true
+        active: true,
+        images: formData.imageUrl?.trim()
+          ? [{ imageUrl: formData.imageUrl.trim(), isPrimary: true }]
+          : [],
       };
       if (mode === "edit" && id) {
         payload = { ...originalProduct, ...payload };
@@ -124,6 +131,17 @@ export default function ManageMenuItemPage({ mode = "create", id = null }: { mod
               value={formData.price ?? 0}
               onChange={(e) => handleChange("price", e.target.value)}
               className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-slate-400"
+            />
+          </div>
+
+          <div className="col-span-2">
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Product Thumbnail Image URL (Optional)</label>
+            <input
+              type="text"
+              value={formData.imageUrl || ""}
+              onChange={(e) => handleChange("imageUrl", e.target.value)}
+              className="w-full rounded-xl border border-slate-200 px-4 py-3 text-sm font-medium outline-none transition-all focus:border-slate-400"
+              placeholder="https://example.com/food-image.jpg"
             />
           </div>
         </div>

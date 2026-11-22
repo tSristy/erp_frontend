@@ -153,47 +153,71 @@ type InboundReturnDeliveryContext = {
 async function hydrateInboundReturnDelivery(
   delivery: DeliveryFormData,
 ): Promise<InboundReturnDeliveryContext> {
-  if (
-    String(delivery.deliveryType).toUpperCase() !== "INBOUND_RETURN" ||
-    !delivery.salesOrder
-  ) {
+  if (!delivery.salesOrder) {
     return { delivery };
   }
 
-  const returnOrder = await getSalesOrder(delivery.salesOrder);
-  const returnDetailsById = new Map(
-    returnOrder.details
+  const salesOrder = await getSalesOrder(delivery.salesOrder);
+  const isInbound = String(delivery.deliveryType).toUpperCase() === "INBOUND_RETURN";
+  const orderDetailsById = new Map(
+    salesOrder.details
       .filter((detail) => detail.apiId !== undefined && detail.apiId !== "")
       .map((detail) => [String(detail.apiId), detail]),
   );
-  const returnDetailsByProduct = new Map(
-    returnOrder.details.map((detail) => [String(detail.product), detail]),
+  const orderDetailsByProduct = new Map(
+    salesOrder.details.map((detail) => [String(detail.product), detail]),
   );
 
   return {
     delivery: {
       ...delivery,
-      customer: delivery.customer || returnOrder.customer,
-      warehouse: delivery.warehouse || returnOrder.warehouse,
+      customer: delivery.customer || salesOrder.customer,
+      warehouse: delivery.warehouse || salesOrder.warehouse,
       details: delivery.details.map((detail) => {
         const sourceDetail =
-          returnDetailsById.get(String(detail.salesOrderDetail || "")) ||
-          returnDetailsByProduct.get(String(detail.product || ""));
+          orderDetailsById.get(String(detail.salesOrderDetail || "")) ||
+          orderDetailsByProduct.get(String(detail.product || ""));
+
+        if (!sourceDetail) return detail;
+
+        const orderQty = Number(sourceDetail.quantity ?? detail.sourceQuantity ?? 0);
+        const totalShipped = Number(sourceDetail.shippedQuantity ?? 0);
+        const currentQty = Number(detail.quantity ?? 0);
+        const prevDelivered = isInbound
+          ? 0
+          : detail.previouslyDeliveredQuantity && Number(detail.previouslyDeliveredQuantity) > 0
+            ? Number(detail.previouslyDeliveredQuantity)
+            : Math.max(0, totalShipped - currentQty);
+        const remQty = isInbound
+          ? orderQty
+          : detail.remainingQuantity && Number(detail.remainingQuantity) > 0
+            ? Number(detail.remainingQuantity)
+            : remainingQuantity(orderQty, prevDelivered);
+        const invQty =
+          Number(detail.invoicedQuantity ?? 0) > 0
+            ? Number(detail.invoicedQuantity)
+            : Number(sourceDetail.invoicedQuantity ?? 0);
 
         return {
           ...detail,
-          sourceQuantity: Number(sourceDetail?.quantity ?? detail.sourceQuantity ?? 0),
-          productName: detail.productName || sourceDetail?.productName,
+          salesOrderDetail: detail.salesOrderDetail || String(sourceDetail.apiId ?? ""),
+          sourceQuantity: orderQty,
+          previouslyDeliveredQuantity: prevDelivered,
+          remainingQuantity: remQty,
+          invoicedQuantity: invQty,
+          productName: detail.productName || sourceDetail.productName,
         };
       }),
     },
-    returnOrderOption: {
-      value: String(delivery.salesOrder),
-      label: returnOrder.orderNo || String(delivery.salesOrder),
-      meta: [returnOrder.customer, returnOrder.status].filter(Boolean).join(" · "),
-      orderType: String(returnOrder.orderType),
-      status: String(returnOrder.status),
-    },
+    returnOrderOption: isInbound
+      ? {
+          value: String(delivery.salesOrder),
+          label: salesOrder.orderNo || String(delivery.salesOrder),
+          meta: [salesOrder.customer, salesOrder.status].filter(Boolean).join(" · "),
+          orderType: String(salesOrder.orderType),
+          status: String(salesOrder.status),
+        }
+      : undefined,
   };
 }
 
@@ -492,6 +516,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       const orderDetails = sourceDetails.map((detail, index) => {
         const orderedQuantity = Number(detail.quantity ?? 0);
         const shippedQuantity = Number(detail.shippedQuantity ?? 0);
+        const invoicedQuantity = Number(detail.invoicedQuantity ?? 0);
         const availableQuantity = remainingQuantity(orderedQuantity, shippedQuantity);
         const deliveryQuantity = isSelectedInboundReturn
           ? orderedQuantity
@@ -512,7 +537,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           previouslyDeliveredQuantity: isSelectedInboundReturn ? 0 : shippedQuantity,
           remainingQuantity: isSelectedInboundReturn ? orderedQuantity : availableQuantity,
           quantity: deliveryQuantity,
-          invoicedQuantity: 0,
+          invoicedQuantity,
           unitCost,
           batch: "",
           serialNumbers: [],

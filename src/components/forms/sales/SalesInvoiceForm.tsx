@@ -525,6 +525,41 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             }
           }
 
+          if (
+            hydratedInvoice.salesOrder &&
+            !isCreditMemoType(String(hydratedInvoice.invoiceType)) &&
+            hydratedInvoice.details.some((d) => Number(d.sourceQuantity ?? 0) === 0)
+          ) {
+            try {
+              const so = await getSalesOrder(hydratedInvoice.salesOrder);
+              hydratedInvoice = {
+                ...hydratedInvoice,
+                details: hydratedInvoice.details.map((d) => {
+                  if (Number(d.sourceQuantity ?? 0) > 0) return d;
+                  const matchedSod = so.details.find(
+                    (sod) =>
+                      (d.salesOrderDetail && String(sod.apiId ?? sod.id) === String(d.salesOrderDetail)) ||
+                      String(sod.product) === String(d.product),
+                  );
+                  if (!matchedSod) return d;
+                  const orderQty = Number(matchedSod.quantity ?? 0);
+                  const totalInv = Number(matchedSod.invoicedQuantity ?? 0);
+                  const prevInv = Math.max(0, totalInv - Number(d.quantity ?? 0));
+                  const availQty = Math.max(0, orderQty - prevInv);
+                  return {
+                    ...d,
+                    salesOrderDetail: d.salesOrderDetail || String(matchedSod.apiId ?? ""),
+                    sourceQuantity: orderQty,
+                    invoicedQuantity: prevInv,
+                    availableQuantity: availQty,
+                  };
+                }),
+              };
+            } catch {
+              // ignore
+            }
+          }
+
           setFormData(hydratedInvoice);
           const pids = hydratedInvoice.details.map((d) => String(d.product)).filter(Boolean);
           void loadVariantsForProducts(pids);
@@ -697,16 +732,18 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       const sourceDetails = delivery.details.filter(isMeaningfulInvoiceDeliveryDetail);
       const deliveryDetails: SalesInvoiceDetailFormData[] = sourceDetails.map((detail, index) => {
         const deliveredQuantity = Number(detail.quantity ?? 0);
-        const invoicedQuantity = Number(detail.invoicedQuantity ?? 0);
-        const availableInvoiceQuantity = remainingQuantity(deliveredQuantity, invoicedQuantity);
-        const invoiceQuantity = creditMemoMode
-            ? deliveredQuantity
-            : availableInvoiceQuantity;
         const soDetail = salesOrder?.details?.find(
           (d) =>
             (detail.salesOrderDetail && (String(d.apiId ?? "") === String(detail.salesOrderDetail) || String(d.id ?? "") === String(detail.salesOrderDetail))) ||
             String(d.product ?? "") === String(detail.product ?? "")
         );
+        const rawDndInvoiced = Number(detail.invoicedQuantity ?? 0);
+        const rawSodInvoiced = Number(soDetail?.invoicedQuantity ?? 0);
+        const invoicedQuantity = rawDndInvoiced > 0 ? rawDndInvoiced : Math.min(deliveredQuantity, rawSodInvoiced);
+        const availableInvoiceQuantity = remainingQuantity(deliveredQuantity, invoicedQuantity);
+        const invoiceQuantity = creditMemoMode
+            ? deliveredQuantity
+            : availableInvoiceQuantity;
 
         const detailRec = detail as unknown as Record<string, unknown>;
         const unitPrice =

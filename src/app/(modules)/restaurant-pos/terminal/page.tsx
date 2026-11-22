@@ -9,8 +9,11 @@ import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
 import { getLoyaltyProfileByCustomerId } from "@/services/sales-crm/loyalty-service";
+import { fetchRestaurantSessionStatus } from "@/services/restaurant-pos/restaurant-session-service";
+import RestaurantShiftDayBar from "@/components/restaurant-pos/RestaurantShiftDayBar";
 import type { LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
+import type { RestaurantPosSessionStatus } from "@/types/restaurant-pos/restaurant-session";
 import type { HrSelectOption } from "@/types/hr/hr";
 import { api } from "@/utils/api.service";
 
@@ -33,6 +36,7 @@ function TerminalContent() {
   const [customers, setCustomers] = useState<{ value: string; label: string }[]>([]);
   const [customerLoyalty, setCustomerLoyalty] = useState<LoyaltyProfileRecord | null>(null);
   const [advanceReceipts, setAdvanceReceipts] = useState<any[]>([]);
+  const [sessionStatus, setSessionStatus] = useState<RestaurantPosSessionStatus | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -71,6 +75,14 @@ function TerminalContent() {
           }
         } catch (e) {
           console.error("Failed to load advance receipts", e);
+        }
+
+        try {
+          const whIdForSession = searchParams.get("warehouseId") || (typeof window !== "undefined" ? localStorage.getItem("restaurant_pos_outlet") : null);
+          const sess = await fetchRestaurantSessionStatus(whIdForSession);
+          setSessionStatus(sess);
+        } catch (e) {
+          console.error("Failed to load restaurant session status", e);
         }
 
         if (orderId) {
@@ -241,6 +253,10 @@ function TerminalContent() {
       walkInCustomerName: sourceOrder.walkInCustomerName || null,
       walkInCustomerPhone: sourceOrder.walkInCustomerPhone || null,
       waiterId: sourceOrder.waiterId ? Number(sourceOrder.waiterId) : null,
+      posDayId: sessionStatus?.activeDay?.id ?? null,
+      businessDate: sessionStatus?.activeDay?.businessDate ?? null,
+      shiftId: sessionStatus?.activeShift?.id ?? null,
+      shiftNo: sessionStatus?.activeShift?.shiftNo ?? null,
       details: (sourceOrder.details || []).map(d => {
         const prodId = Number((d as any).productId || (typeof d.product === "number" ? d.product : undefined)) || 
           Number(products.find(p => p.name === d.product || p.id === (d as any).productId)?.id) || 1;
@@ -445,6 +461,15 @@ function TerminalContent() {
           </div>
 
           <div className="flex items-center gap-3">
+            {sessionStatus?.dayOpen && sessionStatus?.shiftOpen && sessionStatus.activeShift && (
+              <div className="flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-800 border border-emerald-200 shadow-sm">
+                <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+                <span>{sessionStatus.activeDay?.businessDate}</span>
+                <span className="text-emerald-400">·</span>
+                <span>{sessionStatus.activeShift.shiftNo} ({sessionStatus.activeShift.cashierName})</span>
+              </div>
+            )}
+
             {/* Customer Picker */}
             <div className="flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 border border-slate-200/60 shadow-sm">
               <Users size={13} className="text-emerald-600 shrink-0" />
@@ -493,6 +518,15 @@ function TerminalContent() {
         </div>
 
         {/* Categories */}
+        {sessionStatus && (!sessionStatus.dayOpen || !sessionStatus.shiftOpen) && (
+          <div className="px-4 pt-3">
+            <RestaurantShiftDayBar
+              compact
+              warehouseId={returnOutlet || "3"}
+              onSessionChange={(st) => setSessionStatus(st)}
+            />
+          </div>
+        )}
         <div className="flex gap-2 overflow-x-auto p-4 hide-scrollbar">
           {categories.map(cat => (
             <button

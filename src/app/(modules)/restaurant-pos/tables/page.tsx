@@ -18,6 +18,7 @@ import {
   UtensilsCrossed,
   Layers,
   ChevronDown,
+  QrCode,
 } from "lucide-react";
 import { api } from "@/utils/api.service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
@@ -32,6 +33,9 @@ import type {
   RestaurantTableRecord,
   RestaurantTableStatus,
 } from "@/types/restaurant-pos/restaurant-table";
+import type { RestaurantPosSessionStatus } from "@/types/restaurant-pos/restaurant-session";
+import RestaurantShiftDayBar from "@/components/restaurant-pos/RestaurantShiftDayBar";
+import TableQrModal from "@/components/restaurant-pos/TableQrModal";
 
 interface OutletOption {
   value: string;
@@ -69,6 +73,8 @@ function TablesContent() {
   const [loadingTables, setLoadingTables] = useState(false);
   const [selectedSection, setSelectedSection] = useState<string>("ALL");
   const [error, setError] = useState<string>("");
+  const [sessionStatus, setSessionStatus] = useState<RestaurantPosSessionStatus | null>(null);
+  const [qrTable, setQrTable] = useState<RestaurantTableRecord | null>(null);
 
   // Modal State
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -218,9 +224,24 @@ function TablesContent() {
 
     if (table.activeOrder) {
       router.push(`/restaurant-pos/terminal?orderId=${table.activeOrder.id}&warehouseId=${selectedOutlet}`);
-    } else {
-      router.push(`/restaurant-pos/terminal?table=${encodeURIComponent(table.tableNumber)}&warehouseId=${selectedOutlet}`);
+      return;
     }
+
+    if (sessionStatus && !sessionStatus.dayOpen) {
+      setError(
+        "Business Day is currently CLOSED for this outlet. Please click '1. Day Open' and '2. Shift Open' in the control bar above before starting new table orders.",
+      );
+      return;
+    }
+
+    if (sessionStatus && !sessionStatus.shiftOpen) {
+      setError(
+        "No Cashier Shift is currently OPEN for this outlet. Please click '2. Shift Open' in the control bar above before starting new table orders.",
+      );
+      return;
+    }
+
+    router.push(`/restaurant-pos/terminal?table=${encodeURIComponent(table.tableNumber)}&warehouseId=${selectedOutlet}`);
   };
 
   // Open Create Modal
@@ -417,6 +438,20 @@ function TablesContent() {
           </button>
 
           <button
+            type="button"
+            onClick={() =>
+              router.push(
+                `/restaurant-pos/qr-menu?warehouseId=${encodeURIComponent(selectedOutlet)}`,
+              )
+            }
+            disabled={!selectedOutlet}
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-slate-800 shadow-sm transition-all hover:bg-slate-50 active:scale-95 disabled:opacity-50 cursor-pointer"
+          >
+            <QrCode size={15} className="text-orange-500" />
+            <span>QR Digital Menu</span>
+          </button>
+
+          <button
             onClick={handleOpenCreate}
             disabled={!selectedOutlet}
             className="flex items-center gap-1.5 rounded-xl bg-accent-blue px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-white shadow-sm shadow-accent-blue/20 transition-all hover:bg-blue-700 active:scale-95 disabled:opacity-50"
@@ -426,6 +461,20 @@ function TablesContent() {
           </button>
         </div>
       </div>
+
+      {/* Day Open -> Shift Open -> Shift Close -> Day Close Control Bar */}
+      {selectedOutlet && (
+        <RestaurantShiftDayBar
+          warehouseId={selectedOutlet}
+          warehouseName={activeOutletObj?.label}
+          onSessionChange={(st) => {
+            setSessionStatus(st);
+            if (st.dayOpen && st.shiftOpen && error.includes("OPEN")) {
+              setError("");
+            }
+          }}
+        />
+      )}
 
       {error && (
         <div className="mb-6 rounded-xl border border-red-100 bg-red-50 p-4 text-xs font-semibold text-red-600 shadow-sm">
@@ -541,6 +590,17 @@ function TablesContent() {
                 <div className="flex items-start justify-between">
                   <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
                     <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setQrTable(table);
+                      }}
+                      title="Table QR Code & Self-Ordering Standee"
+                      className="rounded-lg bg-white/90 p-1 text-slate-700 shadow-sm hover:text-orange-600"
+                    >
+                      <QrCode size={12} />
+                    </button>
+                    <button
                       onClick={(e) => handleOpenEdit(e, table)}
                       title="Edit table"
                       className="rounded-lg bg-white/90 p-1 text-slate-600 shadow-sm hover:text-accent-blue"
@@ -556,7 +616,20 @@ function TablesContent() {
                     </button>
                   </div>
 
-                  <div className="ml-auto">{getStatusIcon(table.status)}</div>
+                  <div className="ml-auto flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setQrTable(table);
+                      }}
+                      title="Show Table QR Code"
+                      className="rounded-lg bg-white/80 p-1 text-slate-500 hover:bg-white hover:text-slate-900 shadow-2xs"
+                    >
+                      <QrCode size={13} />
+                    </button>
+                    {getStatusIcon(table.status)}
+                  </div>
                 </div>
 
                 {/* Table Title & Info */}
@@ -735,6 +808,13 @@ function TablesContent() {
           </div>
         </div>
       )}
+      {/* Modal: Table QR Code Standee */}
+      <TableQrModal
+        table={qrTable}
+        outletId={selectedOutlet}
+        outletName={activeOutletObj?.label || "Restaurant Outlet"}
+        onClose={() => setQrTable(null)}
+      />
     </div>
   );
 }

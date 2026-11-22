@@ -336,6 +336,31 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
           if (!order.orderNo) {
             order.orderNo = `SO-${String(id).padStart(5, "0")}`;
           }
+          if (order.salesQuotation && order.details.some((d) => d.quotationQuantity === undefined)) {
+            try {
+              const quotation = await getSalesQuotation(order.salesQuotation);
+              order.details = order.details.map((d) => {
+                const matchedSqd = quotation.details.find(
+                  (sqd) =>
+                    String(sqd.product) === String(d.product) &&
+                    (!sqd.variantId || !d.variantId || String(sqd.variantId) === String(d.variantId)),
+                );
+                if (!matchedSqd) return d;
+                const quotedQty = Number(matchedSqd.quantity ?? 0);
+                const totalOrderedOnQuotation = Number(matchedSqd.orderedQuantity ?? 0);
+                const otherOrdered = Math.max(0, totalOrderedOnQuotation - Number(d.quantity ?? 0));
+                const availQty = Math.max(0, quotedQty - otherOrdered);
+                return {
+                  ...d,
+                  quotationQuantity: d.quotationQuantity ?? quotedQty,
+                  quotationOrderedQuantity: d.quotationOrderedQuantity ?? otherOrdered,
+                  quotationAvailableQuantity: d.quotationAvailableQuantity ?? availQty,
+                };
+              });
+            } catch {
+              // ignore fallback error
+            }
+          }
           const pids = Array.from(new Set((order.details || []).map((d) => String(d.product)).filter(Boolean)));
           await loadVariantsForProducts(pids);
           if (!cancelled) {

@@ -6,6 +6,8 @@ import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
 import { getMockRestaurantOrders } from "@/services/restaurant-pos/restaurant-service";
+import { fetchRestaurantSessionStatus } from "@/services/restaurant-pos/restaurant-session-service";
+import type { RestaurantPosDayRecord, RestaurantPosShiftRecord } from "@/types/restaurant-pos/restaurant-session";
 import { fetchMenusAction } from "@/app/actions";
 import { api } from "@/utils/api.service";
 
@@ -15,7 +17,9 @@ type RestaurantReportTab =
   | "tables"
   | "waiters"
   | "payments"
-  | "returns";
+  | "returns"
+  | "shifts"
+  | "days";
 
 type RestaurantReportRow = {
   id: string | number;
@@ -55,6 +59,16 @@ const reportOptions: Array<{
     id: "returns",
     label: "Returns & Cancellations",
     title: "Returns & Cancellations Report",
+  },
+  {
+    id: "shifts",
+    label: "Cashier Shift Register (X-Report)",
+    title: "Cashier Shift Register (X-Report)",
+  },
+  {
+    id: "days",
+    label: "Business Day Register (Z-Report)",
+    title: "Business Day Close Register (Z-Report)",
   },
 ];
 
@@ -148,6 +162,8 @@ export default function RestaurantPosReportsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [orders, setOrders] = useState<RestaurantOrderFormData[]>([]);
+  const [shiftRecords, setShiftRecords] = useState<RestaurantPosShiftRecord[]>([]);
+  const [dayRecords, setDayRecords] = useState<RestaurantPosDayRecord[]>([]);
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -223,10 +239,17 @@ export default function RestaurantPosReportsPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetchOrdersData()
-      .then((records) => {
+    Promise.all([
+      fetchOrdersData(),
+      fetchRestaurantSessionStatus().catch(() => null),
+    ])
+      .then(([records, sessionData]) => {
         if (!cancelled) {
           setOrders(records);
+          if (sessionData) {
+            setShiftRecords(sessionData.recentShifts || []);
+            setDayRecords(sessionData.recentDays || []);
+          }
           setLoading(false);
         }
       })
@@ -473,6 +496,43 @@ export default function RestaurantPosReportsPage() {
         }));
     }
 
+    if (activeTab === "shifts") {
+      return shiftRecords
+        .filter((sh) => inDateRange(sh.businessDate || sh.openedAt || ""))
+        .map((sh) => ({
+          id: sh.id,
+          shiftNo: sh.shiftNo,
+          businessDate: sh.businessDate || "—",
+          cashierName: sh.cashierName || "Cashier",
+          status: sh.status,
+          openingCash: sh.openingCash,
+          cashSales: sh.cashSales,
+          cardSales: sh.cardSales,
+          mfsSales: sh.mfsSales,
+          expectedClosingCash: sh.expectedClosingCash,
+          countedClosingCash: sh.status === "CLOSED" ? sh.countedClosingCash : null,
+          varianceAmount: sh.status === "CLOSED" ? sh.varianceAmount : null,
+        }));
+    }
+
+    if (activeTab === "days") {
+      return dayRecords
+        .filter((d) => inDateRange(d.businessDate))
+        .map((d) => ({
+          id: d.id,
+          dayNo: d.dayNo,
+          businessDate: d.businessDate,
+          openedByName: d.openedByName || "Manager",
+          closedByName: d.closedByName || "—",
+          status: d.status,
+          totalShiftsCount: d.totalShiftsCount,
+          totalOrdersCount: d.totalOrdersCount,
+          grossSalesAmount: d.grossSalesAmount,
+          returnsAmount: d.returnsAmount,
+          netSalesAmount: d.netSalesAmount,
+        }));
+    }
+
     return dateFilteredOrders
       .filter((order) => order.type === "RETURN" || order.status === "CANCELLED")
       .map((order, idx) => ({
@@ -485,7 +545,7 @@ export default function RestaurantPosReportsPage() {
         status: order.status || "CANCELLED",
         totalAmount: Number(order.totalAmount || 0),
       }));
-  }, [activeTab, dateFilteredOrders]);
+  }, [activeTab, dateFilteredOrders, shiftRecords, dayRecords, inDateRange]);
 
   const filteredData = useMemo(() => {
     const query = searchTerm.trim().toLowerCase();
@@ -556,6 +616,36 @@ export default function RestaurantPosReportsPage() {
         { header: "Payment Mode", key: "paymentMode", render: (r) => <span className="font-semibold text-slate-900">{formatCellValue("paymentMode", r.paymentMode)}</span> },
         { header: "Transactions", key: "transactions", render: (r) => formatCellValue("transactions", r.transactions) },
         { header: "Total Collected", key: "totalCollected", render: (r) => <span className="font-semibold text-emerald-700">{formatCellValue("totalCollected", r.totalCollected)}</span> },
+      ];
+    }
+
+    if (activeTab === "shifts") {
+      return [
+        { header: "Shift No", key: "shiftNo", render: (r) => <span className="font-semibold text-slate-900">{formatCellValue("shiftNo", r.shiftNo)}</span> },
+        { header: "Business Date", key: "businessDate", render: (r) => formatCellValue("businessDate", r.businessDate) },
+        { header: "Cashier", key: "cashierName", render: (r) => formatCellValue("cashierName", r.cashierName) },
+        { header: "Status", key: "status", render: (r) => formatCellValue("status", r.status) },
+        { header: "Opening Float", key: "openingCash", render: (r) => formatCellValue("openingAmount", r.openingCash) },
+        { header: "Cash Sales", key: "cashSales", render: (r) => formatCellValue("cashSales", r.cashSales) },
+        { header: "Card Sales", key: "cardSales", render: (r) => formatCellValue("cardSales", r.cardSales) },
+        { header: "Expected Cash", key: "expectedClosingCash", render: (r) => <span className="font-semibold text-slate-900">{formatCellValue("expectedAmount", r.expectedClosingCash)}</span> },
+        { header: "Counted Cash", key: "countedClosingCash", render: (r) => formatCellValue("countedAmount", r.countedClosingCash) },
+        { header: "Variance", key: "varianceAmount", render: (r) => <span className="font-semibold">{formatCellValue("varianceAmount", r.varianceAmount)}</span> },
+      ];
+    }
+
+    if (activeTab === "days") {
+      return [
+        { header: "Day No", key: "dayNo", render: (r) => <span className="font-semibold text-slate-900">{formatCellValue("dayNo", r.dayNo)}</span> },
+        { header: "Business Date", key: "businessDate", render: (r) => formatCellValue("businessDate", r.businessDate) },
+        { header: "Opened By", key: "openedByName", render: (r) => formatCellValue("openedByName", r.openedByName) },
+        { header: "Closed By", key: "closedByName", render: (r) => formatCellValue("closedByName", r.closedByName) },
+        { header: "Status", key: "status", render: (r) => formatCellValue("status", r.status) },
+        { header: "Shifts", key: "totalShiftsCount", render: (r) => formatCellValue("totalShiftsCount", r.totalShiftsCount) },
+        { header: "Orders", key: "totalOrdersCount", render: (r) => formatCellValue("totalOrdersCount", r.totalOrdersCount) },
+        { header: "Gross Sales", key: "grossSalesAmount", render: (r) => <span className="font-semibold text-emerald-700">{formatCellValue("grossSalesAmount", r.grossSalesAmount)}</span> },
+        { header: "Returns", key: "returnsAmount", render: (r) => <span className="font-semibold text-rose-600">{formatCellValue("returnsAmount", r.returnsAmount)}</span> },
+        { header: "Net Sales", key: "netSalesAmount", render: (r) => <span className="font-bold text-slate-900">{formatCellValue("netSalesAmount", r.netSalesAmount)}</span> },
       ];
     }
 
