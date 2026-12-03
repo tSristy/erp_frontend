@@ -272,6 +272,7 @@ export function mapProductToFormData(record: unknown): ProductFormData {
           price: toStringValue(p.price, "0"),
           validFrom: toStringValue(p.validFrom),
           validTo: toStringValue(p.validTo),
+          isVatInclusive: toBooleanValue(p.isVatInclusive, false),
         }))
       : [],
 
@@ -364,6 +365,7 @@ export function buildProductPayload(formData: ProductFormData): ProductPayload {
       price: toNullableNumber(p.price),
       validFrom: p.validFrom || null,
       validTo: p.validTo || null,
+      isVatInclusive: Boolean(p.isVatInclusive),
     })),
 
     suppliers: formData.suppliers.map((s) => cleanPayload({

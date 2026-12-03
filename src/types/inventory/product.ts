@@ -32,6 +32,7 @@ export interface ProductPriceFormData {
   price: string;
   validFrom: string;
   validTo: string;
+  isVatInclusive?: boolean;
 }
 
 export interface ProductSupplierFormData {
@@ -116,6 +117,7 @@ export interface ProductPricePayload {
   price?: number;
   validFrom?: string | null;
   validTo?: string | null;
+  isVatInclusive?: boolean;
 }
 
 export interface ProductSupplierPayload {

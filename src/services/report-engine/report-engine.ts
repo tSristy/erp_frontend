@@ -67,30 +67,22 @@ export async function downloadReportFile(
   parameters: Record<string, any>,
   fileName: string
 ) {
-  // Using native fetch to handle blob response since our api.service might try to parse JSON
-  const tokenCookie = document.cookie.split('; ').find(row => row.startsWith('accessToken='));
-  const token = tokenCookie ? tokenCookie.split('=')[1] : null;
+  const result = await api.download(
+    `${BASE_PATH}/${encodeURIComponent(reportCode)}/generate?format=${format}`,
+    {
+      method: 'POST',
+      data: { parameters },
+    }
+  );
 
-  const url = `${process.env.NEXT_PUBLIC_API_URL || ''}${BASE_PATH}/${encodeURIComponent(reportCode)}/generate?format=${format}`;
-  
-  const response = await fetch(url, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { 'Authorization': `Bearer ${token}` } : {})
-    },
-    body: JSON.stringify({ parameters })
-  });
-
-  if (!response.ok) {
-    throw new Error('Failed to download report');
+  if (!result.success || !result.blob) {
+    throw new Error(result.message || 'Failed to download report');
   }
 
-  const blob = await response.blob();
-  const downloadUrl = window.URL.createObjectURL(blob);
+  const downloadUrl = window.URL.createObjectURL(result.blob);
   const link = document.createElement('a');
   link.href = downloadUrl;
-  link.download = fileName;
+  link.download = result.fileName || fileName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

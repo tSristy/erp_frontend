@@ -17,11 +17,35 @@ type TaxFormProps = {
 
 const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }> = [
   {
-    title: "Tax Information",
-    description: "Configure tax name and percentage rate for inventory transactions.",
+    title: "Tax Configuration",
+    description: "Configure statutory tax type, rate percentage, and SRO reference under Bangladesh law.",
     fields: [
-      { key: "name", label: "Name", type: "text", required: true, colSpan: "half" },
-      { key: "rate", label: "Rate (%)", type: "number", required: true, colSpan: "half" },
+      { key: "code", label: "Tax Code", type: "text", placeholder: "e.g. VAT-15, TDS-89", colSpan: "half" },
+      {
+        key: "taxType",
+        label: "Tax Category",
+        type: "select",
+        required: true,
+        colSpan: "half",
+        options: [
+          { value: "VAT", label: "VAT (Value Added Tax / মূসক)" },
+          { value: "VDS", label: "VDS (VAT Deducted at Source / উৎসে মূসক)" },
+          { value: "TDS", label: "TDS (Tax Deducted at Source / উৎসে আয়কর)" },
+          { value: "TCS", label: "TCS (Tax Collected at Source / সংগৃহীত কর)" },
+        ],
+      },
+      { key: "name", label: "Tax Name", type: "text", required: true, placeholder: "e.g. Standard VAT 15%", colSpan: "half" },
+      { key: "rate", label: "Rate (%)", type: "number", required: true, placeholder: "15.00", colSpan: "half" },
+      { key: "sroReference", label: "SRO / Statutory Reference", type: "text", placeholder: "e.g. Finance Act 2024 / SRO 149", colSpan: "half" },
+    ],
+  },
+  {
+    title: "Validity Period & Notes",
+    description: "Define the effective date range so the ERP automatically applies the active statutory rate based on transaction dates.",
+    fields: [
+      { key: "validFrom", label: "Valid From (Start Date)", type: "date", colSpan: "half" },
+      { key: "validTo", label: "Valid To (Expiry Date)", type: "date", colSpan: "half" },
+      { key: "description", label: "Description / Legal Note", type: "textarea", colSpan: "full" },
     ],
   },
 ];

@@ -165,7 +165,7 @@ export default function PaymentVoucherForm({
       ...previous,
       details: [
         ...(previous.details || []),
-        { purchaseInvoice: { id: "" }, allocatedAmount: 0 },
+        { purchaseInvoice: { id: "" }, allocatedAmount: 0, vdsAmount: 0, vdsCertificateNo: "", tdsAmount: 0, tdsCertificateNo: "" },
       ],
     }));
   };
@@ -179,11 +179,20 @@ export default function PaymentVoucherForm({
         (sum: number, row: any) => sum + (Number(row.allocatedAmount) || 0),
         0,
       );
+      const totalVdsAmount = details.reduce(
+        (sum: number, row: any) => sum + (Number(row.vdsAmount) || 0),
+        0,
+      );
+      const totalTdsAmount = details.reduce(
+        (sum: number, row: any) => sum + (Number(row.tdsAmount) || 0),
+        0,
+      );
+      const totalSettledAmount = totalAmount + totalVdsAmount + totalTdsAmount;
 
       return {
         ...previous,
         details,
-        ...(allocationMode === "MANUAL" ? { totalAmount } : {}),
+        ...(allocationMode === "MANUAL" ? { totalAmount, totalVdsAmount, totalTdsAmount, totalSettledAmount } : {}),
       };
     });
   };
@@ -204,11 +213,20 @@ export default function PaymentVoucherForm({
         (sum: number, row: any) => sum + (Number(row.allocatedAmount) || 0),
         0,
       );
+      const totalVdsAmount = details.reduce(
+        (sum: number, row: any) => sum + (Number(row.vdsAmount) || 0),
+        0,
+      );
+      const totalTdsAmount = details.reduce(
+        (sum: number, row: any) => sum + (Number(row.tdsAmount) || 0),
+        0,
+      );
+      const totalSettledAmount = totalAmount + totalVdsAmount + totalTdsAmount;
 
       return {
         ...previous,
         details,
-        ...(allocationMode === "MANUAL" ? { totalAmount } : {}),
+        ...(allocationMode === "MANUAL" ? { totalAmount, totalVdsAmount, totalTdsAmount, totalSettledAmount } : {}),
       };
     });
   };
@@ -583,19 +601,19 @@ export default function PaymentVoucherForm({
                         <div>
                           <label className={labelClasses}>Unpaid Balance</label>
                           <div className="flex min-h-[42px] items-center rounded-xl border border-slate-100 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700">
-                            {balance.toFixed(2)}
+                            ৳ {balance.toFixed(2)}
                           </div>
                         </div>
 
                         <div>
-                          <label className={labelClasses}>Allocated Amount</label>
+                          <label className={labelClasses}>Bank / Cash Paid to Vendor *</label>
                           <input
                             type="number"
                             min="0"
-                            max={balance}
                             step="0.01"
                             className={inputClasses}
-                            value={detail.allocatedAmount || ""}
+                            placeholder="0.00"
+                            value={detail.allocatedAmount ?? ""}
                             onChange={(event) =>
                               updateDetailRow(
                                 index,
@@ -605,6 +623,93 @@ export default function PaymentVoucherForm({
                             }
                             disabled={isViewMode || saving}
                           />
+                        </div>
+
+                        <div>
+                          <label className={labelClasses}>VDS Withheld (to Govt Treasury)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            className={inputClasses}
+                            placeholder="0.00"
+                            value={detail.vdsAmount ?? ""}
+                            onChange={(event) =>
+                              updateDetailRow(
+                                index,
+                                "vdsAmount",
+                                event.target.value,
+                              )
+                            }
+                            disabled={isViewMode || saving}
+                          />
+                        </div>
+
+                        <div>
+                          <label className={labelClasses}>Issued Mushak-6.6 Certificate No.</label>
+                          <input
+                            type="text"
+                            className={inputClasses}
+                            placeholder="e.g. M6.6-2024-001"
+                            value={detail.vdsCertificateNo || ""}
+                            onChange={(event) =>
+                              updateDetailRow(
+                                index,
+                                "vdsCertificateNo",
+                                event.target.value,
+                              )
+                            }
+                            disabled={isViewMode || saving}
+                          />
+                        </div>
+
+                        <div>
+                          <label className={labelClasses}>TDS Withheld (to Govt Treasury)</label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            className={inputClasses}
+                            placeholder="0.00"
+                            value={detail.tdsAmount ?? ""}
+                            onChange={(event) =>
+                              updateDetailRow(
+                                index,
+                                "tdsAmount",
+                                event.target.value,
+                              )
+                            }
+                            disabled={isViewMode || saving}
+                          />
+                        </div>
+
+                        <div>
+                          <label className={labelClasses}>TDS Certificate / Challan Ref</label>
+                          <input
+                            type="text"
+                            className={inputClasses}
+                            placeholder="Challan / Ref No."
+                            value={detail.tdsCertificateNo || ""}
+                            onChange={(event) =>
+                              updateDetailRow(
+                                index,
+                                "tdsCertificateNo",
+                                event.target.value,
+                              )
+                            }
+                            disabled={isViewMode || saving}
+                          />
+                        </div>
+
+                        <div>
+                          <label className={labelClasses}>Total Settled on Invoice</label>
+                          <div className="flex min-h-[42px] items-center rounded-xl border border-blue-100 bg-blue-50/50 px-4 py-2.5 text-sm font-bold text-accent-blue">
+                            ৳ {(
+                              (Number(detail.allocatedAmount) || 0) +
+                              (Number(detail.vdsAmount) || 0) +
+                              (Number(detail.tdsAmount) || 0)
+                            ).toFixed(2)}
+                          </div>
                         </div>
                       </div>
                     </div>
@@ -667,10 +772,45 @@ export default function PaymentVoucherForm({
 
               <div className="rounded-xl bg-slate-50 p-4">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Voucher Total
+                  Bank / Cash Paid to Vendor
                 </p>
                 <p className="mt-1 text-xl font-semibold text-slate-900">
-                  {Number(formData.totalAmount || 0).toFixed(2)}
+                  ৳ {Number(formData.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </p>
+              </div>
+
+              {Number(formData.totalVdsAmount || 0) > 0 && (
+                <div className="rounded-xl border border-purple-100 bg-purple-50/50 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-purple-700">
+                    VDS Withheld (to Govt Treasury)
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-purple-900">
+                    ৳ {Number(formData.totalVdsAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                </div>
+              )}
+
+              {Number(formData.totalTdsAmount || 0) > 0 && (
+                <div className="rounded-xl border border-amber-100 bg-amber-50/50 p-4">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+                    TDS Withheld (to Govt Treasury)
+                  </p>
+                  <p className="mt-1 text-sm font-bold text-amber-900">
+                    ৳ {Number(formData.totalTdsAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                  </p>
+                </div>
+              )}
+
+              <div className="rounded-xl border border-blue-100 bg-blue-50/50 p-4">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-accent-blue">
+                  Total Debt Settled on Invoices
+                </p>
+                <p className="mt-1 text-lg font-bold text-blue-900">
+                  ৳ {Number(
+                    (Number(formData.totalAmount) || 0) +
+                    (Number(formData.totalVdsAmount) || 0) +
+                    (Number(formData.totalTdsAmount) || 0)
+                  ).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                 </p>
               </div>
 

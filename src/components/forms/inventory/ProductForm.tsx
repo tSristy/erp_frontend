@@ -357,7 +357,7 @@ function ProductManageForm({
                 title="Product Prices"
                 description="Manage cost, retail, and wholesale pricing with validity periods."
                 items={formData.prices}
-                emptyItem={{ priceType: "", currency: "BDT", price: "0", validFrom: "", validTo: "" }}
+                emptyItem={{ priceType: "", currency: "BDT", price: "0", validFrom: "", validTo: "", isVatInclusive: false }}
                 disabled={isViewMode || saving}
                 onChange={(list: any) => updateList("prices", list)}
                 renderRow={(item: any, updateItem: any) => (
@@ -365,6 +365,7 @@ function ProductManageForm({
                     <InventoryField field={{ key: "priceType", label: "Price Type", type: "select", options: priceTypeOptions, required: true }} value={item.priceType} onChange={(v) => updateItem({ ...item, priceType: v as string })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "currency", label: "Currency", type: "text", required: true }} value={item.currency} onChange={(v) => updateItem({ ...item, currency: v as string })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "price", label: "Price", type: "number", required: true }} value={item.price} onChange={(v) => updateItem({ ...item, price: v as string })} disabled={isViewMode || saving} />
+                    <InventoryField field={{ key: "isVatInclusive", label: "VAT Inclusive", type: "checkbox" }} value={Boolean(item.isVatInclusive)} onChange={(v) => updateItem({ ...item, isVatInclusive: Boolean(v) })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "validFrom", label: "Valid From", type: "date" }} value={item.validFrom} onChange={(v) => updateItem({ ...item, validFrom: v as string })} disabled={isViewMode || saving} />
                     <InventoryField field={{ key: "validTo", label: "Valid To", type: "date" }} value={item.validTo} onChange={(v) => updateItem({ ...item, validTo: v as string })} disabled={isViewMode || saving} />
                   </>

@@ -15,6 +15,7 @@ import type { LoyaltyProfileRecord } from "@/types/sales-crm/loyalty";
 import type { RestaurantOrderFormData } from "@/types/restaurant-pos/restaurant";
 import type { RestaurantPosSessionStatus } from "@/types/restaurant-pos/restaurant-session";
 import type { HrSelectOption } from "@/types/hr/hr";
+import { calculateLineVat } from "@/utils/vat-calculator";
 import { api } from "@/utils/api.service";
 
 function TerminalContent() {
@@ -168,6 +169,15 @@ function TerminalContent() {
   const handleAddItem = (product: any) => {
     if (!order) return;
     const price = extractProductPrice(product);
+    const rawProd = product as any;
+    const retailPriceObj = Array.isArray(rawProd.prices)
+      ? rawProd.prices.find((pr: any) => String(pr?.priceType).toUpperCase() === "RETAIL") || rawProd.prices[0]
+      : null;
+    const vatRate = rawProd.vatRate != null ? Number(rawProd.vatRate) : 0;
+    const isVatInclusive = retailPriceObj?.isVatInclusive != null
+      ? Boolean(retailPriceObj.isVatInclusive)
+      : Boolean(rawProd.isVatInclusive);
+
     setOrder(prev => {
       if (!prev) return prev;
       const prodId = product.id;
@@ -181,24 +191,44 @@ function TerminalContent() {
         line.quantity = (line.quantity || 0) + 1;
         const uPrice = line.unitPrice ?? price;
         line.unitPrice = uPrice;
-        line.lineTotal = Number((line.quantity * uPrice).toFixed(2));
+        if (line.vatRate === undefined) line.vatRate = vatRate;
+        if (line.isVatInclusive === undefined) line.isVatInclusive = isVatInclusive;
+        const vatRes = calculateLineVat(line.quantity, uPrice, 0, Number(line.vatRate || 0), Boolean(line.isVatInclusive));
+        line.vatTotal = vatRes.vatTotal;
+        line.lineTotal = vatRes.lineTotal;
         newDetails[existingLineIndex] = line;
       } else {
+        const vatRes = calculateLineVat(1, price, 0, vatRate, isVatInclusive);
         newDetails.push({
           id: Date.now() + Math.random(),
           productId: prodId,
           product: product.name || String(prodId),
           quantity: 1,
           unitPrice: price,
-          lineTotal: price,
+          vatRate,
+          isVatInclusive,
+          vatTotal: vatRes.vatTotal,
+          lineTotal: vatRes.lineTotal,
           status: "PENDING"
         } as any);
       }
 
-      const total = newDetails.reduce((sum, d) => sum + (d.lineTotal || 0), 0);
+      let subTotal = 0;
+      let vatTotal = 0;
+      let total = 0;
+      for (const d of newDetails) {
+        const vatRes = calculateLineVat(Number(d.quantity || 0), Number(d.unitPrice || 0), 0, Number(d.vatRate || 0), Boolean(d.isVatInclusive));
+        d.vatTotal = vatRes.vatTotal;
+        d.lineTotal = vatRes.lineTotal;
+        subTotal += vatRes.baseAmount;
+        vatTotal += vatRes.vatTotal;
+        total += vatRes.lineTotal;
+      }
       return {
         ...prev,
         details: newDetails,
+        subTotal: Number(subTotal.toFixed(2)),
+        vatTotal: Number(vatTotal.toFixed(2)),
         totalAmount: Number(total.toFixed(2))
       };
     });
@@ -212,16 +242,29 @@ function TerminalContent() {
         if (d.id === detailId) {
           const newQ = Math.max(0, (d.quantity || 0) + delta);
           const uPrice = d.unitPrice || 0;
-          return { ...d, quantity: newQ, lineTotal: Number((newQ * uPrice).toFixed(2)) };
+          const vatRes = calculateLineVat(newQ, uPrice, 0, Number(d.vatRate || 0), Boolean(d.isVatInclusive));
+          return { ...d, quantity: newQ, vatTotal: vatRes.vatTotal, lineTotal: vatRes.lineTotal };
         }
         return d;
       });
       newDetails = newDetails.filter(d => d.quantity > 0);
       
-      const total = newDetails.reduce((sum, d) => sum + (d.lineTotal || 0), 0);
+      let subTotal = 0;
+      let vatTotal = 0;
+      let total = 0;
+      for (const d of newDetails) {
+        const vatRes = calculateLineVat(Number(d.quantity || 0), Number(d.unitPrice || 0), 0, Number(d.vatRate || 0), Boolean(d.isVatInclusive));
+        d.vatTotal = vatRes.vatTotal;
+        d.lineTotal = vatRes.lineTotal;
+        subTotal += vatRes.baseAmount;
+        vatTotal += vatRes.vatTotal;
+        total += vatRes.lineTotal;
+      }
       return {
         ...prev,
         details: newDetails,
+        subTotal: Number(subTotal.toFixed(2)),
+        vatTotal: Number(vatTotal.toFixed(2)),
         totalAmount: Number(total.toFixed(2))
       };
     });
@@ -245,6 +288,8 @@ function TerminalContent() {
         defaultDetailStatus === "PENDING" && sourceOrder.status === "PAID"
           ? "NEW"
           : sourceOrder.status || "NEW",
+      subTotal: sourceOrder.subTotal || 0,
+      vatTotal: sourceOrder.vatTotal || 0,
       totalAmount: sourceOrder.totalAmount || 0,
       warehouseId: whId ? Number(whId) : null,
       warehouse: whId ? { id: Number(whId) } : null,
@@ -266,6 +311,9 @@ function TerminalContent() {
           product: { id: prodId },
           quantity: Number(d.quantity || 1),
           unitPrice: Number(d.unitPrice || 0),
+          vatRate: Number(d.vatRate || 0),
+          isVatInclusive: Boolean(d.isVatInclusive),
+          vatTotal: Number(d.vatTotal || 0),
           lineTotal: Number(d.lineTotal || 0),
           status: (d as any).status || defaultDetailStatus
         };
@@ -612,7 +660,14 @@ function TerminalContent() {
             order.details.map(d => (
               <div key={d.id} className="flex flex-col gap-2 rounded-2xl bg-white p-4 shadow-sm border border-slate-100">
                 <div className="flex justify-between items-start">
-                  <span className="font-bold text-slate-800 leading-tight">{getProductName((d as any).productId || (d as any).product)}</span>
+                  <div>
+                    <span className="font-bold text-slate-800 leading-tight">{getProductName((d as any).productId || (d as any).product)}</span>
+                    {Number(d.vatRate ?? 0) > 0 && (
+                      <span className="ml-2 text-[10px] font-semibold text-slate-500 bg-slate-100 px-1.5 py-0.5 rounded">
+                        VAT {d.vatRate}% {d.isVatInclusive ? "(Incl)" : "(Excl)"}
+                      </span>
+                    )}
+                  </div>
                   <span className="font-bold text-slate-900">৳{d.lineTotal ?? 0}</span>
                 </div>
                 <div className="flex items-center justify-between mt-2">
@@ -635,7 +690,15 @@ function TerminalContent() {
         {/* Ticket Footer / Checkout */}
         <div className="bg-white p-6 border-t border-slate-100 shadow-[0_-10px_30px_rgba(0,0,0,0.03)] rounded-t-3xl mt-2">
           <div className="space-y-1.5 mb-5">
-            <div className="flex justify-between items-center">
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-semibold text-slate-500">Subtotal (Excl. VAT)</span>
+              <span className="font-bold text-slate-700">৳{order.subTotal ?? (order.totalAmount - (order.vatTotal ?? 0)).toFixed(2)}</span>
+            </div>
+            <div className="flex justify-between items-center text-xs">
+              <span className="font-semibold text-slate-500">Total VAT</span>
+              <span className="font-bold text-slate-700">৳{order.vatTotal ?? 0}</span>
+            </div>
+            <div className="flex justify-between items-center pt-1.5 border-t border-slate-100">
               <span className="text-xs font-bold text-slate-500">Total Bill</span>
               <span className="text-xl font-black text-slate-900">৳{order.totalAmount}</span>
             </div>
@@ -708,7 +771,15 @@ function TerminalContent() {
             </h2>
 
             <div className="mb-5 rounded-2xl bg-slate-50 p-4 border border-slate-100 space-y-1.5">
-              <div className="flex justify-between text-xs font-bold text-slate-500">
+              <div className="flex justify-between text-xs font-semibold text-slate-500">
+                <span>Subtotal (Excl. VAT):</span>
+                <span>৳{order.subTotal ?? (order.totalAmount - (order.vatTotal ?? 0)).toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between text-xs font-semibold text-slate-500">
+                <span>Total VAT:</span>
+                <span>৳{order.vatTotal ?? 0}</span>
+              </div>
+              <div className="flex justify-between text-xs font-bold text-slate-700 pt-1 border-t border-slate-200/60">
                 <span>Total Bill:</span>
                 <span>৳{order.totalAmount}</span>
               </div>

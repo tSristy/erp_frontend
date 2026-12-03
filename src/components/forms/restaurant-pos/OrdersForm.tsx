@@ -23,6 +23,7 @@ import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { fetchRestaurantTables } from "@/services/restaurant-pos/restaurant-table-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { extractProductPrice } from "@/services/inventory/product-service";
+import { calculateLineVat } from "@/utils/vat-calculator";
 import { api } from "@/utils/api.service";
 
 export type ManageMode = "create" | "edit" | "view";
@@ -170,6 +171,8 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
             waiterId: d.waiterId ? String(d.waiterId) : "",
             waiterName: d.waiterName || "",
             eventDateTime: eventDateStr,
+            subTotal: Number(d.subTotal || 0),
+            vatTotal: Number(d.vatTotal || 0),
             totalAmount: Number(d.totalAmount || 0),
             details:
               Array.isArray(d.details) && d.details.length > 0
@@ -179,6 +182,9 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
                     product: String(item.productId || item.product?.id || item.product || ""),
                     quantity: Number(item.quantity || 1),
                     unitPrice: Number(item.unitPrice || 0),
+                    vatRate: Number(item.vatRate || 0),
+                    isVatInclusive: Boolean(item.isVatInclusive),
+                    vatTotal: Number(item.vatTotal || 0),
                     lineTotal: Number(
                       item.lineTotal || Number(item.quantity || 1) * Number(item.unitPrice || 0)
                     ),
@@ -350,6 +356,7 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
       { key: "product", label: "Menu Item", type: "select", searchable: true, options: currentProductOptions },
       { key: "quantity", label: "Quantity", type: "number" },
       { key: "unitPrice", label: "Unit Price (৳)", type: "number" },
+      { key: "vatRate", label: "VAT (%)", type: "number" },
       { key: "lineTotal", label: "Line Total (৳)", type: "number" },
     ],
     [currentProductOptions]
@@ -394,25 +401,50 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
           if (foundProd) {
             const price = extractProductPrice(foundProd);
             updated.unitPrice = price;
-            const qty = Number(updated.quantity ?? 1);
-            updated.lineTotal = Number((qty * price).toFixed(2));
+            const retailPriceObj = Array.isArray((foundProd as any).prices)
+              ? (foundProd as any).prices.find((pr: any) => String(pr?.priceType).toUpperCase() === "RETAIL") || (foundProd as any).prices[0]
+              : null;
+            updated.vatRate = (foundProd as any).vatRate != null ? Number((foundProd as any).vatRate) : 0;
+            updated.isVatInclusive = retailPriceObj?.isVatInclusive != null
+              ? Boolean(retailPriceObj.isVatInclusive)
+              : Boolean((foundProd as any).isVatInclusive);
             (updated as any).productName = foundProd.name;
           }
         }
 
-        if (key === "quantity" || key === "unitPrice") {
-          const qty = Number(updated.quantity ?? 0);
+        if (key === "quantity" || key === "unitPrice" || key === "product" || key === "vatRate" || key === "isVatInclusive") {
+          const qty = Number(updated.quantity ?? 1);
           const price = Number(updated.unitPrice ?? 0);
-          updated.lineTotal = Number((qty * price).toFixed(2));
+          const rate = Number(updated.vatRate ?? 0);
+          const inclusive = Boolean(updated.isVatInclusive);
+          const vatRes = calculateLineVat(qty, price, 0, rate, inclusive);
+          updated.vatTotal = vatRes.vatTotal;
+          updated.lineTotal = vatRes.lineTotal;
         }
 
         return updated;
       });
 
-      const totalAmount = Number(
-        details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0).toFixed(2)
-      );
-      return { ...prev, details, totalAmount };
+      let subTotal = 0;
+      let vatTotal = 0;
+      let totalAmount = 0;
+      for (const d of details) {
+        const qty = Number(d.quantity ?? 0);
+        const price = Number(d.unitPrice ?? 0);
+        const rate = Number(d.vatRate ?? 0);
+        const inclusive = Boolean(d.isVatInclusive);
+        const vatRes = calculateLineVat(qty, price, 0, rate, inclusive);
+        subTotal += vatRes.baseAmount;
+        vatTotal += vatRes.vatTotal;
+        totalAmount += vatRes.lineTotal;
+      }
+      return {
+        ...prev,
+        details,
+        subTotal: Number(subTotal.toFixed(2)),
+        vatTotal: Number(vatTotal.toFixed(2)),
+        totalAmount: Number(totalAmount.toFixed(2)),
+      };
     });
   };
 
@@ -521,6 +553,8 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
         warehouse: whId ? { id: whId } : null,
         waiterId: wId,
         eventDateTime: formData.eventDateTime || null,
+        subTotal: Number(formData.subTotal || 0),
+        vatTotal: Number(formData.vatTotal || 0),
         totalAmount: Number(formData.totalAmount || 0),
         details: formData.details
           .filter((d) => Boolean(d.product))
@@ -535,6 +569,9 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
               product: { id: pId },
               quantity: Number(d.quantity || 1),
               unitPrice: Number(d.unitPrice || 0),
+              vatRate: Number(d.vatRate || 0),
+              isVatInclusive: Boolean(d.isVatInclusive),
+              vatTotal: Number(d.vatTotal || 0),
               lineTotal: Number(d.lineTotal || 0),
               status: (d as any).status || "PENDING",
             };
@@ -653,6 +690,14 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
           <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm sticky top-36">
             <h3 className="mb-6 text-xs font-bold uppercase tracking-wider text-slate-500">Order Summary</h3>
             <div className="space-y-3 text-xs">
+              <div className="flex justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                <span className="font-bold text-slate-600">Subtotal (Excl. VAT)</span>
+                <span className="font-bold text-slate-800 text-sm">৳{formData.subTotal ?? (formData.totalAmount - (formData.vatTotal ?? 0)).toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
+                <span className="font-bold text-slate-600">Total VAT</span>
+                <span className="font-bold text-slate-800 text-sm">৳{formData.vatTotal ?? 0}</span>
+              </div>
               <div className="flex justify-between p-4 bg-slate-50 rounded-2xl border border-slate-100">
                 <span className="font-bold text-slate-600">Total Bill Amount</span>
                 <span className="font-black text-slate-900 text-base">৳{formData.totalAmount}</span>

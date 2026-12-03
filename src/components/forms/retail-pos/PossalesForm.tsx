@@ -75,6 +75,7 @@ function synchronizeTotals(formData: RetailTransactionFormData): RetailTransacti
     ...formData,
     details,
     subTotal: totals.subtotal,
+    vatTotal: totals.vatTotal,
     totalAmount: totals.total,
     amountPaid: totals.paid,
     amountDue: totals.due,
@@ -482,6 +483,8 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
             serialNumbers: [],
             serialNo: "",
             unitPrice: detail.unitPrice > 0 ? detail.unitPrice : option?.price ?? 0,
+            vatRate: option?.vatRate ?? 0,
+            isVatInclusive: Boolean(option?.isVatInclusive),
           };
         }
 
@@ -1368,7 +1371,16 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                   )}
                 </div>
 
-                <div className="mt-4 flex justify-end">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="text-xs font-semibold text-slate-500">
+                    {Number(detail.vatRate ?? 0) > 0 ? (
+                      <span className="rounded-md bg-slate-100 px-2.5 py-1 text-slate-700">
+                        VAT: {detail.vatRate}% {detail.isVatInclusive ? "(Inclusive)" : "(Exclusive)"}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">VAT: 0%</span>
+                    )}
+                  </div>
                   <div className="rounded-lg bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm">
                     Line Total: {formatCurrency(calculateRetailLineTotal(detail))}
                   </div>
@@ -1573,7 +1585,8 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
           <aside className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm">
             <h2 className="mb-6 text-sm font-bold uppercase text-slate-800">Sales Summary</h2>
             <div className="space-y-4 text-sm">
-              <SummaryRow label="Subtotal" value={formatCurrency(totals.subtotal)} />
+              <SummaryRow label="Subtotal (Excl. VAT)" value={formatCurrency(totals.subtotal)} />
+              <SummaryRow label="Total VAT" value={formatCurrency(totals.vatTotal)} />
               <div>
                 <label className="mb-2 block text-xs font-bold uppercase text-slate-500">Global Discount</label>
                 <NumericInput

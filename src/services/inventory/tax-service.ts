@@ -10,8 +10,15 @@ import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 const BASE_PATH = "/api/v1/inventory/taxes";
 
 export const emptyTaxFormData: TaxFormData = {
+  code: "",
   name: "",
+  taxType: "VAT",
   rate: "",
+  validFrom: "",
+  validTo: "",
+  sroReference: "",
+  description: "",
+  active: true,
 };
 
 type FetchTaxParams = {
@@ -78,8 +85,14 @@ export function mapTaxRecord(record: unknown, index = 0): TaxRecord {
 
   return {
     id: toStringValue(item.id, `tax-${index + 1}`),
+    code: toStringValue(item.code),
     name: toStringValue(item.name),
+    taxType: toStringValue(item.taxType, "VAT"),
     rate: item.rate !== undefined && item.rate !== null ? toStringValue(item.rate) : "0",
+    validFrom: toStringValue(item.validFrom),
+    validTo: toStringValue(item.validTo),
+    sroReference: toStringValue(item.sroReference),
+    description: toStringValue(item.description),
     active: toBooleanValue(item.active, true),
   };
 }
@@ -88,16 +101,40 @@ export function mapTaxToFormData(record: unknown): TaxFormData {
   const item = (record || {}) as UnknownRecord;
 
   return {
+    code: toStringValue(item.code),
     name: toStringValue(item.name),
+    taxType: toStringValue(item.taxType, "VAT"),
     rate: item.rate !== undefined && item.rate !== null ? toStringValue(item.rate) : "",
+    validFrom: toStringValue(item.validFrom),
+    validTo: toStringValue(item.validTo),
+    sroReference: toStringValue(item.sroReference),
+    description: toStringValue(item.description),
+    active: toBooleanValue(item.active, true),
   };
 }
 
 export function buildTaxPayload(formData: TaxFormData): TaxPayload {
   return {
+    code: formData.code?.trim() || undefined,
     name: formData.name.trim(),
+    taxType: formData.taxType || "VAT",
     rate: toNumberValue(formData.rate),
+    validFrom: formData.validFrom ? formData.validFrom : null,
+    validTo: formData.validTo ? formData.validTo : null,
+    sroReference: formData.sroReference?.trim() || null,
+    description: formData.description?.trim() || null,
+    active: formData.active !== false,
   };
+}
+
+export async function fetchActiveTaxes(taxType?: string, date?: string): Promise<TaxRecord[]> {
+  const params: Record<string, string> = {};
+  if (taxType) params.taxType = taxType;
+  if (date) params.date = date;
+  const result = await api.get(BASE_PATH, { params });
+  if (!result.success) return [];
+  const list = Array.isArray(result.data) ? result.data : (result.data as any)?.content || [];
+  return list.map(mapTaxRecord);
 }
 
 export async function fetchTaxes(params: FetchTaxParams = {}): Promise<InventoryListResponse<TaxRecord>> {

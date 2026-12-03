@@ -6,7 +6,8 @@ import * as LucideIcons from 'lucide-react';
 import { 
   Package, ShoppingCart, CreditCard, ShieldCheck, //Settings, 
   Target, Headset, Factory, Store, Utensils, Users, ArrowLeft,
-  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut, Building2, Workflow, Truck, Landmark
+  Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut, Building2, Workflow, Truck, Landmark,
+  GraduationCap, Stethoscope
 } from 'lucide-react';
 import { fetchMenusAction, logoutAction } from '@/app/actions';
 
@@ -40,6 +41,8 @@ const IconMap: Record<string, React.ReactNode> = {
   LayoutDashboard: <LayoutDashboard size={18} />,
   Truck: <Truck size={18} />,
   Landmark: <Landmark size={18} />,
+  GraduationCap: <GraduationCap size={18} />,
+  Stethoscope: <Stethoscope size={18} />,
 };
 
 const HeaderIconMap: Record<string, React.ReactNode> = {
@@ -58,6 +61,8 @@ const HeaderIconMap: Record<string, React.ReactNode> = {
   Workflow: <Workflow size={24} className="text-accent-blue" />,
   Truck: <Truck size={24} className="text-accent-blue" />,
   Landmark: <Landmark size={24} className="text-accent-blue" />,
+  GraduationCap: <GraduationCap size={24} className="text-accent-blue" />,
+  Stethoscope: <Stethoscope size={24} className="text-accent-blue" />,
 };
 
 function renderMenuIcon(iconName?: string): React.ReactNode {
@@ -123,7 +128,10 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
             // If it starts with /, use it directly, otherwise prepend /
             const href = menu.path.startsWith('/') ? menu.path : `/${menu.path}`;
             const isActive = pathname === href || (
-              (moduleRoute === "asset-management" || moduleRoute === "warranty-management") &&
+              (moduleRoute === "asset-management" ||
+                moduleRoute === "warranty-management" ||
+                moduleRoute === "education" ||
+                moduleRoute === "hospital") &&
               href !== `/${moduleRoute}` &&
               pathname.startsWith(`${href}/`)
             );

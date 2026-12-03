@@ -31,6 +31,8 @@ export const emptyBusinessPartnerFormData: BusinessPartnerFormData = {
   currency: "BDT",
   taxNumber: "",
   vatNumber: "",
+  isWithholdingEntity: false,
+  hasProofOfSubmissionReturn: false,
   bankAccount: "",
   grnClearingAccount: "",
   accountsReceivableAccount: "",
@@ -159,6 +161,8 @@ export function mapBusinessPartnerRecord(record: unknown, index = 0): BusinessPa
     currency: toStringValue(item.currency),
     taxNumber: toStringValue(item.taxNumber),
     vatNumber: toStringValue(item.vatNumber),
+    isWithholdingEntity: toBooleanValue(item.isWithholdingEntity, false),
+    hasProofOfSubmissionReturn: toBooleanValue(item.hasProofOfSubmissionReturn, false),
     bankAccount: toStringValue(item.bankAccount),
     
     // Original mappings
@@ -203,6 +207,8 @@ export function mapBusinessPartnerToFormData(record: unknown): BusinessPartnerFo
     currency: item.currency ?? "",
     taxNumber: item.taxNumber ?? "",
     vatNumber: item.vatNumber ?? "",
+    isWithholdingEntity: Boolean(item.isWithholdingEntity),
+    hasProofOfSubmissionReturn: Boolean(item.hasProofOfSubmissionReturn),
     bankAccount: item.bankAccount ?? "",
     grnClearingAccount: item.grnClearingAccount ?? "",
     accountsReceivableAccount: item.accountsReceivableAccount ?? "",
@@ -248,6 +254,8 @@ export function buildBusinessPartnerPayload(formData: BusinessPartnerFormData): 
     currency: toNullableString(formData.currency),
     taxNumber: toNullableString(formData.taxNumber),
     vatNumber: toNullableString(formData.vatNumber),
+    isWithholdingEntity: Boolean(formData.isWithholdingEntity),
+    hasProofOfSubmissionReturn: Boolean(formData.hasProofOfSubmissionReturn),
     bankAccount: toNullableString(formData.bankAccount),
     
     customerDetail: ["CUSTOMER", "BOTH"].includes(formData.role) ? {

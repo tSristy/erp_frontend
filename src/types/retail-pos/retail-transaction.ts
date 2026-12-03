@@ -32,6 +32,9 @@ export interface RetailTransactionDetailFormData {
   alreadyReturnedQuantity?: number;
   availableQuantity?: number;
   unitPrice: number;
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
   discounts: RetailDiscountFormData[];
   lineTotal: number;
 }
@@ -62,6 +65,7 @@ export interface RetailTransactionFormData {
   status: RetailTransactionStatus;
   transactionType: RetailTransactionType;
   subTotal: number;
+  vatTotal?: number;
   totalAmount: number;
   discountAmount: number;
   amountPaid: number;
@@ -100,6 +104,8 @@ export interface RetailTransactionListResponse<T> {
 
 export interface RetailProductOption extends InventorySelectOption {
   price?: number;
+  vatRate?: number;
+  isVatInclusive?: boolean;
   sku?: string;
   productType?: string;
   isBatchManaged?: boolean;
@@ -167,6 +173,9 @@ export interface RetailTransactionDetailPayload {
   quantity: number;
   qty?: number;
   unitPrice: number;
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
   discount?: number;
   discountAmount: number;
   lineTotal: number;
@@ -202,6 +211,7 @@ export interface RetailTransactionPayload {
   warehouse: { id: number };
   warehouseId: number;
   subTotal?: number;
+  vatTotal?: number;
   discountTotal?: number;
   grandTotal?: number;
   amountPaid?: number;

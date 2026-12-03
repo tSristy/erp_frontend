@@ -22,6 +22,7 @@ import {
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { api } from "@/utils/api.service";
+import { calculateLineVat } from "@/utils/vat-calculator";
 
 export type ManageMode = "create" | "edit" | "view";
 
@@ -36,6 +37,9 @@ interface RefOrderItem {
   productName: string;
   quantity: number;
   unitPrice: number;
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
   lineTotal: number;
 }
 
@@ -123,13 +127,19 @@ function normalizeRefOrder(raw: RawOrderResponse): RefOrderRecord {
         );
         const qty = Number(d.quantity || 1);
         const price = Number(d.unitPrice || 0);
+        const vatRate = Number(d.vatRate || 0);
+        const isVatInclusive = Boolean(d.isVatInclusive);
+        const vatRes = calculateLineVat(qty, price, 0, vatRate, isVatInclusive);
         return {
           id: d.id,
           productId: pid,
           productName: d.productName || prodObj?.name || `Item #${pid}`,
           quantity: qty,
           unitPrice: price,
-          lineTotal: Number(d.lineTotal ?? Number((qty * price).toFixed(2))),
+          vatRate,
+          isVatInclusive,
+          vatTotal: vatRes.vatTotal,
+          lineTotal: Number(d.lineTotal ?? vatRes.lineTotal),
         };
       })
     : [];
@@ -623,9 +633,14 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
                 : Number(refLine.quantity || 1);
             updated.unitPrice = unitPrice;
             updated.quantity = defaultQty;
-            updated.lineTotal = Number((defaultQty * unitPrice).toFixed(2));
+            updated.vatRate = refLine.vatRate ?? 0;
+            updated.isVatInclusive = Boolean(refLine.isVatInclusive);
+            const vatRes = calculateLineVat(defaultQty, unitPrice, 0, updated.vatRate, updated.isVatInclusive);
+            updated.vatTotal = vatRes.vatTotal;
+            updated.lineTotal = vatRes.lineTotal;
           } else {
             updated.unitPrice = 0;
+            updated.vatTotal = 0;
             updated.lineTotal = 0;
           }
           return updated;
@@ -634,25 +649,43 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
         if (key === "quantity" || key === "unitPrice") {
           const qty = Math.max(0, Number(updated.quantity ?? 0));
           const price = Math.max(0, Number(updated.unitPrice ?? 0));
+          const rate = Number(updated.vatRate ?? 0);
+          const inclusive = Boolean(updated.isVatInclusive);
+          const vatRes = calculateLineVat(qty, price, 0, rate, inclusive);
           return {
             ...updated,
-            lineTotal: Number((qty * price).toFixed(2)),
+            vatTotal: vatRes.vatTotal,
+            lineTotal: vatRes.lineTotal,
           };
         }
 
         return updated;
       });
 
-      const totalAmount = Number(
-        details.reduce((sum, d) => sum + Number(d.lineTotal ?? 0), 0).toFixed(2)
-      );
+      let subTotal = 0;
+      let vatTotal = 0;
+      let totalAmount = 0;
+      for (const d of details) {
+        const vatRes = calculateLineVat(Number(d.quantity || 0), Number(d.unitPrice || 0), 0, Number(d.vatRate || 0), Boolean(d.isVatInclusive));
+        subTotal += vatRes.baseAmount;
+        vatTotal += vatRes.vatTotal;
+        totalAmount += vatRes.lineTotal;
+      }
+      totalAmount = Number(totalAmount.toFixed(2));
 
       const payments =
         prev.payments.length === 1
           ? [{ ...prev.payments[0], amount: totalAmount }]
           : prev.payments;
 
-      return { ...prev, details, totalAmount, payments };
+      return {
+        ...prev,
+        details,
+        subTotal: Number(subTotal.toFixed(2)),
+        vatTotal: Number(vatTotal.toFixed(2)),
+        totalAmount,
+        payments
+      };
     });
   };
 
@@ -930,6 +963,14 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm">
             <h3 className="mb-6 text-sm font-bold uppercase text-slate-800">Refund Summary</h3>
             <div className="space-y-3 text-xs text-slate-500">
+              <div className="flex justify-between rounded-xl bg-slate-50 p-4">
+                <span className="font-bold">Refund Subtotal (Excl. VAT)</span>
+                <span className="font-bold text-slate-700">৳{formData.subTotal ?? (formData.totalAmount - (formData.vatTotal ?? 0)).toFixed(2)}</span>
+              </div>
+              <div className="flex justify-between rounded-xl bg-slate-50 p-4">
+                <span className="font-bold">Refund VAT</span>
+                <span className="font-bold text-slate-700">৳{formData.vatTotal ?? 0}</span>
+              </div>
               <div className="flex justify-between rounded-xl bg-slate-50 p-4">
                 <span className="font-bold">Total Refund Due</span>
                 <span className="font-black text-red-600">৳{formData.totalAmount}</span>

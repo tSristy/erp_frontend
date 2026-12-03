@@ -26,6 +26,8 @@ export interface BusinessPartnerRecord {
   currency?: string;
   taxNumber?: string;
   vatNumber?: string;
+  isWithholdingEntity?: boolean;
+  hasProofOfSubmissionReturn?: boolean;
   bankAccount?: string;
   grnClearingAccount?: string;
   accountsReceivableAccount?: string;
@@ -60,6 +62,8 @@ export interface BusinessPartnerFormData {
   currency: string;
   taxNumber: string;
   vatNumber: string;
+  isWithholdingEntity: boolean;
+  hasProofOfSubmissionReturn: boolean;
   bankAccount: string;
   grnClearingAccount: string;
   accountsReceivableAccount: string;
@@ -104,6 +108,8 @@ export interface BusinessPartnerPayload {
   currency: string | null;
   taxNumber?: string | null;
   vatNumber?: string | null;
+  isWithholdingEntity?: boolean;
+  hasProofOfSubmissionReturn?: boolean;
   bankAccount?: string | null;
   
   customerDetail?: {

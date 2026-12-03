@@ -1,4 +1,5 @@
 import { api } from "@/utils/api.service";
+import { calculateLineVat } from "@/utils/vat-calculator";
 import { fetchProducts } from "@/services/inventory/product-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 import { fetchWarehouses } from "@/services/inventory/warehouse-service";
@@ -54,6 +55,9 @@ export function createRetailDetail(id: number): RetailTransactionDetailFormData 
     serialNo: "",
     quantity: 1,
     unitPrice: 0,
+    vatRate: 0,
+    isVatInclusive: false,
+    vatTotal: 0,
     discounts: [],
     lineTotal: 0,
   };
@@ -84,6 +88,7 @@ export const emptyRetailSalesFormData: RetailTransactionFormData = {
   status: "COMPLETED",
   transactionType: "SALES",
   subTotal: 0,
+  vatTotal: 0,
   totalAmount: 0,
   discountAmount: 0,
   amountPaid: 0,
@@ -104,6 +109,7 @@ export const emptyRetailReturnFormData: RetailTransactionFormData = {
   status: "COMPLETED",
   transactionType: "RETURN",
   subTotal: 0,
+  vatTotal: 0,
   totalAmount: 0,
   discountAmount: 0,
   amountPaid: 0,
@@ -288,26 +294,55 @@ function calculateDiscountTotal(discounts: RetailDiscountFormData[]) {
   );
 }
 
-export function calculateRetailLineTotal(
-  detail: Pick<RetailTransactionDetailFormData, "quantity" | "unitPrice" | "discounts">,
+export function calculateRetailLineVat(
+  detail: Pick<RetailTransactionDetailFormData, "quantity" | "unitPrice" | "discounts"> & {
+    vatRate?: number;
+    isVatInclusive?: boolean;
+  },
 ) {
-  const gross = Math.max(0, toNumberValue(detail.quantity)) * Math.max(0, toNumberValue(detail.unitPrice));
-  return Math.max(0, gross - calculateDiscountTotal(detail.discounts));
+  const qty = Math.max(0, toNumberValue(detail.quantity));
+  const price = Math.max(0, toNumberValue(detail.unitPrice));
+  const discounts = calculateDiscountTotal(detail.discounts || []);
+  const vatRate = Math.max(0, toNumberValue(detail.vatRate));
+  const isVatInclusive = Boolean(detail.isVatInclusive);
+
+  return calculateLineVat(qty, price, discounts, vatRate, isVatInclusive);
+}
+
+export function calculateRetailLineTotal(
+  detail: Pick<RetailTransactionDetailFormData, "quantity" | "unitPrice" | "discounts"> & {
+    vatRate?: number;
+    isVatInclusive?: boolean;
+  },
+) {
+  return calculateRetailLineVat(detail).lineTotal;
 }
 
 export function calculateRetailSalesTotals(formData: RetailTransactionFormData) {
-  const subtotal = formData.details.reduce(
-    (sum, detail) => sum + calculateRetailLineTotal(detail),
-    0,
-  );
+  let subtotal = 0;
+  let vatTotal = 0;
+
+  for (const detail of formData.details) {
+    const vatRes = calculateRetailLineVat(detail);
+    subtotal += vatRes.baseAmount;
+    vatTotal += vatRes.vatTotal;
+  }
+
   const globalDiscount = Math.max(0, toNumberValue(formData.discountAmount));
-  const total = Math.max(0, subtotal - globalDiscount);
+  const total = Math.max(0, Number((subtotal + vatTotal - globalDiscount).toFixed(2)));
   const paid = formData.payments.reduce(
     (sum, payment) => sum + Math.max(0, toNumberValue(payment.amount)),
     0,
   );
 
-  return { subtotal, globalDiscount, total, paid, due: Math.max(0, total - paid) };
+  return {
+    subtotal: Number(subtotal.toFixed(2)),
+    vatTotal: Number(vatTotal.toFixed(2)),
+    globalDiscount,
+    total,
+    paid,
+    due: Math.max(0, Number((total - paid).toFixed(2))),
+  };
 }
 
 function createMappedDiscount(
@@ -477,6 +512,19 @@ function mapDetail(record: unknown, index = 0): RetailTransactionDetailFormData 
         ? availableQuantity
         : undefined,
     unitPrice,
+    vatRate: toNumberValue(
+      item.vatRate ??
+        (product && typeof product === "object"
+          ? (product as UnknownRecord).vatRate
+          : 0),
+    ),
+    isVatInclusive: Boolean(
+      item.isVatInclusive ??
+        (product && typeof product === "object"
+          ? (product as UnknownRecord).isVatInclusive
+          : false),
+    ),
+    vatTotal: toNumberValue(item.vatTotal),
     discounts,
     lineTotal: explicitLineTotal !== undefined ? explicitLineTotal : calculatedLineTotal,
   };
@@ -508,6 +556,7 @@ function mapTransactionType(record: UnknownRecord): RetailTransactionType {
 
 type RetailFinancialSummary = {
   subtotal: number;
+  vatTotal: number;
   discountTotal: number;
   grandTotal: number;
   amountPaid: number;
@@ -523,6 +572,13 @@ function getExplicitRetailFinancials(item: UnknownRecord): RetailFinancialSummar
         item.sub_total,
         item.grossTotal,
         item.grossAmount,
+      ) ?? 0,
+    vatTotal:
+      readOptionalNumber(
+        item.vatTotal,
+        item.taxTotal,
+        item.totalTax,
+        item.vatAmount,
       ) ?? 0,
     discountTotal:
       readOptionalNumber(
@@ -700,16 +756,15 @@ export function mapRetailTransactionToFormData(record: unknown): RetailTransacti
     item.baseTransaction;
 
   // Calculate fallbacks so totals are never 0 when line items exist
-  const detailSubtotal = details.reduce(
-    (sum, d) => sum + (d.lineTotal || calculateRetailLineTotal(d)),
-    0,
-  );
+  const totals = calculateRetailSalesTotals({ ...item, details, payments } as any);
+  const detailSubtotal = totals.subtotal;
   const finalSubtotal = financials.subtotal > 0 ? financials.subtotal : detailSubtotal;
+  const finalVat = financials.vatTotal > 0 ? financials.vatTotal : totals.vatTotal;
   const finalDiscount = financials.discountTotal > 0 ? financials.discountTotal : 0;
   const finalTotal =
     financials.grandTotal > 0
       ? financials.grandTotal
-      : Math.max(0, finalSubtotal - finalDiscount);
+      : totals.total;
   const paymentPaid = payments.reduce((sum, p) => sum + p.amount, 0);
   const finalPaid = financials.amountPaid > 0 ? financials.amountPaid : paymentPaid;
   const finalDue =
@@ -747,6 +802,7 @@ export function mapRetailTransactionToFormData(record: unknown): RetailTransacti
     status: toStringValue(item.status, "COMPLETED"),
     transactionType,
     subTotal: finalSubtotal,
+    vatTotal: finalVat,
     totalAmount: finalTotal,
     discountAmount: finalDiscount,
     amountPaid: finalPaid,
@@ -820,6 +876,10 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     const batchId = toOptionalNumber(detail.batchId);
     const batchNo = toOptionalString(detail.batchNo);
 
+    const vatRate = toNumberValue(detail.vatRate);
+    const isVatInclusive = Boolean(detail.isVatInclusive);
+    const vatRes = calculateLineVat(quantity, unitPrice, discountAmount, vatRate, isVatInclusive);
+
     return cleanPayload({
       id: detail.apiId,
       product: { id: productId },
@@ -836,9 +896,12 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
       quantity,
       qty: quantity,
       unitPrice,
+      vatRate,
+      isVatInclusive,
+      vatTotal: vatRes.vatTotal,
       discount: discountAmount,
       discountAmount,
-      lineTotal: Math.max(0, gross - discountAmount),
+      lineTotal: vatRes.lineTotal,
       discounts: discounts.length ? discounts : undefined,
     });
   });
@@ -948,6 +1011,7 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     warehouse: { id: warehouseId },
     warehouseId,
     subTotal: totals.subtotal,
+    vatTotal: totals.vatTotal,
     discountTotal: totals.globalDiscount,
     grandTotal: totals.total,
     amountPaid: paidAmount,
@@ -1020,6 +1084,9 @@ export function createRetailReturnFromSale(
         ),
       ),
       unitPrice: refundableUnitValue,
+      vatRate: detail.vatRate ?? 0,
+      isVatInclusive: detail.isVatInclusive ?? false,
+      vatTotal: 0,
       discounts: [],
       lineTotal: 0,
     } satisfies RetailTransactionDetailFormData;
@@ -1168,7 +1235,10 @@ export function buildRetailReturnPayload(
       toNumberValue(detail.availableQuantity, soldQuantity),
     );
     const unitPrice = Math.max(0, toNumberValue(detail.unitPrice));
-    const lineTotal = roundReturnMoney(quantity * unitPrice);
+    const vatRate = toNumberValue(detail.vatRate);
+    const isVatInclusive = Boolean(detail.isVatInclusive);
+    const vatRes = calculateLineVat(quantity, unitPrice, 0, vatRate, isVatInclusive);
+    const lineTotal = vatRes.lineTotal;
 
     if (!productId) {
       throw new Error(`Original sale Product ID is missing for return line ${index + 1}.`);
@@ -1218,6 +1288,9 @@ export function buildRetailReturnPayload(
       quantity,
       qty: quantity,
       unitPrice,
+      vatRate,
+      isVatInclusive,
+      vatTotal: vatRes.vatTotal,
       discount: 0,
       discountAmount: 0,
       lineTotal,
@@ -1352,6 +1425,15 @@ export async function fetchRetailSalesDependencies(): Promise<RetailSalesDepende
 
   const products: RetailProductOption[] = productsResult.data.map((product) => {
     const disabled = !product.active || !product.inventoryItem || !product.saleable;
+    const rawProd = product as unknown as Record<string, unknown>;
+    const retailPriceObj = Array.isArray(rawProd.prices)
+      ? rawProd.prices.find((p: any) => String(p?.priceType).toUpperCase() === "RETAIL") || rawProd.prices[0]
+      : null;
+    const vatRate = rawProd.vatRate != null ? toNumberValue(rawProd.vatRate) : 0;
+    const isVatInclusive = retailPriceObj?.isVatInclusive != null
+      ? Boolean(retailPriceObj.isVatInclusive)
+      : Boolean(rawProd.isVatInclusive);
+
     return {
       value: String(product.id),
       label: product.name || product.sku || String(product.id),
@@ -1359,6 +1441,8 @@ export async function fetchRetailSalesDependencies(): Promise<RetailSalesDepende
         .filter(Boolean)
         .join(" · "),
       price: toNumberValue(product.price),
+      vatRate,
+      isVatInclusive,
       sku: product.sku,
       productType: product.productType,
       isBatchManaged: Boolean(

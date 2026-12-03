@@ -13,20 +13,22 @@ async function proxyRequest(req: NextRequest, { params }: { params: Promise<{ pa
     const cookieStore = await cookies();
     const token = cookieStore.get("accessToken")?.value;
     
-    // If no token is present and it's not a public auth or QR route, immediately return 401 Unauthorized
+    // If no token is present and it's not a public auth, QR, or public admissions route, immediately return 401 Unauthorized
     if (
       !token &&
       !path.startsWith("api/v1/auth") &&
       !path.startsWith("auth") &&
-      !path.startsWith("api/v1/pos/restaurant/qr")
+      !path.startsWith("api/v1/pos/restaurant/qr") &&
+      !path.startsWith("api/v1/education/public")
     ) {
       return NextResponse.json({ success: false, message: "Unauthorized. Please log in." }, { status: 401 });
     }
 
     const headers = new Headers(req.headers);
-    // Remove host header to avoid backend issues
+    // Remove hop-by-hop headers to avoid backend issues
     headers.delete("host");
     headers.delete("connection");
+    headers.delete("content-length");
 
     if (token) {
       headers.set("Authorization", `Bearer ${token}`);
@@ -39,9 +41,10 @@ async function proxyRequest(req: NextRequest, { params }: { params: Promise<{ pa
     };
 
     if (req.method !== "GET" && req.method !== "HEAD") {
-      const bodyText = await req.text();
-      if (bodyText) {
-        options.body = bodyText;
+      // Forward raw bytes so both JSON and multipart/form-data file uploads remain intact
+      const bodyBuffer = await req.arrayBuffer();
+      if (bodyBuffer.byteLength > 0) {
+        options.body = bodyBuffer;
       }
     }
 

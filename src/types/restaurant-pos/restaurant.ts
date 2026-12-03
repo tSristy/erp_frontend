@@ -8,6 +8,9 @@ export interface RestaurantOrderDetailFormData {
   product: string;
   quantity: number;
   unitPrice: number;
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
   lineTotal: number;
   status?: string;
 }
@@ -37,6 +40,8 @@ export interface RestaurantOrderFormData {
   orderType: RestaurantOrderType;
   type: RestaurantTransactionType;
   referenceOrderId?: string; // For returns
+  subTotal?: number;
+  vatTotal?: number;
   totalAmount: number;
   details: RestaurantOrderDetailFormData[];
   payments: RestaurantPaymentFormData[];

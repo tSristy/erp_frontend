@@ -433,15 +433,50 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
   useEffect(() => {
     setFormData((prev) => {
       let subTotal = 0;
+      let calculatedVatTotal = 0;
       prev.details.forEach((detail) => {
-        subTotal += parseFloat(detail.lineTotal) || 0;
+        const lineTotal = parseFloat(detail.lineTotal) || 0;
+        subTotal += lineTotal;
+        const vatRate = parseFloat(detail.vatRate || "0") || 0;
+        if (vatRate > 0) {
+          if (detail.isVatInclusive) {
+            calculatedVatTotal += lineTotal - (lineTotal / (1 + vatRate / 100));
+          } else {
+            calculatedVatTotal += (lineTotal * vatRate) / 100;
+          }
+        }
       });
-      const taxAmount = parseFloat(prev.taxAmount) || 0;
+      const manualTax = parseFloat(prev.taxAmount) || 0;
+      const vatTotal = calculatedVatTotal > 0 ? calculatedVatTotal : manualTax;
       const discountAmount = parseFloat(prev.discountAmount) || 0;
-      const totalAmount = subTotal + taxAmount - discountAmount;
-      return { ...prev, totalAmount: totalAmount.toFixed(2) };
+      const totalAmount = Math.max(0, subTotal + (calculatedVatTotal > 0 ? calculatedVatTotal : manualTax) - discountAmount);
+
+      const vdsRate = parseFloat(prev.vdsRate || "0") || 0;
+      let vdsAmount = parseFloat(prev.vdsAmount || "0") || 0;
+      if (vdsRate > 0) {
+        vdsAmount = (vatTotal * vdsRate) / 100;
+      }
+
+      const tdsRate = parseFloat(prev.tdsRate || "0") || 0;
+      let tdsAmount = parseFloat(prev.tdsAmount || "0") || 0;
+      if (tdsRate > 0) {
+        tdsAmount = (subTotal * tdsRate) / 100;
+      }
+
+      const netPayable = Math.max(0, totalAmount - vdsAmount - tdsAmount);
+
+      return {
+        ...prev,
+        subTotal: subTotal.toFixed(2),
+        vatTotal: vatTotal.toFixed(2),
+        taxAmount: vatTotal.toFixed(2),
+        totalAmount: totalAmount.toFixed(2),
+        vdsAmount: vdsAmount.toFixed(2),
+        tdsAmount: tdsAmount.toFixed(2),
+        netPayableAmount: netPayable.toFixed(2),
+      };
     });
-  }, [formData.details, formData.taxAmount, formData.discountAmount]);
+  }, [formData.details, formData.taxAmount, formData.discountAmount, formData.vdsRate, formData.tdsRate]);
 
   const normalizedStatus = String(formData.status || "DRAFT").toUpperCase();
   const isDraft = normalizedStatus === "DRAFT";
@@ -497,10 +532,26 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
         { key: "invoiceDate", label: "Invoice Date", type: "date", colSpan: "half" },
         { key: "vendorId", label: "Vendor", type: "select", searchable: true, options: selectOptions.vendors, colSpan: "half" },
         { key: "purchaseOrderId", label: "Purchase Order", type: "select", searchable: true, options: selectOptions.purchaseOrders, colSpan: "half" },
-        { key: "totalAmount", label: "Total Amount", type: "number", colSpan: "half", readOnly: true },
-        { key: "taxAmount", label: "Tax Amount", type: "number", colSpan: "half" },
+        { key: "mushak63No", label: "Vendor Mushak-6.3 No.", type: "text", placeholder: "e.g. M6.3-10293", colSpan: "half" },
+        { key: "mushak63Date", label: "Mushak-6.3 Date", type: "date", colSpan: "half" },
+        { key: "subTotal", label: "Subtotal (Base Value)", type: "number", colSpan: "half", readOnly: true },
+        { key: "vatTotal", label: "VAT Total (মূসক)", type: "number", colSpan: "half" },
         { key: "discountAmount", label: "Discount Amount", type: "number", colSpan: "half" },
+        { key: "totalAmount", label: "Gross Total Amount", type: "number", colSpan: "half", readOnly: true },
         { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
+      ],
+    },
+    {
+      title: "Govt. Withholding (VDS & TDS under BD Law)",
+      description: "Deductions withheld at source to be deposited to Govt Treasury via e-Challan.",
+      fields: [
+        { key: "vdsRate", label: "VDS Rate (%)", type: "number", placeholder: "e.g. 100 for full VAT or 7.5", colSpan: "half" },
+        { key: "vdsAmount", label: "VDS Amount Withheld", type: "number", placeholder: "0.00", colSpan: "half" },
+        { key: "tdsRate", label: "TDS Rate (%) [Sec 89 / 52]", type: "number", placeholder: "e.g. 3 or 5", colSpan: "half" },
+        { key: "tdsAmount", label: "TDS Amount Withheld", type: "number", placeholder: "0.00", colSpan: "half" },
+        { key: "vdsCertificateNo", label: "Mushak-6.6 Certificate No.", type: "text", placeholder: "Generated or serial", colSpan: "half" },
+        { key: "tdsCertificateNo", label: "TDS Certificate / Challan Ref", type: "text", placeholder: "Tax Challan No.", colSpan: "half" },
+        { key: "netPayableAmount", label: "Net Payable to Vendor", type: "number", readOnly: true, colSpan: "half" },
       ],
     },
   ], [selectOptions, isEditMode, isViewMode]);
@@ -742,11 +793,50 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
               <SummaryItem label="Invoice Source" value={invoiceSourceLabel} />
               <SummaryItem label="Total Quantity" value={totalQuantity.toLocaleString()} />
               <SummaryItem
-                label="Invoice Total"
-                value={Number(formData.totalAmount || 0).toLocaleString(undefined, {
+                label="Subtotal (Base)"
+                value={`৳ ${Number(formData.subTotal || 0).toLocaleString(undefined, {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
-                })}
+                })}`}
+              />
+              <SummaryItem
+                label="VAT Total (মূসক)"
+                value={`৳ ${Number(formData.vatTotal || 0).toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}`}
+              />
+              <SummaryItem
+                label="Gross Total"
+                value={`৳ ${Number(formData.totalAmount || 0).toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}`}
+              />
+              {Number(formData.vdsAmount || 0) > 0 && (
+                <SummaryItem
+                  label="VDS Withheld (-)"
+                  value={`- ৳ ${Number(formData.vdsAmount || 0).toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`}
+                />
+              )}
+              {Number(formData.tdsAmount || 0) > 0 && (
+                <SummaryItem
+                  label="TDS Withheld (-)"
+                  value={`- ৳ ${Number(formData.tdsAmount || 0).toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`}
+                />
+              )}
+              <SummaryItem
+                label="Net Payable to Vendor"
+                value={`৳ ${Number(formData.netPayableAmount || formData.totalAmount || 0).toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}`}
               />
             </div>
           </div>
@@ -843,7 +933,7 @@ function PurchaseInvoiceDetailsSection({
   onChange: (details: import("@/types/inventory/purchase-invoice").PurchaseInvoiceDetailFormData[]) => void;
 }) {
   // Keep detail creation local so the form stays synchronous and predictable.
-  const createDetail = () => ({ id: Date.now(), product: "", variant: "", variantId: "", quantity: "", unitPrice: "", lineTotal: "" });
+  const createDetail = () => ({ id: Date.now(), product: "", variant: "", variantId: "", quantity: "", unitPrice: "", lineTotal: "", vatRate: "0", isVatInclusive: false, vatTotal: "0" });
   const handleAddDetail = () => onChange([...details, createDetail()]);
 
   const updateDetail = async (index: number, patch: Partial<import("@/types/inventory/purchase-invoice").PurchaseInvoiceDetailFormData>) => {
@@ -861,6 +951,12 @@ function PurchaseInvoiceDetailsSection({
           updatedDetails[index].variant = "";
           updatedDetails[index].variantId = "";
         }
+        if (prod.vatRate !== undefined) {
+          updatedDetails[index].vatRate = String(prod.vatRate || 0);
+        }
+        if (prod.isVatInclusive !== undefined) {
+          updatedDetails[index].isVatInclusive = Boolean(prod.isVatInclusive);
+        }
       } catch (e) {
         console.error("Failed to load product variants", e);
       }
@@ -870,11 +966,22 @@ function PurchaseInvoiceDetailsSection({
       updatedDetails[index].variant = patch.variantId;
     }
 
-    // Recalculate line total if qty or price changes
-    if (patch.quantity !== undefined || patch.unitPrice !== undefined) {
+    // Recalculate line total and VAT
+    if (patch.quantity !== undefined || patch.unitPrice !== undefined || patch.vatRate !== undefined || patch.isVatInclusive !== undefined || patch.product) {
       const q = parseFloat(updatedDetails[index].quantity) || 0;
       const p = parseFloat(updatedDetails[index].unitPrice) || 0;
-      updatedDetails[index].lineTotal = (q * p).toFixed(2);
+      const lineTotal = q * p;
+      updatedDetails[index].lineTotal = lineTotal.toFixed(2);
+      const vr = parseFloat(updatedDetails[index].vatRate || "0") || 0;
+      if (vr > 0) {
+        if (updatedDetails[index].isVatInclusive) {
+          updatedDetails[index].vatTotal = (lineTotal - (lineTotal / (1 + vr / 100))).toFixed(2);
+        } else {
+          updatedDetails[index].vatTotal = ((lineTotal * vr) / 100).toFixed(2);
+        }
+      } else {
+        updatedDetails[index].vatTotal = "0.00";
+      }
     }
 
     onChange(updatedDetails);
@@ -925,12 +1032,14 @@ function PurchaseInvoiceDetailsSection({
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
-                <SmallSelect
-                  label="Product" value={detail.product}
-                  options={productOptions}
-                  disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
-                />
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-7">
+                <div className="lg:col-span-2">
+                  <SmallSelect
+                    label="Product" value={detail.product}
+                    options={productOptions}
+                    disabled={disabled} onChange={(value) => updateDetail(index, { product: value })}
+                  />
+                </div>
                 {(variantsMap[detail.product] && variantsMap[detail.product].length > 0) && (
                   <SmallSelect
                     label="Variant"
@@ -947,6 +1056,26 @@ function PurchaseInvoiceDetailsSection({
                 <SmallInput
                   label="Unit Price" value={detail.unitPrice}
                   disabled={disabled} onChange={(value) => updateDetail(index, { unitPrice: value })}
+                />
+                <SmallInput
+                  label="VAT Rate (%)" value={detail.vatRate || "0"}
+                  disabled={disabled} onChange={(value) => updateDetail(index, { vatRate: value })}
+                />
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">VAT Incl.</label>
+                  <div className="flex h-[38px] items-center">
+                    <input
+                      type="checkbox"
+                      disabled={disabled}
+                      checked={Boolean(detail.isVatInclusive)}
+                      onChange={(e) => updateDetail(index, { isVatInclusive: e.target.checked })}
+                      className="h-4 w-4 rounded border-slate-300 text-accent-blue focus:ring-accent-blue"
+                    />
+                  </div>
+                </div>
+                <SmallInput
+                  label="VAT (৳)" value={detail.vatTotal || "0.00"} readOnly={true}
+                  disabled={disabled} onChange={() => {}}
                 />
                 <SmallInput
                   label="Line Total" value={detail.lineTotal} readOnly={true}

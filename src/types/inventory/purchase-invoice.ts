@@ -21,6 +21,9 @@ export interface PurchaseInvoiceDetailFormData {
   quantity: string;
   unitPrice: string;
   lineTotal: string;
+  vatRate?: string;
+  isVatInclusive?: boolean;
+  vatTotal?: string;
   goodsReceiptId?: string;
   goodsReceiptDetailId?: string;
   grnNo?: string;
@@ -35,9 +38,21 @@ export interface PurchaseInvoiceFormData {
   goodsReceiptIds: string[];
   grnNo?: string;
   poNo?: string;
-  totalAmount: string;
+  subTotal: string;
+  vatTotal: string;
   taxAmount: string;
   discountAmount: string;
+  totalAmount: string;
+  vdsRate: string;
+  vdsAmount: string;
+  tdsRate: string;
+  tdsAmount: string;
+  netPayableAmount: string;
+  mushak63No: string;
+  mushak63Date: string;
+  vdsCertificateNo: string;
+  vdsCertificateDate: string;
+  tdsCertificateNo: string;
   status: string;
   remarks: string;
   details: PurchaseInvoiceDetailFormData[];
@@ -52,6 +67,9 @@ export interface PurchaseInvoiceDetailPayload {
   quantity?: number;
   unitPrice?: number;
   lineTotal?: number;
+  vatRate?: number;
+  isVatInclusive?: boolean;
+  vatTotal?: number;
 }
 
 export interface PurchaseInvoicePayload {
@@ -64,9 +82,21 @@ export interface PurchaseInvoicePayload {
   goodsReceiptId?: number;
   goodsReceipt?: { id: number };
   goodsReceipts?: Array<{ id: number }>;
+  subTotal?: number;
+  vatTotal?: number;
   totalAmount?: number;
   taxAmount?: number;
   discountAmount?: number;
+  vdsRate?: number;
+  vdsAmount?: number;
+  tdsRate?: number;
+  tdsAmount?: number;
+  netPayableAmount?: number;
+  mushak63No?: string | null;
+  mushak63Date?: string | null;
+  vdsCertificateNo?: string | null;
+  vdsCertificateDate?: string | null;
+  tdsCertificateNo?: string | null;
   status?: string;
   remarks?: string;
   details?: PurchaseInvoiceDetailPayload[];

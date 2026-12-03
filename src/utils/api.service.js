@@ -23,6 +23,31 @@ function sleep(ms) {
   )
 }
 
+function generateCorrelationId() {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID()
+  }
+  return `corr-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
+}
+
+function isFormDataPayload(data) {
+  return typeof FormData !== 'undefined' && data instanceof FormData
+}
+
+function parseContentDispositionFilename(headerValue, fallbackName) {
+  if (!headerValue) return fallbackName
+  const utf8Match = headerValue.match(/filename\*=UTF-8''([^;\n]+)/i)
+  if (utf8Match?.[1]) {
+    try {
+      return decodeURIComponent(utf8Match[1].trim())
+    } catch {
+      return utf8Match[1].trim()
+    }
+  }
+  const plainMatch = headerValue.match(/filename="?([^";\n]+)"?/i)
+  return plainMatch?.[1]?.trim() || fallbackName
+}
+
 async function request(config) {
 
   const {
@@ -34,6 +59,8 @@ async function request(config) {
     sorting,
     token,
     headers = {},
+    idempotencyKey,
+    correlationId,
     timeout = 15000,
     retries = 0,
     signal,
@@ -73,6 +100,13 @@ async function request(config) {
     controller.abort()
   }, timeout)
 
+  const isMultipart = isFormDataPayload(data)
+  const resolvedCorrelationId =
+    correlationId ||
+    headers['X-Correlation-ID'] ||
+    headers['x-correlation-id'] ||
+    generateCorrelationId()
+
   try {
 
     for (
@@ -83,27 +117,36 @@ async function request(config) {
 
       try {
 
+        const requestHeaders = {
+          ...(!isMultipart && {
+            'Content-Type': 'application/json'
+          }),
+
+          'X-Correlation-ID': resolvedCorrelationId,
+
+          ...(idempotencyKey && {
+            'Idempotency-Key': idempotencyKey
+          }),
+
+          ...(token && {
+            Authorization:
+              `Bearer ${token}`
+          }),
+
+          ...headers
+        }
+
+        const requestBody =
+          method !== 'GET' &&
+          method !== 'DELETE' &&
+          data !== undefined
+            ? (isMultipart ? data : JSON.stringify(data))
+            : undefined
+
         const response = await fetch(url, {
           method,
-
-          headers: {
-            'Content-Type':
-              'application/json',
-
-            ...(token && {
-              Authorization:
-                `Bearer ${token}`
-            }),
-
-            ...headers
-          },
-
-          body:
-            method !== 'GET' &&
-            method !== 'DELETE'
-              ? JSON.stringify(data)
-              : undefined,
-
+          headers: requestHeaders,
+          body: requestBody,
           signal:
             signal || controller.signal
         })
@@ -150,7 +193,8 @@ async function request(config) {
             success: false,
             status: response.status,
             message: errorMsg,
-            error: result
+            error: result,
+            correlationId: resolvedCorrelationId
           }
         }
 
@@ -165,7 +209,8 @@ async function request(config) {
             result?.data ??
             result,
 
-          meta: result?.meta
+          meta: result?.meta,
+          correlationId: resolvedCorrelationId
         }
 
       } catch (error) {
@@ -211,6 +256,93 @@ async function request(config) {
         'Internal server error',
 
       error
+    }
+  }
+}
+
+async function downloadRequest(config) {
+  const {
+    endpoint,
+    method = 'GET',
+    data,
+    params = {},
+    token,
+    headers = {},
+    correlationId,
+    timeout = 60000,
+    signal,
+  } = config
+
+  const queryString = buildQuery(params)
+  const url =
+    `${BASE_URL}${endpoint}` +
+    (queryString ? `?${queryString}` : '')
+
+  const controller = new AbortController()
+  const timeoutId = setTimeout(() => {
+    controller.abort()
+  }, timeout)
+
+  const resolvedCorrelationId =
+    correlationId ||
+    headers['X-Correlation-ID'] ||
+    headers['x-correlation-id'] ||
+    generateCorrelationId()
+
+  try {
+    const response = await fetch(url, {
+      method,
+      headers: {
+        ...(data !== undefined && { 'Content-Type': 'application/json' }),
+        'X-Correlation-ID': resolvedCorrelationId,
+        ...(token && { Authorization: `Bearer ${token}` }),
+        ...headers,
+      },
+      body:
+        method !== 'GET' && method !== 'DELETE' && data !== undefined
+          ? JSON.stringify(data)
+          : undefined,
+      signal: signal || controller.signal,
+    })
+
+    clearTimeout(timeoutId)
+
+    if (!response.ok) {
+      if (response.status === 401 && typeof window !== 'undefined') {
+        window.location.href = '/'
+      }
+      return {
+        success: false,
+        status: response.status,
+        message: 'Download failed',
+        blob: null,
+        fileName: '',
+        correlationId: resolvedCorrelationId,
+      }
+    }
+
+    const blob = await response.blob()
+    const fileName = parseContentDispositionFilename(
+      response.headers.get('content-disposition'),
+      ''
+    )
+
+    return {
+      success: true,
+      status: response.status,
+      blob,
+      fileName,
+      correlationId: resolvedCorrelationId,
+    }
+  } catch (error) {
+    clearTimeout(timeoutId)
+    return {
+      success: false,
+      status: error?.name === 'AbortError' ? 408 : 500,
+      message: error?.message || 'Download failed',
+      blob: null,
+      fileName: '',
+      correlationId: resolvedCorrelationId,
     }
   }
 }
@@ -268,6 +400,24 @@ export const api = {
     return request({
       endpoint,
       method: 'DELETE',
+      ...config
+    })
+  },
+
+  upload(endpoint, formData, config = {}) {
+    return request({
+      endpoint,
+      method: 'POST',
+      data: formData,
+      timeout: 60000,
+      ...config
+    })
+  },
+
+  download(endpoint, config = {}) {
+    return downloadRequest({
+      endpoint,
+      method: config.method || 'GET',
       ...config
     })
   }

@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { 
   Package, ShoppingCart, CreditCard, BarChart3, 
   Settings, Search, LayoutGrid, LayoutDashboard, Sliders, ShieldCheck,
-  Target, Headset, Factory, Store, Utensils, Users, HelpCircle, LogOut, Building2, Workflow, Landmark
+  Target, Headset, Factory, Store, Utensils, Users, HelpCircle, LogOut, Building2, Workflow, Landmark,
+  GraduationCap, Stethoscope
 } from 'lucide-react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { logoutAction } from '@/app/actions';
@@ -33,7 +34,9 @@ const IconMap: Record<string, React.ReactNode> = {
   Users: <Users size={24} />,
   Building2: <Building2 size={24} />,
   Workflow: <Workflow size={24} />,
-  Landmark: <Landmark size={24} />
+  Landmark: <Landmark size={24} />,
+  GraduationCap: <GraduationCap size={24} />,
+  Stethoscope: <Stethoscope size={24} />,
 };
 
 export default function ControlCenterClient({ initialModules }: { initialModules: Module[] }) {

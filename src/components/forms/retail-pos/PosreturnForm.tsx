@@ -5,6 +5,7 @@ import NumericInput from "@/components/ui/NumericInput";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CreditCard, PackageCheck, Plus, RotateCcw, Save, Trash2, Undo2, UserRound, Warehouse } from "lucide-react";
+import { calculateLineVat } from "@/utils/vat-calculator";
 import type { RetailReturnDependencies, RetailTransactionDetailFormData, RetailTransactionFormData, RetailTransactionPaymentFormData } from "@/types/retail-pos/retail-transaction";
 import { WALK_IN_CUSTOMER, createRetailPayment, createRetailReturn, createRetailReturnFromSale, emptyRetailReturnFormData, fetchRetailReturnDependencies, getRetailReturnById, getRetailSaleReferenceById, hydrateRetailReturnFromReference, retailPaymentModeOptions, updateRetailReturn } from "@/services/retail-pos/retail-transaction-service";
 
@@ -34,21 +35,30 @@ function roundRefundCurrency(value: number): number {
 function synchronizeReturnTotals(
   formData: RetailTransactionFormData,
 ): RetailTransactionFormData {
-  const details = formData.details.map((detail) => ({
-    ...detail,
-    lineTotal: roundRefundCurrency(
-      Math.max(0, Number(detail.quantity) || 0) *
-      Math.max(0, Number(detail.unitPrice) || 0),
-    ),
-  }));
-  const totalAmount = roundRefundCurrency(details.reduce(
-    (sum, detail) => sum + Number(detail.lineTotal || 0),
-    0,
-  ));
+  let subTotal = 0;
+  let vatTotal = 0;
+
+  const details = formData.details.map((detail) => {
+    const qty = Math.max(0, Number(detail.quantity) || 0);
+    const price = Math.max(0, Number(detail.unitPrice) || 0);
+    const rate = Number(detail.vatRate || 0);
+    const inclusive = Boolean(detail.isVatInclusive);
+    const vatRes = calculateLineVat(qty, price, 0, rate, inclusive);
+    subTotal += vatRes.baseAmount;
+    vatTotal += vatRes.vatTotal;
+    return {
+      ...detail,
+      vatTotal: vatRes.vatTotal,
+      lineTotal: vatRes.lineTotal,
+    };
+  });
+  const totalAmount = roundRefundCurrency(subTotal + vatTotal);
 
   return {
     ...formData,
     details,
+    subTotal: roundRefundCurrency(subTotal),
+    vatTotal: roundRefundCurrency(vatTotal),
     totalAmount,
     discountAmount: 0,
   };
@@ -635,6 +645,14 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
               Return Summary
             </h2>
             <div className="space-y-4 text-sm">
+              <SummaryRow
+                label="Return Subtotal (Excl. VAT)"
+                value={formatCurrency(formData.subTotal ?? 0)}
+              />
+              <SummaryRow
+                label="Return VAT"
+                value={formatCurrency(formData.vatTotal ?? 0)}
+              />
               <SummaryRow
                 label="Return Total"
                 value={formatCurrency(formData.totalAmount)}

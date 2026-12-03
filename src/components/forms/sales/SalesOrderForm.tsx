@@ -611,13 +611,45 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       if (productId) {
         void loadVariantsForProduct(productId);
         void getProductById(productId)
-          .then((prod) => {
-            if (prod?.vatRate) {
-              const rate = Number(prod.vatRate);
-              if (!isNaN(rate) && rate >= 0) {
-                updateDetail(detailId, "vatRate", rate);
-              }
-            }
+          .then((prod: any) => {
+            if (!prod) return;
+            const retailPriceObj = Array.isArray(prod.prices)
+              ? prod.prices.find((p: any) => String(p?.priceType).toUpperCase() === "RETAIL") || prod.prices[0]
+              : null;
+            const price = retailPriceObj?.price != null ? Number(retailPriceObj.price) : Number(prod.price ?? 0);
+            const rate = prod.vatRate != null ? Number(prod.vatRate) : 0;
+            const isVatInc = retailPriceObj?.isVatInclusive != null ? Boolean(retailPriceObj.isVatInclusive) : Boolean(prod.isVatInclusive);
+
+            setFormData((prev) => {
+              const details = prev.details.map((detail) => {
+                if (detail.id !== detailId) return detail;
+                const updated = {
+                  ...detail,
+                  unitPrice: price > 0 ? price : detail.unitPrice,
+                  vatRate: !isNaN(rate) && rate >= 0 ? rate : detail.vatRate,
+                  isVatInclusive: isVatInc,
+                };
+                const quantity = Number(updated.quantity ?? 0);
+                const unitPrice = Number(updated.unitPrice ?? 0);
+                const lineDiscount = (updated.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+                const vatRate = Number(updated.vatRate ?? 0);
+                const isVatInclusive = Boolean(updated.isVatInclusive);
+                const vatResult = calculateLineVat(quantity, unitPrice, lineDiscount, vatRate, isVatInclusive);
+                return {
+                  ...updated,
+                  vatTotal: vatResult.vatTotal,
+                  lineTotal: vatResult.lineTotal,
+                };
+              });
+              const totals = calculateDocumentTotals(details);
+              return {
+                ...prev,
+                details,
+                subTotal: totals.subTotal,
+                vatTotal: totals.vatTotal,
+                totalAmount: totals.totalAmount,
+              };
+            });
           })
           .catch(() => {});
       }

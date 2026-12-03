@@ -106,6 +106,10 @@ export default function StockReclassificationForm({ mode = "create", id = null }
     return "Create New Stock Reclassification";
   }, [isEditMode, isViewMode]);
 
+  const totalQuantity = useMemo(() => {
+    return (formData.details || []).reduce((sum, d) => sum + Number(d.sourceQuantity || 0), 0);
+  }, [formData.details]);
+
   const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }>>(() => [
     {
       title: "Reclassification Header",
@@ -114,7 +118,6 @@ export default function StockReclassificationForm({ mode = "create", id = null }
         { key: "reclassNo", label: "Reclass No", type: "text", placeholder: "Auto-generated (RC-0000000001)" },
         { key: "reclassDate", label: "Reclass Date", type: "date" },
         { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
-        { key: "status", label: "Status", type: "select", options: inventorySelectOptions.transferStatus },
       ],
     },
   ], [selectOptions.warehouses]);
@@ -254,16 +257,87 @@ export default function StockReclassificationForm({ mode = "create", id = null }
               <Package size={18} className="text-accent-blue" />
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
             </div>
-            {id && (
-              <button
-                type="button"
-                disabled={saving}
-                onClick={handleComplete}
-                className="mt-4 w-full rounded-lg border border-accent-blue px-4 py-2 text-xs font-bold uppercase text-accent-blue transition-all hover:bg-blue-50 disabled:cursor-not-allowed disabled:opacity-70"
-              >
-                Complete Reclassification
-              </button>
-            )}
+
+            <div className="space-y-4">
+              <SummaryItem label="Current Status">
+                <div className="flex items-center justify-between">
+                  <span
+                    className={`inline-flex rounded-full px-2.5 py-1 text-[11px] font-bold uppercase ${
+                      formData.status === "COMPLETED"
+                        ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                        : formData.status === "CANCELLED"
+                          ? "bg-rose-50 text-rose-700 border border-rose-200"
+                          : "bg-amber-50 text-amber-700 border border-amber-200"
+                    }`}
+                  >
+                    {inventorySelectOptions.transferStatus.find((o) => o.value === (formData.status || "DRAFT"))?.label || formData.status || "Draft"}
+                  </span>
+                  {!isViewMode && (
+                    <select
+                      value={formData.status || "DRAFT"}
+                      disabled={saving}
+                      onChange={(e) => updateForm("status", e.target.value)}
+                      className="rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-700 outline-none transition-all focus:border-accent-blue hover:cursor-pointer"
+                    >
+                      {inventorySelectOptions.transferStatus.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                </div>
+              </SummaryItem>
+
+              <SummaryItem
+                label="Reclassification No"
+                value={formData.reclassNo || (id ? `RC-${id}` : "Auto-generated on save")}
+              />
+
+              <SummaryItem
+                label="Warehouse"
+                value={
+                  selectOptions.warehouses.find((w) => String(w.value) === String(formData.warehouse))?.label ||
+                  (formData.warehouse ? `Warehouse #${formData.warehouse}` : "Not selected")
+                }
+              />
+
+              <SummaryItem
+                label="Total Line Items"
+                value={`${formData.details?.length || 0} ${formData.details?.length === 1 ? "Item" : "Items"}`}
+              />
+
+              <SummaryItem
+                label="Total Source Quantity"
+                value={totalQuantity.toLocaleString()}
+              />
+
+              {id && formData.status !== "COMPLETED" && (
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={handleComplete}
+                  className="mt-2 w-full rounded-xl bg-accent-blue px-4 py-2.5 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+                >
+                  {saving ? "Processing..." : "Complete Reclassification"}
+                </button>
+              )}
+
+              {id && formData.status === "COMPLETED" && (
+                <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-center text-xs font-bold text-emerald-700">
+                  ✓ Reclassification Completed
+                </div>
+              )}
+
+              {!id && (
+                <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-xs text-slate-500">
+                  <p className="font-bold text-slate-700 mb-1">Reclassification Setup</p>
+                  <p className="leading-relaxed">
+                    Select the target warehouse, then specify source and target products to reclassify stock quantities. Save as Draft before finalizing.
+                  </p>
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -598,4 +672,26 @@ function SmallSelect({
     </div>
   );
 }
+
+function SummaryItem({
+  label,
+  value,
+  children,
+}: {
+  label: string;
+  value?: string;
+  children?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border border-slate-100 bg-slate-50/50 p-3.5">
+      <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{label}</p>
+      {children ? (
+        <div className="mt-1">{children}</div>
+      ) : (
+        <p className="mt-1 text-sm font-bold text-slate-800">{value}</p>
+      )}
+    </div>
+  );
+}
+
 
