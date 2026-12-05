@@ -1,13 +1,104 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Plus } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
-import { deletePermission, fetchPermissions } from "@/services/identity-access/permission-service";
-import type { PermissionData } from "@/types/identity-access/iam";
+import ListToolbar, { type ListFilterValues } from "@/components/ui/ListToolbar";
+import {
+  deletePermission,
+  fetchPermissionModuleOptions,
+  fetchPermissions,
+} from "@/services/identity-access/permission-service";
+import type { IamSelectOption, PermissionData } from "@/types/identity-access/iam";
+
+const PAGE_SIZE = 10;
+const FILTER_FETCH_SIZE = 500;
+const MAX_FILTER_PAGES = 100;
+const ACTION_TYPES = ["CREATE", "READ", "UPDATE", "DELETE", "APPROVE", "EXPORT"];
+
+type FilterFetchResult = {
+  records: PermissionData[];
+  warning: string;
+};
+
+function normalizeCode(value: string) {
+  return value.trim().toUpperCase();
+}
+
+/**
+ * The permissions endpoint does not expose a verified server-side module filter.
+ * Read its pages before filtering by module code. If the API ignores page/size,
+ * keep the unique records that were returned and warn rather than throwing a
+ * React dev-overlay error or claiming that incomplete results are complete.
+ */
+async function fetchPermissionsForFilter(search: string): Promise<FilterFetchResult> {
+  const records = new Map<number, PermissionData>();
+  const finish = (warning = ""): FilterFetchResult => ({
+    records: Array.from(records.values()),
+    warning,
+  });
+
+  for (let page = 1; page <= MAX_FILTER_PAGES; page += 1) {
+    let result: Awaited<ReturnType<typeof fetchPermissions>>;
+    try {
+      result = await fetchPermissions({ page, limit: FILTER_FETCH_SIZE, search });
+    } catch (error) {
+      if (records.size === 0) throw error;
+      return finish(
+        `Only ${records.size} permission records could be loaded. ` +
+        `Additional pages failed; module filter results may be incomplete.`,
+      );
+    }
+
+    if (result.data.length === 0) {
+      return result.total > records.size
+        ? finish(`Only ${records.size} of ${result.total} permissions were returned. Filter results may be incomplete.`)
+        : finish();
+    }
+
+    const previousCount = records.size;
+    result.data.forEach((item) => records.set(item.id, item));
+
+    // The endpoint returned an unpaginated array larger than our requested page.
+    if (page === 1 && result.data.length > FILTER_FETCH_SIZE) {
+      return result.total > records.size
+        ? finish(`Only ${records.size} of ${result.total} permissions were returned. Filter results may be incomplete.`)
+        : finish();
+    }
+
+    // A backend with a reliable cumulative total tells us when to stop.
+    if (result.total > result.data.length && records.size >= result.total) {
+      return finish();
+    }
+
+    // A short first response with total <= returned rows is a complete result.
+    // This is the missing case that caused the unnecessary second request.
+    if (page === 1 && result.data.length < FILTER_FETCH_SIZE && result.total <= records.size) {
+      return finish();
+    }
+
+    // If page N repeats page N-1 and the server still claims more records,
+    // do not fabricate a complete dataset or crash the entire page.
+    if (records.size === previousCount) {
+      return finish(
+        `The Permission API returned repeated records for another page. ` +
+        `Loaded ${records.size}${result.total > records.size ? ` of ${result.total}` : ""} permissions; ` +
+        `module filter results may be incomplete. Please check backend pagination.`,
+      );
+    }
+
+    // Short final pages without a reliable total should not trigger extra work.
+    if (result.data.length < FILTER_FETCH_SIZE && result.total <= records.size) {
+      return finish();
+    }
+  }
+
+  return finish(
+    `Stopped after ${MAX_FILTER_PAGES} permission pages. Filter results may be incomplete.`,
+  );
+}
 
 export default function PermissionListPage() {
   const router = useRouter();
@@ -18,8 +109,40 @@ export default function PermissionListPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const [filterWarning, setFilterWarning] = useState("");
+  const [moduleOptions, setModuleOptions] = useState<IamSelectOption[]>([]);
+  const [moduleError, setModuleError] = useState("");
   const requestSequence = useRef(0);
-  const itemsPerPage = 10;
+  const itemsPerPage = PAGE_SIZE;
+
+  // Reuse the exact module lookup used by /identity-access/permission/new.
+  useEffect(() => {
+    let cancelled = false;
+    void fetchPermissionModuleOptions()
+      .then((options) => {
+        if (!cancelled) setModuleOptions(options);
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) {
+          setModuleError(
+            error instanceof Error ? error.message : "Could not load modules.",
+          );
+        }
+      });
+    return () => { cancelled = true; };
+  }, []);
+
+  const moduleFilter = listFilters.Module || "";
+  const actionFilter = listFilters.Action || "";
+  const hasFilters = Boolean(moduleFilter || actionFilter);
+  const fetchPage = hasFilters ? 1 : currentPage;
+
+  const filterOptions = useMemo(() => ({
+    Module: moduleOptions.map(({ value, label }) => ({ value, label })),
+    Action: [...new Set([...ACTION_TYPES, ...data.map((item) => item.actionType).filter(Boolean)])]
+      .sort((a, b) => a.localeCompare(b))
+      .map((value) => ({ value, label: value })),
+  }), [moduleOptions, data]);
 
   const columns: Column<PermissionData>[] = [
     {
@@ -60,18 +183,32 @@ export default function PermissionListPage() {
     try {
       setLoading(true);
       setErrorMessage("");
-      const result = await fetchPermissions({
-        page: currentPage,
-        limit: itemsPerPage,
-        search: searchTerm,
-      });
+      setFilterWarning("");
+      if (hasFilters) {
+        const result = await fetchPermissionsForFilter(searchTerm);
+        if (requestId !== requestSequence.current) return;
+        setFilterWarning(result.warning);
+        const matching = result.records.filter((permission) =>
+          (!moduleFilter || normalizeCode(permission.moduleCode) === normalizeCode(moduleFilter)) &&
+          (!actionFilter || normalizeCode(permission.actionType) === normalizeCode(actionFilter)),
+        );
+        setData(matching);
+        setTotalItems(matching.length);
+      } else {
+        const result = await fetchPermissions({
+          page: fetchPage,
+          limit: itemsPerPage,
+          search: searchTerm,
+        });
 
-      if (requestId !== requestSequence.current) return;
-      setData(result.data);
-      setTotalItems(result.total);
+        if (requestId !== requestSequence.current) return;
+        setData(result.data);
+        setTotalItems(result.total);
+      }
     } catch (error) {
       if (requestId !== requestSequence.current) return;
-      console.error("Failed to fetch permissions:", error);
+      // Display the failure in the page rather than raising a Next.js dev overlay.
+      console.warn("Failed to fetch permissions:", error);
       setData([]);
       setTotalItems(0);
       setErrorMessage(
@@ -80,7 +217,7 @@ export default function PermissionListPage() {
     } finally {
       if (requestId === requestSequence.current) setLoading(false);
     }
-  }, [currentPage, searchTerm]);
+  }, [fetchPage, hasFilters, moduleFilter, actionFilter, searchTerm]);
 
   useEffect(() => {
     void loadRecords();
@@ -119,10 +256,15 @@ export default function PermissionListPage() {
       setErrorMessage("");
       await deletePermission(permission.id);
 
-      if (data.length === 1 && currentPage > 1) {
+      if (!hasFilters && data.length === 1 && currentPage > 1) {
         setCurrentPage((page) => Math.max(1, page - 1));
       } else {
         await loadRecords();
+        if (hasFilters) {
+          setCurrentPage((page) =>
+            Math.min(page, Math.max(1, Math.ceil((totalItems - 1) / itemsPerPage))),
+          );
+        }
       }
     } catch (error) {
       console.error("Failed to delete permission:", error);
@@ -132,7 +274,9 @@ export default function PermissionListPage() {
     }
   };
 
-  const filteredData = applyListFilters(data, listFilters);
+  const filteredData = hasFilters
+    ? data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage)
+    : data;
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -161,6 +305,18 @@ export default function PermissionListPage() {
         </div>
       )}
 
+      {filterWarning && (
+        <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">
+          {filterWarning}
+        </div>
+      )}
+
+      {moduleError && (
+        <p className="mb-3 text-xs text-amber-700" role="status">
+          Module filter unavailable: {moduleError}
+        </p>
+      )}
+
       <ListToolbar
         searchValue={searchTerm}
         onSearchChange={(value) => {
@@ -170,6 +326,7 @@ export default function PermissionListPage() {
         searchPlaceholder="Search by code, name, module or action..."
         records={data}
         filterLabels={["Module", "Action"]}
+        filterOptions={filterOptions}
         filterValues={listFilters}
         onFilterChange={(values) => {
           setListFilters(values);

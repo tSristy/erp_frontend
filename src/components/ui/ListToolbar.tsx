@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { Filter, Search, X } from "lucide-react";
 
 export type ListFilterValues = Record<string, string>;
+export type ListFilterOption = { value: string; label: string };
 
 type ListToolbarProps<T> = {
   searchValue: string;
@@ -13,12 +14,15 @@ type ListToolbarProps<T> = {
   | {
       records?: T[];
       filterLabels?: never;
+      filterOptions?: never;
       filterValues?: never;
       onFilterChange?: never;
     }
   | {
       records: T[];
       filterLabels?: string[];
+      /** Optional real API options; other filters still use record-derived options. */
+      filterOptions?: Record<string, ListFilterOption[]>;
       filterValues: ListFilterValues;
       onFilterChange: (values: ListFilterValues) => void;
     }
@@ -177,6 +181,7 @@ export default function ListToolbar<T>({
   searchPlaceholder = "Search...",
   records = [],
   filterLabels = [],
+  filterOptions = {},
   filterValues = {},
   onFilterChange,
 }: ListToolbarProps<T>) {
@@ -232,10 +237,10 @@ export default function ListToolbar<T>({
               className="h-10 min-w-[138px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 outline-none transition-all hover:border-slate-300 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
               aria-label={`Filter by ${label}`}
             >
-              <option value="">All {label}</option>
-              {(optionMap[label] || []).map((option) => (
-                <option key={option} value={option}>
-                  {option}
+              <option value="">All {label === "Module" ? "Modules" : label}</option>
+              {(filterOptions[label] ?? (optionMap[label] || []).map((value) => ({ value, label: value }))).map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
                 </option>
               ))}
             </select>

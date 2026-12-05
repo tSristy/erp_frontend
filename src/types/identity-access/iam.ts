@@ -68,6 +68,8 @@ export interface MenuData {
   icon: string;
   displayOrder: number;
   visible: boolean;
+  /** True only when the menu API explicitly returned visible/isVisible. */
+  visibilityKnown?: boolean;
   module: string;
   parent: string;
   moduleId: string;

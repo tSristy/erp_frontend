@@ -220,10 +220,10 @@ export function mapMenuRecord(record: unknown): MenuData {
     displayOrder: toNumberValue(
       source.displayOrder ?? source.sortOrder ?? source.order ?? source.sequence,
     ),
-    visible: toBooleanValue(
-      source.visible ?? source.isVisible ?? source.active ?? source.enabled,
-      true,
-    ),
+    // Visibility is not the same as the menu's active/enabled status.
+    // Never infer "visible" from "active" when bulk-changing menus.
+    visible: toBooleanValue(source.visible ?? source.isVisible, true),
+    visibilityKnown: source.visible != null || source.isVisible != null,
     module: moduleLabel || (moduleId ? `Module #${moduleId}` : ""),
     parent: parentLabel || (parentId ? `Menu #${parentId}` : ""),
     moduleId,
@@ -345,4 +345,76 @@ export async function deleteMenu(id: string | number) {
     throw new Error(formatApiError(result, "Failed to delete menu"));
   }
   return result.data;
+}
+
+/**
+ * Load the complete menu catalog for safe cross-page selection.
+ * We deliberately paginate rather than assume the API accepts one huge size.
+ * Refuse to proceed if the server repeats a page or an expected page fails.
+ */
+export async function fetchAllMenus(): Promise<MenuData[]> {
+  const pageSize = 100;
+  const maxPages = 200;
+  const seen = new Map<number, MenuData>();
+
+  for (let page = 1; page <= maxPages; page += 1) {
+    const response = await fetchMenus({ page, limit: pageSize, search: "" });
+    if (response.data.length === 0) {
+      if (response.total > seen.size) {
+        throw new Error(`Menu list is incomplete (${seen.size} of ${response.total}).`);
+      }
+      return [...seen.values()];
+    }
+
+    let added = 0;
+    for (const menu of response.data) {
+      if (!seen.has(menu.id)) added += 1;
+      seen.set(menu.id, menu);
+    }
+    if (added === 0) {
+      throw new Error("Menu API returned a repeated page. Bulk update was disabled to protect other menus.");
+    }
+
+    // When the backend supplies the true total, stop at that total.
+    // Without a reliable total, continue until an empty next page; the
+    // backend may cap the page size below the 100 requested here.
+    if (response.total > 0 && response.total > response.data.length && seen.size >= response.total) {
+      return [...seen.values()];
+    }
+    if (response.total > pageSize && seen.size >= response.total) {
+      return [...seen.values()];
+    }
+  }
+  throw new Error("Menu pagination exceeded the safety limit; no changes were made.");
+}
+
+/**
+ * Read a fresh individual menu before PUT to avoid replacing its other
+ * properties with a stale paginated-list snapshot. Return null if no-op.
+ */
+export async function prepareMenuVisibilityUpdate(
+  id: string | number,
+  visible: boolean,
+): Promise<MenuPayload | null> {
+  const result = await api.get(getMenuEndpoint(id), { silent: true });
+  if (!result.success) {
+    throw new Error(formatApiError(result, `Failed to read menu ${id}`));
+  }
+
+  const current = mapMenuRecord(result.data);
+  if (!current.visibilityKnown) {
+    throw new Error(`Menu ${id} API detail does not expose its visible flag.`);
+  }
+  if (current.visible === visible) return null;
+  return buildMenuPayload({ ...mapMenuToFormData(result.data), visible });
+}
+
+export async function saveMenuVisibility(
+  id: string | number,
+  payload: MenuPayload,
+): Promise<void> {
+  const result = await api.put(getMenuEndpoint(id), payload, { silent: true });
+  if (!result.success) {
+    throw new Error(formatApiError(result, `Failed to update menu ${id}`));
+  }
 }

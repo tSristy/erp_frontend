@@ -4,7 +4,7 @@ import React, { useState, useRef, useEffect } from 'react';
 import { MoreVertical, Edit2, Eye, Trash2, ChevronLeft, ChevronRight, Printer, FileText } from 'lucide-react';
 
 export interface Column<T> {
-  header: string;
+  header: React.ReactNode;
   key: keyof T | string;
   render?: (item: T) => React.ReactNode;
   className?: string;

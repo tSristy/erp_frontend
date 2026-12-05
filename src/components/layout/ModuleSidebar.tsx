@@ -20,6 +20,8 @@ interface MenuDTO {
   displayOrder: number;
   parentId: number | null;
   isReportMenu?: boolean;
+  visible?: boolean | number | string;
+  isVisible?: boolean | number | string;
 }
 
 const IconMap: Record<string, React.ReactNode> = {
@@ -65,6 +67,14 @@ const HeaderIconMap: Record<string, React.ReactNode> = {
   Stethoscope: <Stethoscope size={24} className="text-accent-blue" />,
 };
 
+function isExplicitlyHidden(value: boolean | number | string | undefined): boolean {
+  if (value === false || value === 0) return true;
+  if (typeof value === "string") {
+    return ["false", "0", "no", "n", "hidden"].includes(value.trim().toLowerCase());
+  }
+  return false;
+}
+
 function renderMenuIcon(iconName?: string): React.ReactNode {
   const trimmed = iconName?.trim();
   if (!trimmed) return <MenuIcon size={18} />;
@@ -98,6 +108,9 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
         // Hide report menus from the sidebar since they belong in the Reports Dashboard
         // We keep the main "Reports" dashboard link itself
         const sidebarMenus: MenuDTO[] = data.filter((m: MenuDTO) => {
+          // Respect the menu visibility flag when the module-menu API exposes it.
+          // The backend must also filter hidden menus if this flag is omitted.
+          if (isExplicitlyHidden(m.visible) || isExplicitlyHidden(m.isVisible)) return false;
           if (m.path === `${moduleRoute}/reports` || m.path === `/${moduleRoute}/reports`) return true;
           return !m.isReportMenu;
         });
