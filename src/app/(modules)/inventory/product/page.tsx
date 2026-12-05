@@ -2,12 +2,42 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
+import BulkUploadModal from "@/components/inventory/BulkUploadModal";
 import type { ProductRecord } from "@/types/inventory/product";
-import { deleteProduct, fetchProducts } from "@/services/inventory/product-service";
+import {
+  deleteProduct,
+  downloadProductUploadTemplate,
+  fetchProducts,
+  uploadProductsFile,
+} from "@/services/inventory/product-service";
+
+const PRODUCT_UPLOAD_COLUMNS = [
+  { name: "sku" },
+  { name: "name", required: true },
+  { name: "productType" },
+  { name: "categoryCode" },
+  { name: "brandCode" },
+  { name: "baseUomCode" },
+  { name: "costingMethod" },
+  { name: "costPrice" },
+  { name: "retailPrice" },
+  { name: "wholesalePrice" },
+  { name: "currency" },
+  { name: "isVatInclusive" },
+  { name: "taxCode" },
+  { name: "inventoryItem" },
+  { name: "purchasable" },
+  { name: "saleable" },
+  { name: "isBatchManaged" },
+  { name: "isSerialManaged" },
+  { name: "inventoryAccountCode" },
+  { name: "cogsAccountCode" },
+  { name: "salesAccountCode" },
+];
 
 const columns: Column<ProductRecord>[] = [
   {
@@ -61,6 +91,7 @@ export default function ProductPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
   const requestIdRef = useRef(0);
 
   const itemsPerPage = 10;
@@ -156,14 +187,24 @@ export default function ProductPage() {
         </div>
 
         {canCreate && (
-          <button
-            type="button"
-            onClick={() => goToManage("create")}
-            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-          >
-            <Plus size={16} strokeWidth={3} />
-            Create new
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setUploadModalOpen(true)}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold uppercase text-slate-700 shadow-xs transition-all hover:border-accent-blue hover:text-accent-blue hover:cursor-pointer"
+            >
+              <Upload size={15} />
+              Bulk Upload
+            </button>
+            <button
+              type="button"
+              onClick={() => goToManage("create")}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+            >
+              <Plus size={16} strokeWidth={3} />
+              Create new
+            </button>
+          </div>
         )}
       </div>
 
@@ -212,6 +253,21 @@ export default function ProductPage() {
           onView={(record) => goToManage("view", record.id)}
         />
       )}
+
+      <BulkUploadModal
+        open={uploadModalOpen}
+        onClose={() => setUploadModalOpen(false)}
+        title="Bulk Upload Products"
+        description="Import multiple products with categories, brands, UOMs, pricing, and tax settings from Excel or CSV."
+        identifierLabel="SKU"
+        updateExistingLabel="Update existing products if SKU already exists"
+        columns={PRODUCT_UPLOAD_COLUMNS}
+        onDownloadTemplate={downloadProductUploadTemplate}
+        onUpload={uploadProductsFile}
+        onUploadSuccess={() => {
+          void loadRecords();
+        }}
+      />
     </div>
   );
 }

@@ -36,15 +36,6 @@ const REPORT_CONFIGS: Record<string, any> = {
   "profitability": { fetcher: fetchProfitabilityReport },
 };
 
-const DEFAULT_REPORT_TABS = [
-  { id: "daily", name: "Daily Sales", icon: Calendar, ...REPORT_CONFIGS.daily },
-  { id: "customer", name: "Sales by Customer", icon: Users, ...REPORT_CONFIGS.customer },
-  { id: "product", name: "Sales by Product", icon: Package, ...REPORT_CONFIGS.product },
-  { id: "warehouse", name: "Sales by Warehouse", icon: Home, ...REPORT_CONFIGS.warehouse },
-  { id: "salesperson", name: "Sales by Salesperson", icon: UserCheck, ...REPORT_CONFIGS.salesperson },
-  { id: "profitability", name: "Profitability", icon: DollarSign, ...REPORT_CONFIGS.profitability },
-];
-
 export default function SalesReportsPage() {
   const [reportTabs, setReportTabs] = useState<any[]>([]);
   const [activeTab, setActiveTab] = useState("");
@@ -82,26 +73,30 @@ export default function SalesReportsPage() {
     fetchMenusAction("sales")
       .then((menus) => {
         if (cancelled) return;
-        const reportMenus = (menus || []).filter((m: any) => m.isReportMenu);
-        const menuById = new Map(
-          reportMenus.map((m: any) => [m.path?.split("/").pop() || "", m]),
-        );
+        const reportMenus = Array.isArray(menus)
+          ? menus.filter((m: any) => m.isReportMenu)
+          : [];
 
-        const tabs = DEFAULT_REPORT_TABS.map((fallback) => {
-          const menu = menuById.get(fallback.id) as any;
-          if (!menu) return fallback;
-          const Icon = (Icons as any)[menu.icon] || fallback.icon || Icons.FileText;
-          return { ...fallback, name: menu.name || fallback.name, icon: Icon, path: menu.path };
-        });
+        const tabs = reportMenus
+          .map((menu: any) => {
+            const id = menu.path?.split("/").pop() || "";
+            const config = REPORT_CONFIGS[id];
+            if (!config) return null;
+            const Icon = (Icons as any)[menu.icon] || Icons.FileText;
+            return { id, name: menu.name, icon: Icon, path: menu.path, ...config };
+          })
+          .filter(Boolean);
 
         setReportTabs(tabs);
-        setActiveTab((current) => current || tabs[0]?.id || "daily");
+        setActiveTab((current) =>
+          tabs.some((t: any) => t.id === current) ? current : tabs[0]?.id || "",
+        );
       })
       .catch((error) => {
-        console.warn("Sales report menus could not be loaded; using built-in report definitions.", error);
+        console.error("Failed to load sales report menus:", error);
         if (!cancelled) {
-          setReportTabs(DEFAULT_REPORT_TABS);
-          setActiveTab((current) => current || DEFAULT_REPORT_TABS[0].id);
+          setReportTabs([]);
+          setActiveTab("");
         }
       });
 

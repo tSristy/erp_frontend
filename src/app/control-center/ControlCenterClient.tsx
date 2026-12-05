@@ -42,35 +42,12 @@ const IconMap: Record<string, React.ReactNode> = {
 export default function ControlCenterClient({ initialModules }: { initialModules: Module[] }) {
   const [searchQuery, setSearchQuery] = useState('');
 
-  const allModules = useMemo(() => {
-    const list = [...initialModules];
-    if (!list.some((m) => m.url === "asset-management" || m.url === "/asset-management")) {
-      list.push({
-        id: 999301,
-        name: "Fixed Asset Management",
-        description: "Track fixed assets, depreciation, transfers, and disposals.",
-        url: "asset-management",
-        icon: "Landmark",
-      });
-    }
-    if (!list.some((m) => m.url === "warranty-management" || m.url === "/warranty-management")) {
-      list.push({
-        id: 999401,
-        name: "Warranty Management",
-        description: "Manage product warranties, Buffer Days, claim lifecycles, Advance Replacements, and GL expenses.",
-        url: "warranty-management",
-        icon: "ShieldCheck",
-      });
-    }
-    return list;
-  }, [initialModules]);
-
   const filteredModules = useMemo(() => {
-    return allModules.filter(m => 
+    return initialModules.filter(m => 
       m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
       m.description.toLowerCase().includes(searchQuery.toLowerCase())
     );
-  }, [searchQuery, allModules]);
+  }, [searchQuery, initialModules]);
 
   return (
     <div className="min-h-screen bg-bg-deep text-text-primary font-sans flex flex-col">

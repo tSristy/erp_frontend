@@ -65,6 +65,8 @@ interface RawOrderDetail {
   product?: { id?: number | string; name?: string } | number | string;
   quantity?: number | string;
   unitPrice?: number | string;
+  vatRate?: number | string;
+  isVatInclusive?: boolean;
   lineTotal?: number | string;
   status?: string;
 }

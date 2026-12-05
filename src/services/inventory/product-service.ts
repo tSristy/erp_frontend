@@ -1,6 +1,6 @@
 import { api } from "@/utils/api.service";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
-import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+import type { BulkUploadResult, InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type {
   ProductFormData,
   ProductPayload,
@@ -492,4 +492,39 @@ export async function fetchCostingMethodOptions(): Promise<InventorySelectOption
   const result = await api.get(COSTING_METHODS_PATH);
   if (!result.success) return normalizeOptions(fallbackCostingMethods, fallbackCostingMethods);
   return normalizeOptions(result.data, fallbackCostingMethods);
+}
+
+export async function downloadProductUploadTemplate(format: "xlsx" | "csv" = "xlsx") {
+  const result = await api.download(`${BASE_PATH}/bulk-upload/template`, {
+    params: { format },
+  });
+
+  if (!result.success || !result.blob) {
+    throw new Error(result.message || "Failed to download product upload template.");
+  }
+
+  const fileName = result.fileName || `product_upload_template.${format}`;
+  const url = window.URL.createObjectURL(result.blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export async function uploadProductsFile(file: File, updateExisting = true): Promise<BulkUploadResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const result = await api.upload(`${BASE_PATH}/bulk-upload`, formData, {
+    params: { updateExisting: String(updateExisting) },
+  });
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to upload products"));
+  }
+
+  return result.data as BulkUploadResult;
 }

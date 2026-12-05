@@ -233,18 +233,9 @@ const REPORT_CONFIGS: Record<
   },
 };
 
-const DEFAULT_REPORT_TABS: ReportTab[] = Object.entries(REPORT_CONFIGS).map(
-  ([id, cfg]) => ({
-    id,
-    name: cfg.defaultName,
-    icon: cfg.defaultIcon,
-    fetcher: cfg.fetcher,
-  }),
-);
-
 export default function AssetManagementReportsPage() {
-  const [reportTabs, setReportTabs] = useState<ReportTab[]>(DEFAULT_REPORT_TABS);
-  const [activeTab, setActiveTab] = useState<string>(DEFAULT_REPORT_TABS[0].id);
+  const [reportTabs, setReportTabs] = useState<ReportTab[]>([]);
+  const [activeTab, setActiveTab] = useState<string>("");
   const [data, setData] = useState<ReportRow[]>([]);
   const [loading, setLoading] = useState(false);
   const [columns, setColumns] = useState<Column<ReportRow>[]>([]);
@@ -276,34 +267,31 @@ export default function AssetManagementReportsPage() {
         const reportMenus = Array.isArray(menus)
           ? menus.filter((m) => m.isReportMenu)
           : [];
-        if (reportMenus.length > 0) {
-          const iconLookup = Icons as unknown as Record<
-            string,
-            React.ComponentType<{ size?: number; className?: string }>
-          >;
-          const tabs: ReportTab[] = reportMenus
-            .map((m) => {
-              const id = (m.path || "").split("/").pop() || "";
-              const cfg = REPORT_CONFIGS[id];
-              if (!cfg) return null;
-              const Icon = (m.icon && iconLookup[m.icon]) || cfg.defaultIcon || FileText;
-              return {
-                id,
-                name: m.name || cfg.defaultName,
-                icon: Icon,
-                fetcher: cfg.fetcher,
-              };
-            })
-            .filter((t): t is ReportTab => Boolean(t));
+        const iconLookup = Icons as unknown as Record<
+          string,
+          React.ComponentType<{ size?: number; className?: string }>
+        >;
+        const tabs: ReportTab[] = reportMenus
+          .map((m) => {
+            const id = (m.path || "").split("/").pop() || "";
+            const cfg = REPORT_CONFIGS[id];
+            if (!cfg) return null;
+            const Icon = (m.icon && iconLookup[m.icon]) || cfg.defaultIcon || FileText;
+            return {
+              id,
+              name: m.name || cfg.defaultName,
+              icon: Icon,
+              fetcher: cfg.fetcher,
+            };
+          })
+          .filter((t): t is ReportTab => Boolean(t));
 
-          if (tabs.length > 0) {
-            setReportTabs(tabs);
-            setActiveTab(tabs[0].id);
-          }
-        }
+        setReportTabs(tabs);
+        setActiveTab(tabs[0]?.id || "");
       })
       .catch(() => {
-        // Keep DEFAULT_REPORT_TABS fallback
+        setReportTabs([]);
+        setActiveTab("");
       });
   }, []);
 
@@ -315,8 +303,7 @@ export default function AssetManagementReportsPage() {
       setLoading(true);
       setCurrentPage(1);
       try {
-        const activeReport =
-          reportTabs.find((t) => t.id === activeTab) || DEFAULT_REPORT_TABS[0];
+        const activeReport = reportTabs.find((t) => t.id === activeTab);
         if (!activeReport) return;
 
         const result = await activeReport.fetcher(

@@ -152,8 +152,8 @@ function resolvePaidAmount(order: RestaurantOrderFormData) {
 }
 
 export default function RestaurantPosReportsPage() {
-  const [availableReports, setAvailableReports] = useState(reportOptions);
-  const [activeTab, setActiveTab] = useState<RestaurantReportTab>("orders");
+  const [availableReports, setAvailableReports] = useState<typeof reportOptions>([]);
+  const [activeTab, setActiveTab] = useState<RestaurantReportTab | "">("");
   const [startDate, setStartDate] = useState("2025-01-01");
   const [endDate, setEndDate] = useState("2026-12-31");
   const [appliedDates, setAppliedDates] = useState({
@@ -189,26 +189,25 @@ export default function RestaurantPosReportsPage() {
       .then((menus: { path?: string; name?: string; isReportMenu?: boolean }[]) => {
         if (cancelled || !Array.isArray(menus)) return;
         const reportMenus = menus.filter((m) => m.isReportMenu);
-        if (reportMenus.length > 0) {
-          const matched = reportMenus
-            .map((m) => {
-              const id = (m.path || "").split("/").pop() as RestaurantReportTab;
-              const def = reportOptions.find((o) => o.id === id);
-              if (!def) return null;
-              return {
-                ...def,
-                label: m.name || def.label,
-              };
-            })
-            .filter((item): item is (typeof reportOptions)[number] => Boolean(item));
-          if (matched.length > 0) {
-            setAvailableReports(matched);
-            setActiveTab(matched[0].id);
-          }
-        }
+        const matched = reportMenus
+          .map((m) => {
+            const id = (m.path || "").split("/").pop() as RestaurantReportTab;
+            const def = reportOptions.find((o) => o.id === id);
+            if (!def) return null;
+            return {
+              ...def,
+              label: m.name || def.label,
+            };
+          })
+          .filter((item): item is (typeof reportOptions)[number] => Boolean(item));
+        setAvailableReports(matched);
+        setActiveTab(matched[0]?.id || "");
       })
       .catch(() => {
-        // Keep default reportOptions
+        if (!cancelled) {
+          setAvailableReports([]);
+          setActiveTab("");
+        }
       });
     return () => {
       cancelled = true;

@@ -12,15 +12,22 @@ export default async function ModulesPage() {
   }
 
   const response = await api.get("/api/v1/security/modules", { token });
-  const data = response.success ? response.data : [];
+  const data = response.success && Array.isArray(response.data) ? response.data : [];
 
-  const modules = data.map((m: any) => ({
-    id: m.id,
-    name: m.name,
-    description: m.category || '',
-    url: m.route,
-    icon: m.icon
-  }));
+  const modules = data
+    .filter(
+      (m: any) =>
+        m.active === true &&
+        m.installed === true &&
+        m.visibleInLauncher === true,
+    )
+    .map((m: any) => ({
+      id: m.id,
+      name: m.name,
+      description: m.category || "",
+      url: m.route,
+      icon: m.icon,
+    }));
 
   return <ControlCenterClient initialModules={modules} />;
 }

@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+import type { BulkUploadResult, InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type {
   BusinessPartnerFormData,
   BusinessPartnerPayload,
@@ -366,4 +366,39 @@ export async function fetchBusinessPartnerOptions(role?: string): Promise<Invent
       meta: partner.code || partner.role || "",
     };
   });
+}
+
+export async function downloadBusinessPartnerUploadTemplate(format: "xlsx" | "csv" = "xlsx") {
+  const result = await api.download(`${BASE_PATH}/bulk-upload/template`, {
+    params: { format },
+  });
+
+  if (!result.success || !result.blob) {
+    throw new Error(result.message || "Failed to download business partner upload template.");
+  }
+
+  const fileName = result.fileName || `business_partner_upload_template.${format}`;
+  const url = window.URL.createObjectURL(result.blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export async function uploadBusinessPartnersFile(file: File, updateExisting = true): Promise<BulkUploadResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const result = await api.upload(`${BASE_PATH}/bulk-upload`, formData, {
+    params: { updateExisting: String(updateExisting) },
+  });
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to upload business partners"));
+  }
+
+  return result.data as BulkUploadResult;
 }

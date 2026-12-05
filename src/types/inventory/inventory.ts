@@ -3,6 +3,21 @@ export interface InventoryListResponse<T> {
   total: number;
 }
 
+export interface BulkUploadRowError {
+  rowNumber: number;
+  identifier: string;
+  message: string;
+}
+
+export interface BulkUploadResult {
+  totalRows: number;
+  createdCount: number;
+  updatedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  errors: BulkUploadRowError[];
+}
+
 export interface InventorySelectOption {
   value: string;
   label: string;

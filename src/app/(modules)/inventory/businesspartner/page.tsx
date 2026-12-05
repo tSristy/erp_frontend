@@ -2,12 +2,49 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
+import BulkUploadModal from "@/components/inventory/BulkUploadModal";
 import type { BusinessPartnerRecord } from "@/types/inventory/business-partner";
-import { deleteBusinessPartner, fetchBusinessPartners } from "@/services/inventory/business-partner-service";
+import {
+  deleteBusinessPartner,
+  downloadBusinessPartnerUploadTemplate,
+  fetchBusinessPartners,
+  uploadBusinessPartnersFile,
+} from "@/services/inventory/business-partner-service";
+
+const BUSINESS_PARTNER_UPLOAD_COLUMNS = [
+  { name: "code", required: true },
+  { name: "name", required: true },
+  { name: "partnerType" },
+  { name: "role" },
+  { name: "email" },
+  { name: "phone" },
+  { name: "mobile" },
+  { name: "website" },
+  { name: "vatNumber" },
+  { name: "taxNumber" },
+  { name: "isWithholdingEntity" },
+  { name: "hasProofOfSubmissionReturn" },
+  { name: "defaultTdsRate" },
+  { name: "defaultVdsRate" },
+  { name: "active" },
+  { name: "customerGroup" },
+  { name: "priceList" },
+  { name: "creditLimit" },
+  { name: "customerPaymentTermDays" },
+  { name: "allowPartialDelivery" },
+  { name: "arAccountCode" },
+  { name: "supplierType" },
+  { name: "leadTimeDays" },
+  { name: "vendorPaymentTermDays" },
+  { name: "preferredVendor" },
+  { name: "apAccountCode" },
+  { name: "grnClearingAccountCode" },
+  { name: "remarks" },
+];
 
 const columns: Column<BusinessPartnerRecord>[] = [
   {
@@ -71,6 +108,7 @@ export default function BusinessPartnerPage() {
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
+  const [uploadModalOpen, setUploadModalOpen] = useState(false);
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-edit", "inventory-view", "inventory-delete"];
@@ -149,14 +187,24 @@ export default function BusinessPartnerPage() {
         </div>
 
         {canCreate && (
-          <button
-            type="button"
-            onClick={() => goToManage("create")}
-            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-          >
-            <Plus size={16} strokeWidth={3} />
-            Create new
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setUploadModalOpen(true)}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold uppercase text-slate-700 shadow-xs transition-all hover:border-accent-blue hover:text-accent-blue hover:cursor-pointer"
+            >
+              <Upload size={15} />
+              Bulk Upload
+            </button>
+            <button
+              type="button"
+              onClick={() => goToManage("create")}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+            >
+              <Plus size={16} strokeWidth={3} />
+              Create new
+            </button>
+          </div>
         )}
       </div>
 
@@ -206,6 +254,21 @@ export default function BusinessPartnerPage() {
           showDeleteIcon
         />
       )}
+
+      <BulkUploadModal
+        open={uploadModalOpen}
+        onClose={() => setUploadModalOpen(false)}
+        title="Bulk Upload Business Partners"
+        description="Import customers, vendors, BIN/e-TIN tax details, and A/R or A/P setups from Excel or CSV."
+        identifierLabel="Code"
+        updateExistingLabel="Update existing business partners if Code already exists"
+        columns={BUSINESS_PARTNER_UPLOAD_COLUMNS}
+        onDownloadTemplate={downloadBusinessPartnerUploadTemplate}
+        onUpload={uploadBusinessPartnersFile}
+        onUploadSuccess={() => {
+          void loadRecords();
+        }}
+      />
     </div>
   );
 }

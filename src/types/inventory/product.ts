@@ -99,6 +99,7 @@ export interface ProductFormData {
   cogsAccount: string;
   salesAccount: string;
   vatRate?: number | string;
+  isVatInclusive?: boolean;
 
   prices: ProductPriceFormData[];
   suppliers: ProductSupplierFormData[];
