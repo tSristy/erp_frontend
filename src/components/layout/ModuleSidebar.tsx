@@ -9,7 +9,8 @@ import {
   Warehouse, BarChart2, LayoutDashboard, Menu as MenuIcon, LogOut, Building2, Workflow, Truck, Landmark,
   GraduationCap, Stethoscope
 } from 'lucide-react';
-import { fetchMenusAction, logoutAction } from '@/app/actions';
+import { logoutAction } from '@/app/actions';
+import { api } from '@/utils/api.service';
 
 interface MenuDTO {
   id: number;
@@ -100,25 +101,67 @@ interface ModuleSidebarProps {
 
 export default function ModuleSidebar({ moduleRoute, title, headerIcon }: ModuleSidebarProps) {
   const [menus, setMenus] = useState<MenuDTO[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
   const pathname = usePathname();
 
   useEffect(() => {
-    fetchMenusAction(moduleRoute)
-      .then(data => {
+    let cancelled = false;
+
+    async function loadMenus() {
+      try {
+        setLoading(true);
+        setErrorMessage(null);
+        const normalizedRoute = moduleRoute.replace(/^\/+|\/+$/g, '');
+        const response = await api.get(
+          `/api/v1/security/modules/${encodeURIComponent(normalizedRoute)}/menus`,
+        );
+
+        if (cancelled) return;
+
+        if (!response.success) {
+          setMenus([]);
+          setErrorMessage(response.message || 'Failed to load menus');
+          return;
+        }
+
+        const rawList = Array.isArray(response.data)
+          ? response.data
+          : Array.isArray(response.data?.content)
+            ? response.data.content
+            : [];
+
         // Hide report menus from the sidebar since they belong in the Reports Dashboard
         // We keep the main "Reports" dashboard link itself
-        const sidebarMenus: MenuDTO[] = data.filter((m: MenuDTO) => {
+        const sidebarMenus: MenuDTO[] = rawList.filter((m: MenuDTO) => {
           // Respect the menu visibility flag when the module-menu API exposes it.
           // The backend must also filter hidden menus if this flag is omitted.
           if (isExplicitlyHidden(m.visible) || isExplicitlyHidden(m.isVisible)) return false;
-          if (m.path === `${moduleRoute}/reports` || m.path === `/${moduleRoute}/reports`) return true;
+          if (m.path === `${normalizedRoute}/reports` || m.path === `/${normalizedRoute}/reports`) return true;
           return !m.isReportMenu;
         });
 
         setMenus(sidebarMenus);
-      })
-      .catch(err => console.error("Failed to load menus", err));
-  }, [moduleRoute]);
+      } catch (err) {
+        if (!cancelled) {
+          console.error("Failed to load menus", err);
+          setMenus([]);
+          setErrorMessage("Failed to load menus");
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    void loadMenus();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [moduleRoute, reloadKey]);
 
   return (
     <aside className="w-64 border-r border-border-dim bg-white flex flex-col shrink-0">
@@ -133,8 +176,21 @@ export default function ModuleSidebar({ moduleRoute, title, headerIcon }: Module
       </div>
 
       <nav className="flex-1 p-4 space-y-1 overflow-auto">
-        {menus.length === 0 ? (
+        {loading ? (
           <div className="text-xs text-text-secondary px-4">Loading menus...</div>
+        ) : errorMessage ? (
+          <div className="px-4 py-2 space-y-2">
+            <div className="text-xs text-red-500">{errorMessage}</div>
+            <button
+              type="button"
+              onClick={() => setReloadKey((k) => k + 1)}
+              className="text-xs font-semibold text-accent-blue hover:underline hover:cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        ) : menus.length === 0 ? (
+          <div className="text-xs text-text-secondary px-4">No menus available</div>
         ) : (
           menus.map(menu => {
             // Note: Since route logic might differ, we assume path is absolute to the app root (e.g. "inventory/units") 

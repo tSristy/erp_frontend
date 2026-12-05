@@ -2,7 +2,7 @@
 
 import { api } from "@/utils/api.service";
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 
 export type ActionState = {
   error: string | null;
@@ -99,19 +99,24 @@ async function buildContextInternal(
 
     const accessToken = response.data?.accessToken;
     if (accessToken) {
+       const reqHeaders = await headers();
+       const forwardedProto = reqHeaders.get("x-forwarded-proto");
+       const originHeader = reqHeaders.get("origin") || reqHeaders.get("referer") || "";
+       const isHttps = forwardedProto === "https" || originHeader.startsWith("https://");
+
        const cookieStore = await cookies();
        cookieStore.set("accessToken", accessToken, {
          httpOnly: true,
-         secure: process.env.NODE_ENV === "production",
+         secure: isHttps,
          path: "/",
-         sameSite: "strict"
+         sameSite: "lax"
        });
 
        cookieStore.set("erpCompanyCode", companyCode, {
          httpOnly: false,
-         secure: process.env.NODE_ENV === "production",
+         secure: isHttps,
          path: "/",
-         sameSite: "strict"
+         sameSite: "lax"
        });
 
        const companyId = await resolveCurrentCompanyId({
@@ -124,9 +129,9 @@ async function buildContextInternal(
        if (companyId) {
          cookieStore.set("erpCompanyId", String(companyId), {
            httpOnly: false,
-           secure: process.env.NODE_ENV === "production",
+           secure: isHttps,
            path: "/",
-           sameSite: "strict"
+           sameSite: "lax"
          });
        } else {
          cookieStore.delete("erpCompanyId");
@@ -298,8 +303,9 @@ export async function fetchMenusAction(moduleRoute: string) {
     const token = (await cookies()).get("accessToken")?.value;
     if (!token) return [];
     
-    const response = await api.get(`/api/v1/security/modules/${moduleRoute}/menus`, { token });
-    return response.success ? response.data : [];
+    const normalizedRoute = moduleRoute.replace(/^\/+|\/+$/g, "");
+    const response = await api.get(`/api/v1/security/modules/${encodeURIComponent(normalizedRoute)}/menus`, { token });
+    return response.success && Array.isArray(response.data) ? response.data : [];
   } catch (error) {
     console.error("Failed to fetch menus:", error);
     return [];
