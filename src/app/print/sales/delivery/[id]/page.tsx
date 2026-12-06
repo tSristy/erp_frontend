@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import PrintLayout from "@/components/ui/PrintLayout";
+import { usePrintReferences } from "@/hooks/usePrintReferences";
+import { printQuantity, printProductName, printPartyName } from "@/utils/print-document";
 import { getDelivery } from "@/services/sales/delivery-service";
 import { useParams } from "next/navigation";
 
@@ -19,6 +21,7 @@ export default function DeliveryNotePrintPage() {
   const id = params.id as string;
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const { lookups, loading: referencesLoading } = usePrintReferences(data);
 
   useEffect(() => {
     if (id) {
@@ -43,11 +46,11 @@ export default function DeliveryNotePrintPage() {
   }
 
   return (
-    <PrintLayout title="Delivery Note" documentNo={data.deliveryNo}>
+    <PrintLayout referencesLoading={referencesLoading} title="Delivery Note" documentNo={data.deliveryNo}>
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Deliver To</h3>
-          <p className="font-bold text-slate-800 text-lg">{data.customerName || "Customer"}</p>
+          <p className="font-bold text-slate-800 text-lg">{printPartyName(data, "customer", lookups)}</p>
           {data.shippingAddress && (
             <p className="text-slate-600 mt-2 max-w-sm">{data.shippingAddress}</p>
           )}
@@ -74,8 +77,8 @@ export default function DeliveryNotePrintPage() {
         <tbody className="divide-y divide-slate-200">
           {data.details?.map((item: any, idx: number) => (
             <tr key={idx}>
-              <td className="py-4 font-medium text-slate-900">{item.productName || "Unknown Product"}</td>
-              <td className="py-4 text-right font-bold text-slate-900">{item.quantity}</td>
+              <td className="py-4 font-medium text-slate-900">{printProductName(item, lookups)}</td>
+              <td className="py-4 text-right font-bold text-slate-900">{printQuantity(item.quantity)}</td>
             </tr>
           ))}
         </tbody>

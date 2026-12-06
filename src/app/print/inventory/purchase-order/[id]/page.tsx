@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import PrintLayout from "@/components/ui/PrintLayout";
+import { usePrintReferences } from "@/hooks/usePrintReferences";
+import { printMoney, printQuantity, printLineAmount, printProductName, printPartyName } from "@/utils/print-document";
 import { getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
 import { useParams } from "next/navigation";
 
@@ -19,6 +21,7 @@ export default function PurchaseOrderPrintPage() {
   const id = params.id as string;
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const { lookups, loading: referencesLoading } = usePrintReferences(data);
 
   useEffect(() => {
     if (id) {
@@ -43,11 +46,11 @@ export default function PurchaseOrderPrintPage() {
   }
 
   return (
-    <PrintLayout title="Purchase Order" documentNo={data.poNo}>
+    <PrintLayout referencesLoading={referencesLoading} title="Purchase Order" documentNo={data.poNo}>
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Vendor</h3>
-          <p className="font-bold text-slate-800 text-lg">{data.vendorName || "Unknown Vendor"}</p>
+          <p className="font-bold text-slate-800 text-lg">{printPartyName(data, "vendor", lookups)}</p>
         </div>
         <div className="text-right">
           <div className="mb-2">
@@ -73,10 +76,10 @@ export default function PurchaseOrderPrintPage() {
         <tbody className="divide-y divide-slate-200">
           {data.details?.map((item: any, idx: number) => (
             <tr key={idx}>
-              <td className="py-4 font-medium text-slate-900">{item.productName || "Unknown Product"}</td>
-              <td className="py-4 text-right text-slate-700">{item.quantity}</td>
-              <td className="py-4 text-right text-slate-700">{Number(item.unitPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-              <td className="py-4 text-right font-bold text-slate-900">{Number(item.totalAmount || (item.quantity * item.unitPrice)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+              <td className="py-4 font-medium text-slate-900">{printProductName(item, lookups)}</td>
+              <td className="py-4 text-right text-slate-700">{printQuantity(item.orderedQty ?? item.quantity ?? item.qty)}</td>
+              <td className="py-4 text-right text-slate-700">{printMoney(item.unitPrice)}</td>
+              <td className="py-4 text-right font-bold text-slate-900">{printLineAmount({ ...item, totalPrice: Number(item.totalPrice) === 0 && Number(item.orderedQty ?? item.quantity ?? item.qty) > 0 && Number(item.unitPrice) > 0 ? undefined : item.totalPrice })}</td>
             </tr>
           ))}
         </tbody>
@@ -86,11 +89,11 @@ export default function PurchaseOrderPrintPage() {
         <div className="w-64">
           <div className="flex justify-between py-2 border-b border-slate-200">
             <span className="text-slate-500 font-medium">Subtotal</span>
-            <span className="font-bold text-slate-900">{Number(data.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-bold text-slate-900">{printMoney(data.totalAmount ?? 0)}</span>
           </div>
           <div className="flex justify-between py-3 border-b-2 border-slate-900 text-lg">
             <span className="text-slate-900 font-bold">Total</span>
-            <span className="font-black text-slate-900">{Number(data.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-black text-slate-900">{printMoney(data.totalAmount ?? 0)}</span>
           </div>
         </div>
       </div>

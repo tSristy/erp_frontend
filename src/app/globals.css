@@ -83,3 +83,107 @@ input[type="number"] {
   -moz-appearance: textfield;
   appearance: textfield;
 }
+
+/*
+ * Dedicated A4 print rules for documents using <PrintLayout />.
+ * A named page avoids changing Mushak 6.3 and any unrelated print/export screen.
+ * Page margin is physical printer whitespace; the inner sheet must NOT keep its
+ * 297mm screen preview minimum height, or its footer may spill onto page 2.
+ */
+@page erp-document {
+  size: A4 portrait;
+  margin: 14mm 14mm 15mm;
+}
+
+@media print {
+  /* The root app uses flex layout for normal UI, not for pagination. */
+  html:has(.erp-print-root),
+  body:has(.erp-print-root) {
+    display: block !important;
+    width: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+  }
+
+  .erp-print-root {
+    page: erp-document;
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #fff !important;
+    overflow: visible !important;
+  }
+
+  .erp-print-sheet {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    display: block !important;
+    position: static !important;
+    box-shadow: none !important;
+    border: 0 !important;
+    overflow: visible !important;
+  }
+
+  .erp-print-header {
+    margin-bottom: 7mm !important;
+    padding-bottom: 5mm !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .erp-print-content {
+    display: block !important;
+    width: 100%;
+    min-height: 0 !important;
+  }
+
+  .erp-print-footer {
+    margin-top: 11mm !important;
+    padding-top: 4mm !important;
+    break-before: avoid;
+    page-break-before: avoid;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Allow multi-page documents while keeping rows and headings readable. */
+  .erp-print-sheet table {
+    width: 100%;
+    border-collapse: collapse;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .erp-print-sheet thead {
+    display: table-header-group;
+  }
+
+  .erp-print-sheet tfoot {
+    display: table-footer-group;
+  }
+
+  .erp-print-sheet tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .erp-print-sheet th,
+  .erp-print-sheet td {
+    overflow-wrap: anywhere;
+  }
+
+  .erp-print-sheet h1,
+  .erp-print-sheet h2,
+  .erp-print-sheet h3 {
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+}

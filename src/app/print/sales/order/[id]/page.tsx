@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import PrintLayout from "@/components/ui/PrintLayout";
+import { usePrintReferences } from "@/hooks/usePrintReferences";
+import { printMoney, printQuantity, printLineAmount, printProductName, printPartyName, printWarehouseName } from "@/utils/print-document";
 import { getSalesOrder } from "@/services/sales/sales-order-service";
 import type { SalesOrderFormData } from "@/types/sales/sales-order";
 import { useParams } from "next/navigation";
@@ -19,6 +21,7 @@ export default function SalesOrderPrintPage() {
   const id = params.id as string;
   const [data, setData] = useState<SalesOrderFormData | null>(null);
   const [loading, setLoading] = useState(true);
+  const { lookups, loading: referencesLoading } = usePrintReferences(data);
 
   useEffect(() => {
     if (id) {
@@ -43,14 +46,14 @@ export default function SalesOrderPrintPage() {
   }
 
   return (
-    <PrintLayout title="Sales Order" documentNo={data.orderNo}>
+    <PrintLayout referencesLoading={referencesLoading} title="Sales Order" documentNo={data.orderNo}>
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Customer</h3>
-          <p className="font-bold text-slate-800 text-lg">{data.customer || "Customer"}</p>
+          <p className="font-bold text-slate-800 text-lg">{printPartyName(data, "customer", lookups)}</p>
           <div className="mt-4">
             <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-1">Warehouse</h3>
-            <p className="font-medium text-slate-800">{data.warehouse || "N/A"}</p>
+            <p className="font-medium text-slate-800">{printWarehouseName(data, "warehouse", lookups)}</p>
           </div>
         </div>
         <div className="text-right">
@@ -82,11 +85,11 @@ export default function SalesOrderPrintPage() {
         <tbody className="divide-y divide-slate-200">
           {data.details?.map((item: any, idx: number) => (
             <tr key={idx}>
-              <td className="py-4 font-medium text-slate-900">{item.productName || item.product || "Unknown Product"}</td>
-              <td className="py-4 text-right text-slate-700">{item.quantity}</td>
-              <td className="py-4 text-right text-slate-700">{item.shippedQuantity || 0}</td>
-              <td className="py-4 text-right text-slate-700">{Number(item.unitPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-              <td className="py-4 text-right font-bold text-slate-900">{(item.quantity * (item.unitPrice || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+              <td className="py-4 font-medium text-slate-900">{printProductName(item, lookups)}</td>
+              <td className="py-4 text-right text-slate-700">{printQuantity(item.quantity)}</td>
+              <td className="py-4 text-right text-slate-700">{printQuantity(item.shippedQuantity ?? 0)}</td>
+              <td className="py-4 text-right text-slate-700">{printMoney(item.unitPrice)}</td>
+              <td className="py-4 text-right font-bold text-slate-900">{printLineAmount(item)}</td>
             </tr>
           ))}
         </tbody>
@@ -96,11 +99,11 @@ export default function SalesOrderPrintPage() {
         <div className="w-64">
           <div className="flex justify-between py-2 border-b border-slate-200">
             <span className="text-slate-500 font-medium">Subtotal</span>
-            <span className="font-bold text-slate-900">{Number(data.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-bold text-slate-900">{printMoney(data.totalAmount ?? 0)}</span>
           </div>
           <div className="flex justify-between py-3 border-b-2 border-slate-900 text-lg">
             <span className="text-slate-900 font-bold">Total</span>
-            <span className="font-black text-slate-900">{Number(data.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-black text-slate-900">{printMoney(data.totalAmount ?? 0)}</span>
           </div>
         </div>
       </div>

@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import PrintLayout from "@/components/ui/PrintLayout";
+import { printNumber, printMoney } from "@/utils/print-document";
 import { getEmployeeIncrementById } from "@/services/hr/employee-increment-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import type { EmployeeIncrementFormData } from "@/types/hr/employee-increment";
@@ -63,9 +64,9 @@ export default function EmployeeIncrementPrintPage() {
     return <div className="p-10 text-center text-red-500">Document not found.</div>;
   }
 
-  const prevSalary = Number(data.previousSalary || 0);
-  const newSalary = Number(data.newSalary || 0);
-  const incrementAmount = newSalary - prevSalary;
+  const prevSalary = printNumber(data.previousSalary);
+  const newSalary = printNumber(data.newSalary);
+  const incrementAmount = prevSalary !== null && newSalary !== null ? newSalary - prevSalary : null;
 
   return (
     <PrintLayout title="Employee Salary Increment" documentNo={`INC-${id}`}>
@@ -93,19 +94,19 @@ export default function EmployeeIncrementPrintPage() {
           <tr>
             <td className="py-4 font-semibold text-slate-600">Previous Salary</td>
             <td className="py-4 text-right font-mono text-slate-800">
-              {prevSalary.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              {printMoney(prevSalary)}
             </td>
           </tr>
           <tr>
             <td className="py-4 font-semibold text-slate-600">Increment Amount</td>
             <td className="py-4 text-right font-mono font-semibold text-slate-800">
-              {incrementAmount.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              {printMoney(incrementAmount)}
             </td>
           </tr>
           <tr>
             <td className="py-4 font-bold text-slate-900">New Salary</td>
             <td className="py-4 text-right font-mono font-black text-slate-900">
-              {newSalary.toLocaleString(undefined, { minimumFractionDigits: 2 })}
+              {printMoney(newSalary)}
             </td>
           </tr>
         </tbody>

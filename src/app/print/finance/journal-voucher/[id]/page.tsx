@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import PrintLayout from "@/components/ui/PrintLayout";
+import { usePrintReferences } from "@/hooks/usePrintReferences";
+import { printMoney, printFinanceName } from "@/utils/print-document";
 import { getJournalEntryById } from "@/services/finance/journal-entry-service";
 import type { JournalEntryFormData } from "@/types/finance/journal";
 import { useParams } from "next/navigation";
@@ -19,6 +21,7 @@ export default function JournalVoucherPrintPage() {
   const id = params.id as string;
   const [data, setData] = useState<JournalEntryFormData | null>(null);
   const [loading, setLoading] = useState(true);
+  const { lookups, loading: referencesLoading } = usePrintReferences(data);
 
   useEffect(() => {
     if (id) {
@@ -43,7 +46,7 @@ export default function JournalVoucherPrintPage() {
   }
 
   return (
-    <PrintLayout title="Journal Voucher" documentNo={data.journalNo}>
+    <PrintLayout referencesLoading={referencesLoading} title="Journal Voucher" documentNo={data.journalNo}>
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Reference</h3>
@@ -74,10 +77,10 @@ export default function JournalVoucherPrintPage() {
         <tbody className="divide-y divide-slate-200">
           {data.lines?.map((line: any, idx: number) => (
             <tr key={idx}>
-              <td className="py-4 font-medium text-slate-900">{line.account || "Unknown Account"}</td>
-              <td className="py-4 text-slate-700">{line.costCenter || "-"}</td>
-              <td className="py-4 text-right text-slate-700">{Number(line.debit || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-              <td className="py-4 text-right text-slate-700">{Number(line.credit || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+              <td className="py-4 font-medium text-slate-900">{printFinanceName(line, "account", lookups)}</td>
+              <td className="py-4 text-slate-700">{printFinanceName(line, "costCenter", lookups)}</td>
+              <td className="py-4 text-right text-slate-700">{printMoney(line.debit ?? 0)}</td>
+              <td className="py-4 text-right text-slate-700">{printMoney(line.credit ?? 0)}</td>
             </tr>
           ))}
         </tbody>
@@ -87,11 +90,11 @@ export default function JournalVoucherPrintPage() {
         <div className="w-64">
           <div className="flex justify-between py-2 border-b border-slate-200">
             <span className="text-slate-500 font-medium">Total Debit</span>
-            <span className="font-bold text-slate-900">{Number(data.totalDebit || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-bold text-slate-900">{printMoney(data.totalDebit ?? 0)}</span>
           </div>
           <div className="flex justify-between py-2 border-b-2 border-slate-900">
             <span className="text-slate-500 font-medium">Total Credit</span>
-            <span className="font-bold text-slate-900">{Number(data.totalCredit || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-bold text-slate-900">{printMoney(data.totalCredit ?? 0)}</span>
           </div>
         </div>
       </div>

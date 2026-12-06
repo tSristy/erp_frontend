@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import PrintLayout from "@/components/ui/PrintLayout";
+import { usePrintReferences } from "@/hooks/usePrintReferences";
+import { printMoney, printQuantity, printLineAmount, printProductName, printPartyName, printWarehouseName } from "@/utils/print-document";
 import { getRetailReturnById } from "@/services/retail-pos/retail-transaction-service";
 import { useParams } from "next/navigation";
 
@@ -18,6 +20,7 @@ export default function PosReturnPrintPage() {
   const id = params.id as string;
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const { lookups, loading: referencesLoading } = usePrintReferences(data);
 
   useEffect(() => {
     if (id) {
@@ -42,11 +45,11 @@ export default function PosReturnPrintPage() {
   }
 
   return (
-    <PrintLayout title="POS Return Invoice" documentNo={data.transactionNo}>
+    <PrintLayout referencesLoading={referencesLoading} title="POS Return Invoice" documentNo={data.transactionNo}>
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Customer</h3>
-          <p className="font-bold text-slate-800 text-lg">{data.customerName || data.walkInCustomerName || "Walk-In Customer"}</p>
+          <p className="font-bold text-slate-800 text-lg">{data.walkInCustomerName || (data.customerName && !/^\d+$/.test(String(data.customerName)) ? data.customerName : data.customerId || data.customer ? printPartyName(data, "customer", lookups) : "Walk-in Customer")}</p>
           <div className="mt-4">
             <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-1">Original Invoice</h3>
             <p className="font-medium text-slate-800">{data.referenceTransactionNo || "N/A"}</p>
@@ -59,7 +62,7 @@ export default function PosReturnPrintPage() {
           </div>
           <div className="mt-2">
             <span className="text-sm font-bold text-slate-400 uppercase tracking-wider mr-4">Warehouse</span>
-            <span className="font-medium text-slate-800">{data.warehouseName || "N/A"}</span>
+            <span className="font-medium text-slate-800">{printWarehouseName(data, "warehouse", lookups)}</span>
           </div>
         </div>
       </div>
@@ -77,7 +80,7 @@ export default function PosReturnPrintPage() {
           {data.details?.map((item: any, idx: number) => (
             <tr key={idx}>
               <td className="py-4 font-medium text-slate-900">
-                {item.productName || item.product || "Unknown Product"}
+                {printProductName(item, lookups)}
                 {item.variantSku ? <span className="text-xs text-slate-500 block">Variant: {item.variantSku}</span> : null}
                 {item.serialNumbers?.length ? (
                   <span className="text-xs text-slate-500 block font-mono">SN: {item.serialNumbers.join(", ")}</span>
@@ -85,9 +88,9 @@ export default function PosReturnPrintPage() {
                   <span className="text-xs text-slate-500 block font-mono">SN: {item.serialNo}</span>
                 ) : null}
               </td>
-              <td className="py-4 text-right text-slate-700">{item.quantity}</td>
-              <td className="py-4 text-right text-slate-700">{Number(item.unitPrice || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
-              <td className="py-4 text-right font-bold text-slate-900">{(item.quantity * (item.unitPrice || 0)).toLocaleString(undefined, { minimumFractionDigits: 2 })}</td>
+              <td className="py-4 text-right text-slate-700">{printQuantity(item.quantity)}</td>
+              <td className="py-4 text-right text-slate-700">{printMoney(item.unitPrice)}</td>
+              <td className="py-4 text-right font-bold text-slate-900">{printLineAmount(item)}</td>
             </tr>
           ))}
         </tbody>
@@ -97,15 +100,15 @@ export default function PosReturnPrintPage() {
         <div className="w-64">
           <div className="flex justify-between py-2 border-b border-slate-200">
             <span className="text-slate-500 font-medium">Subtotal</span>
-            <span className="font-bold text-slate-900">{Number(data.subTotal || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-bold text-slate-900">{printMoney(data.subTotal ?? 0)}</span>
           </div>
           <div className="flex justify-between py-2 border-b border-slate-200">
             <span className="text-slate-500 font-medium">Discount</span>
-            <span className="font-bold text-slate-900">{Number(data.discountAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-bold text-slate-900">{printMoney(data.discountAmount ?? 0)}</span>
           </div>
           <div className="flex justify-between py-3 border-b-2 border-slate-900 text-lg">
             <span className="text-slate-900 font-bold">Total Refund</span>
-            <span className="font-black text-slate-900">{Number(data.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-black text-slate-900">{printMoney(data.totalAmount ?? 0)}</span>
           </div>
         </div>
       </div>

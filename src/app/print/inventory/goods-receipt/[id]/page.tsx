@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import PrintLayout from "@/components/ui/PrintLayout";
+import { usePrintReferences } from "@/hooks/usePrintReferences";
+import { printQuantity, printProductName, printPartyName, printWarehouseName } from "@/utils/print-document";
 import { getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
 import { useParams } from "next/navigation";
 
@@ -19,6 +21,7 @@ export default function GoodsReceiptPrintPage() {
   const id = params.id as string;
   const [data, setData] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const { lookups, loading: referencesLoading } = usePrintReferences(data);
 
   useEffect(() => {
     if (id) {
@@ -43,14 +46,14 @@ export default function GoodsReceiptPrintPage() {
   }
 
   return (
-    <PrintLayout title="Goods Receipt Note" documentNo={data.receiptNo}>
+    <PrintLayout referencesLoading={referencesLoading} title="Goods Receipt Note" documentNo={data.grnNo || data.receiptNo}>
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Supplier / Vendor</h3>
-          <p className="font-bold text-slate-800 text-lg">{data.vendorName || "Unknown"}</p>
+          <p className="font-bold text-slate-800 text-lg">{printPartyName(data, "vendor", lookups)}</p>
           <div className="mt-4">
             <span className="text-sm font-bold text-slate-400 uppercase tracking-wider mr-4">Warehouse</span>
-            <span className="font-medium text-slate-800">{data.warehouseName || "Main"}</span>
+            <span className="font-medium text-slate-800">{printWarehouseName(data, "warehouse", lookups)}</span>
           </div>
         </div>
         <div className="text-right">
@@ -76,9 +79,9 @@ export default function GoodsReceiptPrintPage() {
         <tbody className="divide-y divide-slate-200">
           {data.details?.map((item: any, idx: number) => (
             <tr key={idx}>
-              <td className="py-4 font-medium text-slate-900">{item.productName || "Unknown Product"}</td>
-              <td className="py-4 text-slate-700">{item.locationName || "Default"}</td>
-              <td className="py-4 text-right font-bold text-slate-900">{item.quantity}</td>
+              <td className="py-4 font-medium text-slate-900">{printProductName(item, lookups)}</td>
+              <td className="py-4 text-slate-700">{item.locationName || "—"}</td>
+              <td className="py-4 text-right font-bold text-slate-900">{printQuantity(item.quantity)}</td>
             </tr>
           ))}
         </tbody>

@@ -7,6 +7,8 @@ import { getSalesInvoice } from "@/services/sales/sales-invoice-service";
 import { getCompanyById } from "@/services/organizations/company-service";
 import { getWarehouseById } from "@/services/organizations/warehouse-service";
 import { getCurrentCompanyId } from "@/utils/company-context";
+import { usePrintReferences } from "@/hooks/usePrintReferences";
+import { printProductName, printPartyName, referenceId, printNumber } from "@/utils/print-document";
 import type { SalesInvoiceFormData } from "@/types/sales/sales-invoice";
 import type { CompanyFormData } from "@/types/organizations/company";
 import type { WarehouseFormData } from "@/types/organizations/warehouse";
@@ -88,7 +90,7 @@ export default function Mushak63PrintPage() {
   const [warehouse, setWarehouse] = useState<WarehouseFormData | null>(null);
   const [loading, setLoading] = useState(true);
   const [vehicleNo, setVehicleNo] = useState<string>("—");
-  const [customerBin, setCustomerBin] = useState<string>("প্রযোজ্য নহে (N/A)");
+  const { lookups, loading: referencesLoading } = usePrintReferences(data);
 
   useEffect(() => {
     if (!id) return;
@@ -147,6 +149,7 @@ export default function Mushak63PrintPage() {
   const handlePrint = () => {
     const originalTitle = document.title;
     document.title = "";
+    if (!company?.name || referencesLoading) return;
     window.print();
     setTimeout(() => {
       document.title = originalTitle;
@@ -183,15 +186,15 @@ export default function Mushak63PrintPage() {
   // Calculate row amounts
   const items = data.details || [];
   const calculatedRows = items.map((item, idx) => {
-    const qty = Number(item.quantity || 0);
-    const rawPrice = Number(item.unitPrice || 0);
-    const lineDiscount = (item.discounts || []).reduce((s, d) => s + Number(d.discountAmount || 0), 0);
+    const qty = printNumber(item.quantity) ?? 0;
+    const rawPrice = printNumber(item.unitPrice) ?? 0;
+    const lineDiscount = (item.discounts || []).reduce((s, d) => s + (printNumber(d.discountAmount) ?? 0), 0);
     const grossTotal = Math.max(0, qty * rawPrice - lineDiscount);
 
     // VAT Rate and VAT Inclusive status directly from DB record per item
     const itemVatRate =
       item.vatRate !== undefined && item.vatRate !== null
-        ? Number(item.vatRate)
+        ? (printNumber(item.vatRate) ?? 15)
         : 15;
 
     const itemIsVatInclusive = Boolean(item.isVatInclusive);
@@ -210,9 +213,9 @@ export default function Mushak63PrintPage() {
     if (
       item.vatTotal !== undefined &&
       item.vatTotal !== null &&
-      Number(item.vatTotal) > 0
+      (printNumber(item.vatTotal) ?? 0) > 0
     ) {
-      vatAmount = Number(item.vatTotal);
+      vatAmount = printNumber(item.vatTotal) ?? 0;
       if (itemIsVatInclusive) {
         baseValue = grossTotal - vatAmount;
       }
@@ -225,7 +228,7 @@ export default function Mushak63PrintPage() {
 
     return {
       sl: idx + 1,
-      name: item.productName || item.product || `Item #${idx + 1}`,
+      name: printProductName(item, lookups),
       variant: item.variantSku || "",
       uom: "Pcs (একক)",
       quantity: qty,
@@ -244,24 +247,26 @@ export default function Mushak63PrintPage() {
   const totalVatAmount = calculatedRows.reduce((sum, r) => sum + r.vatAmount, 0);
   const grandTotal = totalBaseValue + totalSdAmount + totalVatAmount;
 
-  const companyName = company?.name || "Enterprise ERP Ltd.";
+  const companyName = company?.name || "Company details unavailable";
   // Prioritize Warehouse VAT/BIN number and issue address over Company central defaults
   const sellerBin =
     warehouse?.vatNumber ||
     data.warehouseVatNumber ||
     company?.vatNumber ||
-    "001234567-0101";
+    "—";
   const sellerAddress =
     warehouse?.address ||
     data.warehouseAddress ||
     company?.address ||
     [company?.city, company?.country].filter(Boolean).join(", ") ||
-    "Corporate Office, Tejgaon I/A, Dhaka-1208";
-  const customerName = data.customerName || data.customer || "General Customer";
-  const customerAddress = data.warehouseName ? `Delivery to: ${data.warehouseName}` : "Dhaka, Bangladesh";
+    "—";
+  const customerName = printPartyName(data, "customer", lookups);
+  const customerId = referenceId(data.customerId ?? data.customer);
+  const customerBin = (customerId && lookups.partnerDetails[customerId]?.vatNumber) || "প্রযোজ্য নহে (N/A)";
+  const customerAddress = (customerId && lookups.partnerDetails[customerId]?.address) || "—";
   const invoiceNo = data.invoiceNo || `SI-${id}`;
   const invoiceDate = formatDate(data.invoiceDate);
-  const currentTime = "10:30 AM";
+  const currentTime = "—"; // No invoice-time field is returned by the current mapped API contract.
 
   return (
     <div className="min-h-screen bg-slate-100 print:bg-white flex justify-center py-8 print:py-0 print:p-0 print:m-0 font-sans text-slate-900">
@@ -299,7 +304,8 @@ export default function Mushak63PrintPage() {
 
         <button
           onClick={handlePrint}
-          className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl shadow-md transition-all hover:scale-105 flex items-center gap-1.5 text-xs font-bold cursor-pointer"
+          disabled={!company?.name || referencesLoading}
+          className="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-400 disabled:cursor-not-allowed text-white px-4 py-1.5 rounded-xl shadow-md transition-all hover:scale-105 flex items-center gap-1.5 text-xs font-bold cursor-pointer"
           title="Print Mushak 6.3 Document"
         >
           <Printer size={15} />
@@ -317,6 +323,8 @@ export default function Mushak63PrintPage() {
 
       {/* A4 Document Container */}
       <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl print:shadow-none p-10 print:p-6 print:m-0 print:w-full print:min-h-0 relative flex flex-col text-slate-900 border border-slate-200 print:border-none text-[12px] leading-snug">
+        {!company?.name && <div className="mb-3 border border-amber-400 bg-amber-50 p-2 text-amber-900 text-xs font-semibold">Company master data could not be loaded. Printing is disabled to prevent incorrect seller information.</div>}
+        {referencesLoading && <div className="mb-3 text-xs text-slate-500 print:hidden">Resolving product and customer names...</div>}
         {/* NBR Official Header */}
         <div className="text-center pb-2 mb-3 border-b border-slate-900">
           <p className="font-semibold text-slate-800 text-[13px]">গণপ্রজাতন্ত্রী বাংলাদেশ সরকার</p>

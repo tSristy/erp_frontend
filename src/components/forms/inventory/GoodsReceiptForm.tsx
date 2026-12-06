@@ -1,5 +1,6 @@
 "use client";
 import SearchableSelect from "@/components/ui/SearchableSelect";
+import SerialNumbersInput from "@/components/ui/SerialNumbersInput";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -832,11 +833,12 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                         />
 
                         <div className="md:col-span-3">
-                          <DetailInput
-                            label={productMeta?.isSerialManaged ? "Serial Numbers *" : "Serial Numbers"}
+                          <SerialNumbersInput
                             value={row.serialNumbers}
                             disabled={isViewMode || saving}
-                            placeholder="SN1, SN2, SN3..."
+                            required={Boolean(productMeta?.isSerialManaged)}
+                            quantity={row.quantity}
+                            productName={productMeta?.name || row.productName}
                             onChange={(value) => handleDetailChange(index, "serialNumbers", value)}
                           />
                         </div>

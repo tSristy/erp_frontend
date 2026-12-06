@@ -2,6 +2,8 @@
 
 import React, { useEffect, useState } from "react";
 import PrintLayout from "@/components/ui/PrintLayout";
+import { usePrintReferences } from "@/hooks/usePrintReferences";
+import { printMoney, printPartyName } from "@/utils/print-document";
 import { getPaymentVoucherById } from "@/services/finance/payment-voucher-service";
 import { useParams } from "next/navigation";
 
@@ -18,6 +20,7 @@ export default function PaymentVoucherPrintPage() {
   const id = params.id as string;
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const { lookups, loading: referencesLoading } = usePrintReferences(data);
 
   useEffect(() => {
     if (id) {
@@ -42,11 +45,11 @@ export default function PaymentVoucherPrintPage() {
   }
 
   return (
-    <PrintLayout title="Payment Voucher" documentNo={data.voucherNo || data.paymentNo || "VOUCHER"}>
+    <PrintLayout referencesLoading={referencesLoading} title="Payment Voucher" documentNo={data.voucherNo || data.paymentNo || "VOUCHER"}>
       <div className="flex justify-between mb-8">
         <div>
           <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-2">Paid To</h3>
-          <p className="font-bold text-slate-800 text-lg">{data.payeeName || data.vendorName || data.customerName || data.businessPartnerName || "N/A"}</p>
+          <p className="font-bold text-slate-800 text-lg">{printPartyName(data, "payee", lookups)}</p>
           <div className="mt-4">
             <h3 className="text-sm font-bold text-slate-400 uppercase tracking-wider mb-1">Payment Method</h3>
             <p className="font-medium text-slate-800">{data.paymentMethod || data.paymentMode || "N/A"}</p>
@@ -73,7 +76,7 @@ export default function PaymentVoucherPrintPage() {
         <div className="w-64">
           <div className="flex justify-between py-3 border-b-2 border-slate-900 text-lg">
             <span className="text-slate-900 font-bold">Amount Paid</span>
-            <span className="font-black text-slate-900">{Number(data.amount || data.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2 })}</span>
+            <span className="font-black text-slate-900">{printMoney(data.amount ?? data.totalAmount)}</span>
           </div>
         </div>
       </div>

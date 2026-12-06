@@ -164,7 +164,7 @@ function mapPurchaseOrderDetail(detail: unknown, index: number): PurchaseOrderDe
     product: readEntityValue(product ?? item.productId, ["id"]),
     variant: readEntityValue(item.variant ?? item.variantId, ["id"]),
     variantId: readEntityValue(item.variant ?? item.variantId, ["id"]),
-    orderedQty: toStringValue(item.orderedQty ?? item.quantity, "0"),
+    orderedQty: toStringValue(item.orderedQty ?? item.quantity ?? item.qty, "0"),
     receivedQty: toStringValue(item.receivedQty, "0"),
     returnedQty: toStringValue(item.returnedQty, "0"),
     unitPrice: toStringValue(item.unitPrice ?? item.price, "0"),
