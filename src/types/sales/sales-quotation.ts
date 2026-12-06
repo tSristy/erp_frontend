@@ -10,6 +10,7 @@ export interface SalesQuotationSelectOption {
   label: string;
   meta?: string;
   customerId?: string;
+  priceList?: string;
 }
 
 export interface SalesQuotationEntityReference {

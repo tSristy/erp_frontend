@@ -11,6 +11,7 @@ import { getSalesOrder } from "@/services/sales/sales-order-service";
 import type { SalesOrderFormData } from "@/types/sales/sales-order";
 import { getProductById } from "@/services/inventory/product-service";
 import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
+import { getPriceListDisplayLabel, resolveProductPriceForCustomer } from "@/utils/product-pricing";
 import { prorateLineDiscounts, remainingQuantity } from "@/utils/sales-allocation";
 import DiscountsManager from "./DiscountsManager";
 
@@ -951,7 +952,84 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       }
 
       void applyDeliveryToInvoice(selectedDeliveryId, String(formData.invoiceType));
+      return;
     }
+
+    if (
+      (key === "customer" || key === "invoiceDate") &&
+      !isCreditMemo &&
+      !formData.salesOrder &&
+      !formData.deliveryNote
+    ) {
+      const resolvedCust = key === "customer" ? String(value ?? "") : formData.customer;
+      const resolvedDate = key === "invoiceDate" ? String(value ?? "") : formData.invoiceDate;
+      void repriceLinesForCustomer(resolvedCust, resolvedDate);
+    }
+  };
+
+  const getCustomerPriceList = (customerId?: string) => {
+    if (!customerId) return undefined;
+    return selectOptions.customers.find((c) => String(c.value) === String(customerId))?.priceList;
+  };
+
+  const selectedCustomerPriceList = useMemo(
+    () => getCustomerPriceList(formData.customer),
+    [formData.customer, selectOptions.customers],
+  );
+
+  const repriceLinesForCustomer = async (customerId: string, docDate: string) => {
+    const productIds = Array.from(
+      new Set(formData.details.map((d) => String(d.product || "")).filter(Boolean)),
+    );
+    if (productIds.length === 0) return;
+
+    const priceList = getCustomerPriceList(customerId);
+    const productEntries = await Promise.all(
+      productIds.map(async (pid) => {
+        try {
+          const prod = await getProductById(pid);
+          return [pid, prod] as const;
+        } catch {
+          return [pid, null] as const;
+        }
+      }),
+    );
+    const productMap = new Map(productEntries);
+
+    setFormData((prev) => {
+      if (String(prev.customer || "") !== String(customerId || "")) return prev;
+      if (String(prev.invoiceType || "").toUpperCase() === "CREDIT_MEMO" || prev.salesOrder || prev.deliveryNote) {
+        return prev;
+      }
+      const details = prev.details.map((detail) => {
+        const prod = productMap.get(String(detail.product || ""));
+        if (!prod) return detail;
+        const resolved = resolveProductPriceForCustomer(prod, priceList, docDate);
+        const updated = {
+          ...detail,
+          unitPrice: resolved.unitPrice > 0 ? resolved.unitPrice : detail.unitPrice,
+          vatRate: resolved.vatRate >= 0 ? resolved.vatRate : detail.vatRate,
+          isVatInclusive: resolved.isVatInclusive,
+        };
+        const quantity = Number(updated.quantity ?? 0);
+        const unitPrice = Number(updated.unitPrice ?? 0);
+        const lineDiscount = (updated.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+        const vatResult = calculateLineVat(quantity, unitPrice, lineDiscount, Number(updated.vatRate ?? 0), Boolean(updated.isVatInclusive));
+        return {
+          ...updated,
+          vatTotal: vatResult.vatTotal,
+          lineTotal: vatResult.lineTotal,
+        };
+      });
+      const totals = calculateDocumentTotals(details, prev.discounts);
+      return {
+        ...prev,
+        details,
+        subTotal: totals.subTotal,
+        vatTotal: totals.vatTotal,
+        totalAmount: totals.totalAmount,
+      };
+    });
   };
 
   const updateDetail = <K extends keyof SalesInvoiceDetailFormData>(
@@ -966,16 +1044,16 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     if (key === "product") {
       const prodId = String(value ?? "");
       if (prodId) {
+        const activePriceList = selectedCustomerPriceList;
+        const activeDate = formData.invoiceDate;
         void loadVariantsForProducts([prodId]);
         void getProductById(prodId)
           .then((prod: any) => {
             if (!prod) return;
-            const retailPriceObj = Array.isArray(prod.prices)
-              ? prod.prices.find((p: any) => String(p?.priceType).toUpperCase() === "RETAIL") || prod.prices[0]
-              : null;
-            const price = retailPriceObj?.price != null ? Number(retailPriceObj.price) : Number(prod.price ?? 0);
-            const rate = prod.vatRate != null ? Number(prod.vatRate) : 0;
-            const isVatInc = retailPriceObj?.isVatInclusive != null ? Boolean(retailPriceObj.isVatInclusive) : Boolean(prod.isVatInclusive);
+            const resolved = resolveProductPriceForCustomer(prod, activePriceList, activeDate);
+            const price = resolved.unitPrice;
+            const rate = resolved.vatRate;
+            const isVatInc = resolved.isVatInclusive;
 
             setFormData((prev) => {
               const details = prev.details.map((detail) => {
@@ -1340,6 +1418,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           <aside className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm h-fit">
             <h2 className="mb-6 text-sm font-bold uppercase text-slate-800">Document Summary</h2>
             <div className="space-y-4 text-sm">
+              <SummaryRow label="Price List" value={getPriceListDisplayLabel(selectedCustomerPriceList)} />
               <SummaryRow label="Type" value={String(formData.invoiceType || "—")} />
               <SummaryRow label="Status" value={String(formData.status || "—")} />
               {!isCreditMemo && (

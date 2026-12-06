@@ -364,6 +364,7 @@ export async function fetchBusinessPartnerOptions(role?: string): Promise<Invent
       value: String(partner.id),
       label: `${partner.name || "Unknown"}${phoneDisplay} (${partner.code || partner.id})`,
       meta: partner.code || partner.role || "",
+      priceList: partner.customerDetail?.priceList || undefined,
     };
   });
 }

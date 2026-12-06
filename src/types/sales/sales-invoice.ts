@@ -13,6 +13,7 @@ export interface SalesInvoiceSelectOption {
   deliveryType?: string;
   status?: string;
   salesOrderId?: string;
+  priceList?: string;
 }
 
 export interface SalesInvoiceFieldConfig {

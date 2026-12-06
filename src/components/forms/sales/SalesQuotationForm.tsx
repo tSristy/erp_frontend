@@ -8,6 +8,7 @@ import type { SalesQuotationDetailFormData, SalesQuotationFieldConfig, SalesQuot
 import { buildSalesQuotationPayload, createSalesQuotation, createSalesQuotationDetail, emptySalesQuotationFormData, fetchNextQuotationNo, fetchSalesQuotationDependencyOptions, getSalesQuotation, updateSalesQuotation } from "@/services/sales/sales-quotation-service";
 import { getProductById } from "@/services/inventory/product-service";
 import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
+import { getPriceListDisplayLabel, resolveProductPriceForCustomer } from "@/utils/product-pricing";
 
 import DiscountsManager from "./DiscountsManager";
 
@@ -255,10 +256,75 @@ export default function SalesQuotationForm({
     };
   }, [id, isEditMode, isViewMode]);
 
+  const getCustomerPriceList = (customerId?: string) => {
+    if (!customerId) return undefined;
+    return selectOptions.customers.find((c) => String(c.value) === String(customerId))?.priceList;
+  };
+
+  const selectedCustomerPriceList = useMemo(
+    () => getCustomerPriceList(formData.customer),
+    [formData.customer, selectOptions.customers],
+  );
+
+  const repriceLinesForCustomer = async (customerId: string, docDate: string) => {
+    const productIds = Array.from(
+      new Set(formData.details.map((d) => String(d.product || "")).filter(Boolean)),
+    );
+    if (productIds.length === 0) return;
+
+    const priceList = getCustomerPriceList(customerId);
+    const productEntries = await Promise.all(
+      productIds.map(async (pid) => {
+        try {
+          const prod = await getProductById(pid);
+          return [pid, prod] as const;
+        } catch {
+          return [pid, null] as const;
+        }
+      }),
+    );
+    const productMap = new Map(productEntries);
+
+    setFormData((prev) => {
+      if (String(prev.customer || "") !== String(customerId || "")) return prev;
+      const details = prev.details.map((detail) => {
+        const prod = productMap.get(String(detail.product || ""));
+        if (!prod) return detail;
+        const resolved = resolveProductPriceForCustomer(prod, priceList, docDate);
+        const updated = {
+          ...detail,
+          unitPrice: resolved.unitPrice > 0 ? resolved.unitPrice : detail.unitPrice,
+          vatRate: resolved.vatRate >= 0 ? resolved.vatRate : detail.vatRate,
+          isVatInclusive: resolved.isVatInclusive,
+        };
+        const quantity = Number(updated.quantity ?? 0);
+        const unitPrice = Number(updated.unitPrice ?? 0);
+        const lineDiscount = (updated.discounts || []).reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+        const vatResult = calculateLineVat(quantity, unitPrice, lineDiscount, Number(updated.vatRate ?? 0), Boolean(updated.isVatInclusive));
+        return {
+          ...updated,
+          vatTotal: vatResult.vatTotal,
+          lineTotal: vatResult.lineTotal,
+        };
+      });
+      const totals = calculateDocumentTotals(details, prev.discounts);
+      return {
+        ...prev,
+        details,
+        subTotal: totals.subTotal,
+        vatTotal: totals.vatTotal,
+        totalAmount: totals.totalAmount,
+      };
+    });
+  };
+
   const updateForm = <K extends keyof SalesQuotationFormData>(
     key: K,
     value: SalesQuotationFormData[K],
   ) => {
+    let nextCustomerId = formData.customer;
+    let nextDate = formData.quotationDate;
+
     setFormData((previous) => {
       const updated = { ...previous, [key]: value };
       if (key === "opportunity" && value) {
@@ -269,6 +335,8 @@ export default function SalesQuotationForm({
           updated.customer = String(matchedOpp.customerId);
         }
       }
+      nextCustomerId = updated.customer;
+      nextDate = updated.quotationDate;
       if (key === "discounts") {
         const discounts = Array.isArray(value) ? value : [];
         const docTotals = calculateDocumentTotals(updated.details, discounts as any);
@@ -278,6 +346,12 @@ export default function SalesQuotationForm({
       }
       return updated;
     });
+
+    if (key === "customer" || key === "quotationDate") {
+      const resolvedCust = key === "customer" ? String(value ?? "") : nextCustomerId;
+      const resolvedDate = key === "quotationDate" ? String(value ?? "") : nextDate;
+      void repriceLinesForCustomer(resolvedCust, resolvedDate);
+    }
   };
 
   const updateDetail = <K extends keyof SalesQuotationDetailFormData>(
@@ -288,16 +362,16 @@ export default function SalesQuotationForm({
     if (key === "product") {
       const productId = String(value);
       if (productId) {
+        const activePriceList = selectedCustomerPriceList;
+        const activeDate = formData.quotationDate;
         void loadVariantsForProduct(productId);
         void getProductById(productId)
           .then((prod: any) => {
             if (!prod) return;
-            const retailPriceObj = Array.isArray(prod.prices)
-              ? prod.prices.find((p: any) => String(p?.priceType).toUpperCase() === "RETAIL") || prod.prices[0]
-              : null;
-            const price = retailPriceObj?.price != null ? Number(retailPriceObj.price) : Number(prod.price ?? 0);
-            const rate = prod.vatRate != null ? Number(prod.vatRate) : 0;
-            const isVatInc = retailPriceObj?.isVatInclusive != null ? Boolean(retailPriceObj.isVatInclusive) : Boolean(prod.isVatInclusive);
+            const resolved = resolveProductPriceForCustomer(prod, activePriceList, activeDate);
+            const price = resolved.unitPrice;
+            const rate = resolved.vatRate;
+            const isVatInc = resolved.isVatInclusive;
 
             setFormData((prev) => {
               const details = prev.details.map((detail) => {
@@ -540,6 +614,10 @@ export default function SalesQuotationForm({
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Document Summary</h3>
             </div>
             <div className="space-y-3 text-xs leading-relaxed text-slate-500">
+              <div className="flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50/40 p-4">
+                <span className="font-bold uppercase text-slate-500">Price List</span>
+                <span className="font-bold text-accent-blue">{getPriceListDisplayLabel(selectedCustomerPriceList)}</span>
+              </div>
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
                 <span className="font-bold uppercase text-slate-500">Lines</span>
                 <span className="font-black text-slate-900">{formData.details.length}</span>

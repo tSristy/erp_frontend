@@ -25,6 +25,7 @@ export interface InventorySelectOption {
   vendorId?: string;
   purchaseOrderId?: string;
   totalAmount?: string | number;
+  priceList?: string;
 }
 
 export type InventoryFieldType =
