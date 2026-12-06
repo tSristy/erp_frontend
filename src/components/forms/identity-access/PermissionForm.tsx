@@ -343,6 +343,22 @@ export default function PermissionForm({
               </div>
 
               <div className="md:col-span-2">
+                <label className={labelClasses}>Action Path</label>
+                <input
+                  disabled={isViewMode || saving}
+                  className={simpleInputClasses}
+                  placeholder="/api/v1/inventory/products/**"
+                  value={formData.actionPath}
+                  onChange={(event) =>
+                    setFormData((current) => ({
+                      ...current,
+                      actionPath: event.target.value,
+                    }))
+                  }
+                />
+              </div>
+
+              <div className="md:col-span-2">
                 <label className={labelClasses}>Description</label>
                 <textarea
                   disabled={isViewMode || saving}

@@ -175,6 +175,15 @@ export default function PermissionListPage() {
         </span>
       ),
     },
+    {
+      header: "Action Path",
+      key: "actionPath",
+      render: (item) => (
+        <span className="font-mono text-xs text-slate-500">
+          {item.actionPath || "—"}
+        </span>
+      ),
+    },
   ];
 
   const loadRecords = useCallback(async () => {

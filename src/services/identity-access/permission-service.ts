@@ -23,6 +23,7 @@ export const emptyPermissionFormData: PermissionFormData = {
   code: "",
   name: "",
   moduleCode: "",
+  actionPath: "",
   actionType: "READ",
   description: "",
 };
@@ -152,6 +153,7 @@ export function mapPermissionRecord(record: unknown): PermissionData {
       source.name ?? source.permissionName ?? source.displayName ?? source.code,
     ),
     moduleCode: readModuleCode(source),
+    actionPath: toStringValue(source.actionPath ?? source.path),
     actionType: toStringValue(
       source.actionType ?? source.action ?? source.type ?? source.operation,
     ),
@@ -167,6 +169,7 @@ export function mapPermissionToFormData(record: unknown): PermissionFormData {
     code: permission.code,
     name: permission.name,
     moduleCode: permission.moduleCode,
+    actionPath: permission.actionPath || "",
     actionType: permission.actionType || "READ",
     description: permission.description,
   };
@@ -211,6 +214,7 @@ export function buildPermissionPayload(
   const code = formData.code.trim();
   const name = formData.name.trim();
   const moduleCode = formData.moduleCode.trim();
+  const actionPath = formData.actionPath.trim();
   const actionType = formData.actionType.trim();
   const description = formData.description.trim();
 
@@ -223,6 +227,7 @@ export function buildPermissionPayload(
     code,
     name,
     moduleCode,
+    actionPath,
     actionType,
     ...(description ? { description } : {}),
   };

@@ -103,6 +103,7 @@ export interface PermissionData {
   code: string;
   name: string;
   moduleCode: string;
+  actionPath?: string;
   actionType: string;
   description: string;
 }
@@ -111,6 +112,7 @@ export interface PermissionFormData {
   code: string;
   name: string;
   moduleCode: string;
+  actionPath: string;
   actionType: string;
   description: string;
 }
@@ -119,6 +121,7 @@ export interface PermissionPayload {
   code: string;
   name: string;
   moduleCode: string;
+  actionPath?: string;
   actionType: string;
   description?: string;
 }
