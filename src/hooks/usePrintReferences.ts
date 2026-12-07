@@ -63,10 +63,12 @@ export function usePrintReferences(data: unknown) {
 
     let active = true;
     setLoading(true);
-    const next: PrintLookups = { products: {}, partners: {}, partnerDetails: {}, warehouses: {}, accounts: {}, costCenters: {} };
+    const next: PrintLookups = { products: {}, productSkus: {}, partners: {}, partnerDetails: {}, warehouses: {}, accounts: {}, costCenters: {} };
     const tasks: Promise<unknown>[] = [];
     productIds.forEach(id => tasks.push(getProductById(id).then(p => {
       if (displayText(p.name)) next.products[id] = p.name;
+      // Reuse the same product detail response for print-only master SKU display.
+      if (displayText(p.sku)) next.productSkus[id] = p.sku;
     }).catch(() => undefined)));
     warehouseIds.forEach(id => tasks.push(getWarehouseById(id).then(w => {
       if (displayText(w.name)) next.warehouses[id] = w.name;

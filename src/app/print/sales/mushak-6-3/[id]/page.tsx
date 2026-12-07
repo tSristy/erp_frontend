@@ -229,6 +229,7 @@ export default function Mushak63PrintPage() {
     return {
       sl: idx + 1,
       name: printProductName(item, lookups),
+      sku: lookups.productSkus[referenceId(item.product)] || "",
       variant: item.variantSku || "",
       uom: "Pcs (একক)",
       quantity: qty,
@@ -278,6 +279,38 @@ export default function Mushak63PrintPage() {
               size: auto;
               margin: 0mm !important;
             }
+            /* Scope the column sizing and print typography to Mushak 6.3 only. */
+            .mushak63-table {
+              width: 100%;
+              table-layout: fixed;
+              border-collapse: collapse;
+              font-size: 9px;
+            }
+            .mushak63-table th {
+              padding: 5px 3px;
+              line-height: 1.35;
+              text-align: center;
+              vertical-align: middle;
+              white-space: normal;
+              word-break: normal;
+              overflow-wrap: break-word;
+            }
+            .mushak63-table th:nth-child(2) { text-align: left; }
+            .mushak63-table td {
+              padding: 7px 3px;
+              line-height: 1.35;
+              vertical-align: middle;
+            }
+            .mushak63-table .mushak63-number {
+              font-size: 9px;
+              font-variant-numeric: tabular-nums;
+              white-space: normal;
+              overflow-wrap: anywhere;
+              padding-left: 2px;
+              padding-right: 2px;
+            }
+            .mushak63-table .mushak63-total td { padding: 8px 3px; }
+            .mushak63-table .mushak63-total .mushak63-number { font-size: 9px; }
             @media print {
               html, body {
                 margin: 0 !important;
@@ -286,6 +319,8 @@ export default function Mushak63PrintPage() {
                 -webkit-print-color-adjust: exact !important;
                 print-color-adjust: exact !important;
               }
+              .mushak63-table thead { display: table-header-group; }
+              .mushak63-table tr { break-inside: avoid; page-break-inside: avoid; }
             }
           `,
         }}
@@ -398,60 +433,83 @@ export default function Mushak63PrintPage() {
         </div>
 
         {/* Official 11-Column NBR Table */}
-        <div className="overflow-x-auto flex-1">
-          <table className="w-full border-collapse border border-slate-900 text-[11px] leading-tight">
+        <div className="w-full overflow-x-auto print:overflow-visible flex-1">
+          <table className="mushak63-table w-full table-fixed border-collapse border border-slate-900 text-[9px] leading-tight">
+            {/* Fixed, balanced 11-column layout. No competing th width utility classes. */}
+            <colgroup>
+              <col style={{ width: "6%" }} />
+              <col style={{ width: "18%" }} />
+              <col style={{ width: "8%" }} />
+              <col style={{ width: "5%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "7%" }} />
+              <col style={{ width: "9%" }} />
+              <col style={{ width: "6%" }} />
+              <col style={{ width: "10%" }} />
+              <col style={{ width: "11%" }} />
+            </colgroup>
             <thead>
               <tr className="bg-slate-100 text-slate-900 border-b border-slate-900 text-center font-bold">
-                <th className="border border-slate-900 p-1.5 w-7">ক্রমিক<br/>(১)</th>
-                <th className="border border-slate-900 p-1.5 text-left">পণ্য বা সেবার বর্ণনা (প্রযোজ্য ক্ষেত্রে ব্র্যান্ড নামসহ)<br/>(২)</th>
-                <th className="border border-slate-900 p-1.5 w-14">সরবরাহের একক<br/>(৩)</th>
-                <th className="border border-slate-900 p-1.5 w-12 text-right">পরিমাণ<br/>(৪)</th>
-                <th className="border border-slate-900 p-1.5 w-16 text-right">একক মূল্য¹<br/>(টাকায়) (৫)</th>
-                <th className="border border-slate-900 p-1.5 w-20 text-right">মোট মূল্য<br/>(টাকায়) (৬)</th>
-                <th className="border border-slate-900 p-1.5 w-12 text-right">সম্পূরক শুল্কের হার (৭)</th>
-                <th className="border border-slate-900 p-1.5 w-16 text-right">সম্পূরক শুল্কের পরিমাণ (টাকায়) (৮)</th>
-                <th className="border border-slate-900 p-1.5 w-12 text-right">মূসক হার<br/>(%) (৯)</th>
-                <th className="border border-slate-900 p-1.5 w-18 text-right">মূসক এর পরিমাণ<br/>(টাকায়) (১০)</th>
-                <th className="border border-slate-900 p-1.5 w-22 text-right">সকল প্রকার শুল্ক ও করসহ মূল্য (টাকায়) (১১)</th>
+                <th className="border border-slate-900">ক্রমিক<br/>(১)</th>
+                <th className="border border-slate-900">পণ্য বা সেবার বর্ণনা<br/>(প্রযোজ্য ক্ষেত্রে ব্র্যান্ড নামসহ)<br/>(২)</th>
+                <th className="border border-slate-900">সরবরাহের<br/>একক<br/>(৩)</th>
+                <th className="border border-slate-900">পরিমাণ<br/>(৪)</th>
+                <th className="border border-slate-900">একক মূল্য¹<br/>(টাকায়)<br/>(৫)</th>
+                <th className="border border-slate-900">মোট মূল্য<br/>(টাকায়)<br/>(৬)</th>
+                <th className="border border-slate-900">সম্পূরক শুল্কের<br/>হার<br/>(৭)</th>
+                <th className="border border-slate-900">সম্পূরক শুল্কের<br/>পরিমাণ (টাকায়)<br/>(৮)</th>
+                <th className="border border-slate-900">মূসক হার<br/>(%)<br/>(৯)</th>
+                <th className="border border-slate-900">মূসক এর পরিমাণ<br/>(টাকায়)<br/>(১০)</th>
+                <th className="border border-slate-900">সকল প্রকার শুল্ক ও করসহ<br/>মূল্য (টাকায়)<br/>(১১)</th>
               </tr>
             </thead>
             <tbody>
               {calculatedRows.map((row) => (
                 <tr key={row.sl} className="border-b border-slate-300 hover:bg-slate-50/50">
                   <td className="border border-slate-900 p-1.5 text-center font-mono">{row.sl}</td>
-                  <td className="border border-slate-900 p-1.5 text-left font-medium text-slate-950">
-                    <div>{row.name}</div>
-                    {row.variant && <div className="text-[10px] text-slate-500 font-mono">SKU: {row.variant}</div>}
+                  <td className="border border-slate-900 p-1.5 text-left font-medium text-slate-950 align-middle">
+                    <div className="whitespace-normal break-words leading-snug">{row.name}</div>
+                    {row.sku && (
+                      <div className="mt-1 font-mono text-[9px] font-normal text-slate-600 break-all">
+                        <span className="font-semibold">SKU:</span> {row.sku}
+                      </div>
+                    )}
+                    {row.variant && row.variant !== row.sku && (
+                      <div className="mt-0.5 font-mono text-[9px] font-normal text-slate-500 break-all">
+                        Variant SKU: {row.variant}
+                      </div>
+                    )}
                   </td>
                   <td className="border border-slate-900 p-1.5 text-center text-slate-600">{row.uom}</td>
-                  <td className="border border-slate-900 p-1.5 text-right font-mono font-medium">{row.quantity}</td>
-                  <td className="border border-slate-900 p-1.5 text-right font-mono">{formatNumber(row.unitPrice)}</td>
-                  <td className="border border-slate-900 p-1.5 text-right font-mono font-semibold">{formatNumber(row.totalPrice)}</td>
-                  <td className="border border-slate-900 p-1.5 text-right font-mono text-slate-500">{row.sdRate}%</td>
-                  <td className="border border-slate-900 p-1.5 text-right font-mono text-slate-500">{formatNumber(row.sdAmount)}</td>
-                  <td className="border border-slate-900 p-1.5 text-right font-mono font-semibold text-emerald-800">{row.vatRate}%</td>
-                  <td className="border border-slate-900 p-1.5 text-right font-mono font-semibold text-emerald-900">{formatNumber(row.vatAmount)}</td>
-                  <td className="border border-slate-900 p-1.5 text-right font-mono font-bold text-slate-950">{formatNumber(row.totalWithTaxes)}</td>
+                  <td className="mushak63-number border border-slate-900 p-1.5 text-right font-mono font-medium">{row.quantity}</td>
+                  <td className="mushak63-number border border-slate-900 p-1.5 text-right font-mono">{formatNumber(row.unitPrice)}</td>
+                  <td className="mushak63-number border border-slate-900 p-1.5 text-right font-mono font-semibold">{formatNumber(row.totalPrice)}</td>
+                  <td className="mushak63-number border border-slate-900 p-1.5 text-right font-mono text-slate-500">{row.sdRate}%</td>
+                  <td className="mushak63-number border border-slate-900 p-1.5 text-right font-mono text-slate-500">{formatNumber(row.sdAmount)}</td>
+                  <td className="mushak63-number border border-slate-900 p-1.5 text-right font-mono font-semibold text-emerald-800">{row.vatRate}%</td>
+                  <td className="mushak63-number border border-slate-900 p-1.5 text-right font-mono font-semibold text-emerald-900">{formatNumber(row.vatAmount)}</td>
+                  <td className="mushak63-number border border-slate-900 p-1.5 text-right font-mono font-bold text-slate-950">{formatNumber(row.totalWithTaxes)}</td>
                 </tr>
               ))}
 
               {/* Total Row */}
-              <tr className="bg-slate-100/80 font-black border-t-2 border-slate-900 text-[11px]">
+              <tr className="mushak63-total bg-slate-100/80 font-black border-t-2 border-slate-900 text-[11px]">
                 <td colSpan={5} className="border border-slate-900 p-2 text-right uppercase tracking-wider">
                   সর্বমোট (Total):
                 </td>
-                <td className="border border-slate-900 p-2 text-right font-mono font-bold text-slate-900">
+                <td className="mushak63-number border border-slate-900 p-2 text-right font-mono font-bold text-slate-900">
                   {formatNumber(totalBaseValue)}
                 </td>
                 <td className="border border-slate-900 p-2 text-center text-slate-400">—</td>
-                <td className="border border-slate-900 p-2 text-right font-mono text-slate-600">
+                <td className="mushak63-number border border-slate-900 p-2 text-right font-mono text-slate-600">
                   {formatNumber(totalSdAmount)}
                 </td>
                 <td className="border border-slate-900 p-2 text-center text-slate-400">—</td>
-                <td className="border border-slate-900 p-2 text-right font-mono font-bold text-emerald-900">
+                <td className="mushak63-number border border-slate-900 p-2 text-right font-mono font-bold text-emerald-900">
                   {formatNumber(totalVatAmount)}
                 </td>
-                <td className="border border-slate-900 p-2 text-right font-mono font-black text-slate-950 text-[12px]">
+                <td className="mushak63-number border border-slate-900 p-2 text-right font-mono font-black text-slate-950 text-[12px]">
                   {formatNumber(grandTotal)}
                 </td>
               </tr>

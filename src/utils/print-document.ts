@@ -68,13 +68,14 @@ export function printDate(value: unknown): string {
 
 export type PrintLookups = {
   products: Record<string, string>;
+  productSkus: Record<string, string>;
   partners: Record<string, string>;
   partnerDetails: Record<string, { vatNumber: string; address: string }>;
   warehouses: Record<string, string>;
   accounts: Record<string, string>;
   costCenters: Record<string, string>;
 };
-export const emptyPrintLookups: PrintLookups = { products: {}, partners: {}, partnerDetails: {}, warehouses: {}, accounts: {}, costCenters: {} };
+export const emptyPrintLookups: PrintLookups = { products: {}, productSkus: {}, partners: {}, partnerDetails: {}, warehouses: {}, accounts: {}, costCenters: {} };
 
 const productKeys = ["productId", "product", "productName"];
 const partnerKeys = ["customerId", "customer", "vendorId", "vendor", "businessPartnerId", "businessPartner", "supplierId", "supplier", "payerId", "payer", "payeeId", "payee"];
