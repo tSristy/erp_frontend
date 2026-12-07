@@ -287,14 +287,17 @@ export const emptyPurchaseOrderFormData: PurchaseOrderFormDataExtended = {
   orderType: "",
   expectedDeliveryDate: "",
   workflowInstanceId: "0",
-  totalAmount: "",
-  taxAmount: "",
-  discountAmount: "",
+  subTotal: "0",
+  totalAmount: "0",
+  taxAmount: "0",
+  discountAmount: "0",
+  netPayableAmount: "0",
   remarks: "",
   currency: "BDT",
   exchangeRate: "1.0",
   letterOfCredit: "",
   details: [createPurchaseOrderDetail(1)],
+  costs: [],
 };
 
 export const emptyStockReclassificationFormData: StockReclassificationFormData = {
@@ -499,6 +502,7 @@ export function createPurchaseOrderDetail(id: number): PurchaseOrderDetailFormDa
     receivedQty: "",
     returnedQty: "",
     unitPrice: "",
+    discountAmount: "0",
     totalPrice: "",
     costs: [],
   };

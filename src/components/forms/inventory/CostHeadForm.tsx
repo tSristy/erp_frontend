@@ -4,9 +4,11 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Package, Save, Undo2 } from "lucide-react";
-import type { InventoryFieldConfig } from "@/types/inventory/inventory";
+import type { InventoryFieldConfig, InventorySelectOption } from "@/types/inventory/inventory";
 import type { CostHeadFormData } from "@/types/inventory/cost-head";
 import { buildCostHeadPayload, costHeadTypeOptions, createCostHead, emptyCostHeadFormData, getCostHeadById, updateCostHead } from "@/services/inventory/cost-head-service";
+import { fetchAccounts } from "@/services/finance/account-service";
+import { COST_BASIS_OPTIONS, COST_TREATMENT_OPTIONS } from "@/utils/purchase-costs";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -14,18 +16,6 @@ type CostHeadFormProps = {
   mode?: ManageMode;
   id?: string | null;
 };
-
-const formSections: Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }> = [
-  {
-    title: "Cost Head Information",
-    description: "Define cost heads used for inventory, expense, and landed cost processing.",
-    fields: [
-      { key: "code", label: "Code", type: "text", required: true, colSpan: "half" },
-      { key: "name", label: "Name", type: "text", required: true, colSpan: "half" },
-      { key: "type", label: "Type", type: "select", options: costHeadTypeOptions, required: true, colSpan: "half" },
-    ],
-  },
-];
 
 export default function CostHeadForm({ mode = "create", id = null }: CostHeadFormProps) {
   const isViewMode = mode === "view";
@@ -61,9 +51,45 @@ function CostHeadManageForm({
 }) {
   const router = useRouter();
   const [formData, setFormData] = useState<CostHeadFormData>(emptyCostHeadFormData);
+  const [accountOptions, setAccountOptions] = useState<InventorySelectOption[]>([]);
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchAccounts({ page: 1, limit: 500 })
+      .then((res) => {
+        if (cancelled) return;
+        const opts: InventorySelectOption[] = (res.data || []).map((acc: any) => ({
+          value: String(acc.id),
+          label: `${acc.code ? `${acc.code} - ` : ""}${acc.name || acc.id}`,
+          meta: acc.accountType || acc.type || "",
+        }));
+        setAccountOptions(opts);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const formSections = useMemo<Array<{ title: string; description?: string; fields: InventoryFieldConfig[]; }>>(() => [
+    {
+      title: "Cost Head Information",
+      description: "Define cost heads and default GL accounting behavior for Purchase Orders & Invoices.",
+      fields: [
+        { key: "code", label: "Code", type: "text", required: true, colSpan: "half" },
+        { key: "name", label: "Name", type: "text", required: true, colSpan: "half" },
+        { key: "type", label: "Category", type: "select", options: costHeadTypeOptions, required: true, colSpan: "half" },
+        { key: "accountId", label: "Default GL Account", type: "select", searchable: true, options: accountOptions, colSpan: "half" },
+        { key: "defaultTreatment", label: "Default Accounting Treatment", type: "select", options: COST_TREATMENT_OPTIONS, required: true, colSpan: "half" },
+        { key: "defaultCalculationBasis", label: "Default Calculation Basis", type: "select", options: COST_BASIS_OPTIONS, required: true, colSpan: "half" },
+        { key: "defaultIncludedInInventoryCost", label: "Include in Inventory Cost by Default", type: "checkbox", colSpan: "half" },
+        { key: "defaultPayableToVendor", label: "Payable to Vendor / Supplier by Default", type: "checkbox", colSpan: "half" },
+      ],
+    },
+  ], [accountOptions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -273,6 +299,21 @@ function InventoryField({
 }) {
   const inputClasses = "w-full rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500";
   const wrapperClass = field.colSpan === "full" ? "md:col-span-2" : "";
+
+  if (field.type === "checkbox") {
+    return (
+      <label className={`${wrapperClass} flex cursor-pointer items-center justify-between rounded-xl border border-slate-100 bg-slate-50/60 p-4`}>
+        <span className="text-xs font-bold uppercase tracking-wider text-slate-600">{field.label}</span>
+        <input
+          type="checkbox"
+          disabled={disabled}
+          checked={Boolean(value)}
+          onChange={(event) => onChange(event.target.checked)}
+          className="h-5 w-5 rounded border-slate-300 accent-accent-blue disabled:cursor-not-allowed"
+        />
+      </label>
+    );
+  }
 
   return (
     <div className={wrapperClass}>

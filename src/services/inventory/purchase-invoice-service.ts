@@ -1,5 +1,10 @@
 import { api } from "@/utils/api.service";
 import type { InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
+import type {
+  CostAccountingTreatment,
+  CostCalculationBasis,
+  PurchaseCostFormData,
+} from "@/utils/purchase-costs";
 import type { PurchaseInvoiceFormData, PurchaseInvoicePayload, PurchaseInvoiceRecord } from "@/types/inventory/purchase-invoice";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
@@ -249,6 +254,7 @@ export const emptyPurchaseInvoiceFormData: PurchaseInvoiceFormData = {
   status: "DRAFT",
   remarks: "",
   details: [],
+  costs: [],
 };
 
 export const purchaseInvoiceStatusOptions = [
@@ -266,6 +272,7 @@ export function createPurchaseInvoiceDetail(id: string | number) {
     variantId: "",
     quantity: "",
     unitPrice: "",
+    discountAmount: "0",
     lineTotal: "",
     vatRate: "0",
     isVatInclusive: false,
@@ -310,6 +317,7 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
   const grn = item.goodsReceipt as any;
   const po = item.purchaseOrder ?? grn?.purchaseOrder;
   const details = Array.isArray(item.details) ? item.details : [];
+  const rawCosts = Array.isArray(item.costs) ? item.costs : [];
   const goodsReceiptIds = Array.from(
     new Set(
       [
@@ -323,6 +331,58 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
     readEntityValue(po ?? item.purchaseOrderId ?? grn?.purchaseOrderId, ["id"]) ||
     grnEntries.map((e) => e.purchaseOrderId).find(Boolean) ||
     "";
+
+  const mappedDetails = details.map((d: any) => {
+      const detailGrn = d.goodsReceipt ?? d.grn;
+      const detailGrnId = readEntityValue(detailGrn ?? d.goodsReceiptId, ["id"]) || primaryGrnId;
+      const detailGrnNo =
+        (detailGrn && typeof detailGrn === "object"
+          ? toStringValue((detailGrn as UnknownRecord).grnNo ?? (detailGrn as UnknownRecord).receiptNo)
+          : "") ||
+        toStringValue(d.grnNo) ||
+        grnEntries.find((e) => e.id === detailGrnId)?.grnNo ||
+        "";
+      return {
+        id: d.id,
+        product: readEntityValue(d.product ?? d.productId, ["id"]),
+        variant: readEntityValue(d.variant ?? d.variantId, ["id"]),
+        variantId: readEntityValue(d.variant ?? d.variantId, ["id"]),
+        quantity: toStringValue(d.quantity, "0"),
+        unitPrice: toStringValue(d.unitPrice, "0"),
+        discountAmount: toStringValue(d.discountAmount, "0"),
+        lineTotal: toStringValue(d.lineTotal, "0"),
+        vatRate: toStringValue(d.vatRate, "0"),
+        isVatInclusive: Boolean(d.isVatInclusive),
+        vatTotal: toStringValue(d.vatTotal, "0"),
+        goodsReceiptId: detailGrnId || undefined,
+        goodsReceiptDetailId: readEntityValue(d.goodsReceiptDetail ?? d.goodsReceiptDetailId, ["id"]) || undefined,
+        grnNo: detailGrnNo || undefined,
+      };
+    });
+
+  const mappedCosts: PurchaseCostFormData[] = rawCosts.map((cost: any, idx: number) => {
+    const c = (cost || {}) as UnknownRecord;
+    const linkedDetailId = readEntityValue(c.purchaseInvoiceDetail ?? c.purchaseInvoiceDetailId, ["id"]);
+    const matchedLineIdx = linkedDetailId
+      ? mappedDetails.findIndex((d) => String(d.id) === String(linkedDetailId))
+      : -1;
+    return {
+      id: toNumberValue(c.id, idx + 1),
+      costHead: readEntityValue(c.costHead ?? c.costHeadId, ["id"]),
+      detailLineIndex: matchedLineIdx >= 0 ? String(matchedLineIdx) : "",
+      accountingTreatment: (c.accountingTreatment as CostAccountingTreatment) || "INVENTORY_COST",
+      calculationBasis: (c.calculationBasis as CostCalculationBasis) || "FIXED_AMOUNT",
+      rate: toStringValue(c.rate, ""),
+      amount: toStringValue(c.amount, "0"),
+      isVatInclusive: Boolean(c.isVatInclusive),
+      includedInInventoryCost:
+        c.includedInInventoryCost !== undefined ? Boolean(c.includedInInventoryCost) : true,
+      payableToVendor:
+        c.payableToVendor !== undefined ? Boolean(c.payableToVendor) : true,
+      costVendor: readEntityValue(c.costVendor ?? c.costVendorId, ["id"]),
+      remarks: toStringValue(c.remarks),
+    };
+  });
 
   return {
     invoiceNo: readInvoiceNumber(item),
@@ -350,32 +410,8 @@ export function mapPurchaseInvoiceToFormData(record: unknown): PurchaseInvoiceFo
     tdsCertificateNo: toStringValue(item.tdsCertificateNo),
     status: toStringValue(item.status, "DRAFT"),
     remarks: toStringValue(item.remarks ?? item.description),
-    details: details.map((d: any) => {
-      const detailGrn = d.goodsReceipt ?? d.grn;
-      const detailGrnId = readEntityValue(detailGrn ?? d.goodsReceiptId, ["id"]) || primaryGrnId;
-      const detailGrnNo =
-        (detailGrn && typeof detailGrn === "object"
-          ? toStringValue((detailGrn as UnknownRecord).grnNo ?? (detailGrn as UnknownRecord).receiptNo)
-          : "") ||
-        toStringValue(d.grnNo) ||
-        grnEntries.find((e) => e.id === detailGrnId)?.grnNo ||
-        "";
-      return {
-        id: d.id,
-        product: readEntityValue(d.product ?? d.productId, ["id"]),
-        variant: readEntityValue(d.variant ?? d.variantId, ["id"]),
-        variantId: readEntityValue(d.variant ?? d.variantId, ["id"]),
-        quantity: toStringValue(d.quantity, "0"),
-        unitPrice: toStringValue(d.unitPrice, "0"),
-        lineTotal: toStringValue(d.lineTotal, "0"),
-        vatRate: toStringValue(d.vatRate, "0"),
-        isVatInclusive: Boolean(d.isVatInclusive),
-        vatTotal: toStringValue(d.vatTotal, "0"),
-        goodsReceiptId: detailGrnId || undefined,
-        goodsReceiptDetailId: readEntityValue(d.goodsReceiptDetail ?? d.goodsReceiptDetailId, ["id"]) || undefined,
-        grnNo: detailGrnNo || undefined,
-      };
-    }),
+    details: mappedDetails,
+    costs: mappedCosts,
   };
 }
 
@@ -430,11 +466,28 @@ export function buildPurchaseInvoicePayload(formData: PurchaseInvoiceFormData): 
       goodsReceiptDetail: toEntityReference(detail.goodsReceiptDetailId),
       quantity: toNullableNumber(detail.quantity),
       unitPrice: toNullableNumber(detail.unitPrice),
+      discountAmount: toNullableNumber(detail.discountAmount) ?? 0,
       lineTotal: toNullableNumber(detail.lineTotal),
-      vatRate: toNullableNumber(detail.vatRate),
-      isVatInclusive: detail.isVatInclusive,
-      vatTotal: toNullableNumber(detail.vatTotal),
+      vatRate: 0,
+      isVatInclusive: false,
+      vatTotal: 0,
     })),
+    costs: (formData.costs || [])
+      .filter((c) => Boolean(toEntityReference(c.costHead)))
+      .map((cost) => cleanPayload({
+        costHead: toEntityReference(cost.costHead),
+        detailLineIndex: cost.detailLineIndex !== "" ? toNullableNumber(cost.detailLineIndex) : undefined,
+        accountingTreatment: cost.accountingTreatment,
+        calculationBasis: cost.calculationBasis,
+        rate: toNullableNumber(cost.rate) ?? 0,
+        amount: toNullableNumber(cost.amount) ?? 0,
+        isVatInclusive: Boolean(cost.isVatInclusive),
+        includedInInventoryCost: Boolean(cost.includedInInventoryCost),
+        payableToVendor: Boolean(cost.payableToVendor),
+        costVendor: cost.payableToVendor ? toEntityReference(cost.costVendor) : undefined,
+        isEstimated: false,
+        remarks: toNullableString(cost.remarks),
+      })),
   });
 }
 

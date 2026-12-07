@@ -1,3 +1,5 @@
+import type { PurchaseCostFormData } from "@/utils/purchase-costs";
+
 export interface PurchaseInvoiceRecord {
   id: string;
   invoiceNo: string;
@@ -20,6 +22,7 @@ export interface PurchaseInvoiceDetailFormData {
   variantId: string;
   quantity: string;
   unitPrice: string;
+  discountAmount?: string;
   lineTotal: string;
   vatRate?: string;
   isVatInclusive?: boolean;
@@ -56,6 +59,22 @@ export interface PurchaseInvoiceFormData {
   status: string;
   remarks: string;
   details: PurchaseInvoiceDetailFormData[];
+  costs?: PurchaseCostFormData[];
+}
+
+export interface PurchaseInvoiceCostPayload {
+  costHead?: { id: number };
+  detailLineIndex?: number;
+  accountingTreatment?: string;
+  calculationBasis?: string;
+  rate?: number;
+  amount?: number;
+  isVatInclusive?: boolean;
+  includedInInventoryCost?: boolean;
+  payableToVendor?: boolean;
+  costVendor?: { id: number };
+  isEstimated?: boolean;
+  remarks?: string;
 }
 
 export interface PurchaseInvoiceDetailPayload {
@@ -66,6 +85,7 @@ export interface PurchaseInvoiceDetailPayload {
   goodsReceiptDetail?: { id: number };
   quantity?: number;
   unitPrice?: number;
+  discountAmount?: number;
   lineTotal?: number;
   vatRate?: number;
   isVatInclusive?: boolean;
@@ -100,4 +120,5 @@ export interface PurchaseInvoicePayload {
   status?: string;
   remarks?: string;
   details?: PurchaseInvoiceDetailPayload[];
+  costs?: PurchaseInvoiceCostPayload[];
 }

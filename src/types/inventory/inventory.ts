@@ -1,3 +1,5 @@
+import type { PurchaseCostFormData } from "@/utils/purchase-costs";
+
 export interface InventoryListResponse<T> {
   data: T[];
   total: number;
@@ -81,6 +83,7 @@ export interface PurchaseOrderDetailFormData {
   receivedQty: string;
   returnedQty: string;
   unitPrice: string;
+  discountAmount?: string;
   totalPrice: string;
   costs: PurchaseOrderDetailCostFormData[];
 }
@@ -306,11 +309,14 @@ export interface PurchaseOrderFormData {
   orderType: string;
   expectedDeliveryDate: string;
   workflowInstanceId: string;
+  subTotal?: string;
   totalAmount: string;
   taxAmount: string;
   discountAmount: string;
+  netPayableAmount?: string;
   remarks: string;
   details: PurchaseOrderDetailFormData[];
+  costs?: PurchaseCostFormData[];
 }
 
 export interface StockReclassificationData {

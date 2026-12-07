@@ -5,14 +5,19 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, ExternalLink, Package, Save, Send, Undo2, Plus, Trash2 } from "lucide-react";
 import type { InventoryFieldConfig, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
-import { emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, createPurchaseOrderDetailCost, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
+import { emptyPurchaseOrderFormData, inventorySelectOptions, createPurchaseOrderDetail, type PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 import { buildPurchaseOrderPayload, createPurchaseOrder, getPurchaseOrderById, submitPurchaseOrderToWorkflow, updatePurchaseOrder } from "@/services/inventory/purchase-order-service";
 import { getProductById } from "@/services/inventory/product-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
-import { fetchCostHeadOptions } from "@/services/inventory/cost-head-service";
+import { fetchCostHeadOptionsWithMeta } from "@/services/inventory/cost-head-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { fetchLetterOfCreditOptions } from "@/services/inventory/letter-of-credit-service";
+import PurchaseCostsSection from "@/components/inventory/PurchaseCostsSection";
+import {
+  calculatePurchaseDocumentTotals,
+  type CostHeadOptionMeta,
+} from "@/utils/purchase-costs";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -75,7 +80,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     vendors: [] as InventorySelectOption[],
     warehouses: [] as InventorySelectOption[],
     products: [] as InventorySelectOption[],
-    costHeads: [] as InventorySelectOption[],
+    costHeads: [] as CostHeadOptionMeta[],
     letterOfCredits: [] as (InventorySelectOption & { currency?: string; exchangeRate?: string | number; })[],
   });
 
@@ -94,13 +99,14 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
         { key: "poDate", label: "PO Date", type: "date" },
         { key: "vendor", label: "Vendor", type: "select", searchable: true, options: selectOptions.vendors },
         { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
-        { key: "totalAmount", label: "Total Amount", type: "number", readOnly: true },
-        { key: "taxAmount", label: "Tax Amount", type: "number" },
-        { key: "discountAmount", label: "Discount Amount", type: "number" },
+        { key: "subTotal", label: "Subtotal (Excl. VAT)", type: "number", readOnly: true },
+        { key: "discountAmount", label: "Header Discount", type: "number" },
+        { key: "taxAmount", label: "Estimated Tax / VAT", type: "number", readOnly: (formData.costs || []).length > 0 },
+        { key: "totalAmount", label: "Gross Vendor Total", type: "number", readOnly: true },
         { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
       ],
     },
-  ], [selectOptions.vendors, selectOptions.warehouses]);
+  ], [selectOptions.vendors, selectOptions.warehouses, formData.costs]);
 
 
   useEffect(() => {
@@ -111,7 +117,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
         fetchBusinessPartnerOptions("VENDOR"),
         fetchWarehouseOptions(),
         fetchProductOptions(),
-        fetchCostHeadOptions(),
+        fetchCostHeadOptionsWithMeta(),
         fetchLetterOfCreditOptions(),
       ]);
 
@@ -197,34 +203,106 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     };
   }, [id, mode]);
 
-  // Auto-calculation for Line Totals and Grand Total
+  const costSummary = useMemo(() => {
+    const lineNetTotals = (formData.details || []).map((d) => {
+      const qty = parseFloat(d.orderedQty) || 0;
+      const price = parseFloat(d.unitPrice) || 0;
+      const disc = Math.max(0, parseFloat(d.discountAmount || "0") || 0);
+      return Math.max(0, qty * price - disc);
+    });
+    const headerDiscount = Math.max(0, parseFloat(formData.discountAmount || "0") || 0);
+    return calculatePurchaseDocumentTotals(
+      lineNetTotals,
+      headerDiscount,
+      formData.costs || [],
+      selectOptions.costHeads,
+      formData.vendor,
+    );
+  }, [formData.details, formData.discountAmount, formData.costs, selectOptions.costHeads, formData.vendor]);
+
+  // Auto-calculation for Line Totals, Estimated Costs & Taxes, and Grand Total
   useEffect(() => {
     setFormData((prev) => {
-      let subTotal = 0;
-
       const newDetails = prev.details.map((detail) => {
         const unitPrice = parseFloat(detail.unitPrice) || 0;
         const qty = parseFloat(detail.orderedQty) || 0;
-        const lineTotal = unitPrice * qty;
-        subTotal += lineTotal;
-
+        const lineDisc = Math.max(0, parseFloat(detail.discountAmount || "0") || 0);
+        const lineTotal = Math.max(0, unitPrice * qty - lineDisc);
         return { ...detail, totalPrice: lineTotal.toFixed(2) };
       });
 
-      const taxAmount = parseFloat(prev.taxAmount) || 0;
-      const discountAmount = parseFloat(prev.discountAmount) || 0;
-      const newTotalStr = (subTotal + taxAmount - discountAmount).toFixed(2);
+      const lineNetTotals = newDetails.map((d) => parseFloat(d.totalPrice) || 0);
+      const headerDiscount = Math.max(0, parseFloat(prev.discountAmount || "0") || 0);
+      const hasCosts = (prev.costs || []).length > 0;
 
-      if (prev.totalAmount !== newTotalStr || JSON.stringify(prev.details) !== JSON.stringify(newDetails)) {
+      if (hasCosts) {
+        const calc = calculatePurchaseDocumentTotals(
+          lineNetTotals,
+          headerDiscount,
+          prev.costs || [],
+          selectOptions.costHeads,
+          prev.vendor,
+        );
+        const nextSubTotal = calc.goodsVatExclusiveBase.toFixed(2);
+        const nextTax = calc.totalVat.toFixed(2);
+        const nextTotal = calc.totalAmount.toFixed(2);
+        const nextNetPayable = calc.netPayableAmount.toFixed(2);
+
+        if (
+          prev.subTotal !== nextSubTotal ||
+          prev.taxAmount !== nextTax ||
+          prev.totalAmount !== nextTotal ||
+          prev.netPayableAmount !== nextNetPayable ||
+          JSON.stringify(prev.details) !== JSON.stringify(newDetails) ||
+          JSON.stringify(prev.costs || []) !== JSON.stringify(calc.computedCosts)
+        ) {
+          return {
+            ...prev,
+            details: newDetails,
+            costs: calc.computedCosts,
+            subTotal: nextSubTotal,
+            taxAmount: nextTax,
+            totalAmount: nextTotal,
+            netPayableAmount: nextNetPayable,
+          };
+        }
+        return prev;
+      }
+
+      const rawSub = Math.max(0, lineNetTotals.reduce((a, b) => a + b, 0) - headerDiscount);
+      const manualTax = parseFloat(prev.taxAmount) || 0;
+      const nextSubTotal = rawSub.toFixed(2);
+      const nextTotal = (rawSub + manualTax).toFixed(2);
+
+      if (
+        prev.subTotal !== nextSubTotal ||
+        prev.totalAmount !== nextTotal ||
+        prev.netPayableAmount !== nextTotal ||
+        JSON.stringify(prev.details) !== JSON.stringify(newDetails)
+      ) {
         return {
           ...prev,
           details: newDetails,
-          totalAmount: newTotalStr,
+          subTotal: nextSubTotal,
+          totalAmount: nextTotal,
+          netPayableAmount: nextTotal,
         };
       }
       return prev;
     });
-  }, [formData.details, formData.taxAmount, formData.discountAmount]);
+  }, [formData.details, formData.costs, formData.taxAmount, formData.discountAmount, formData.vendor, selectOptions.costHeads]);
+
+  const lineLabelOptions = useMemo(
+    () =>
+      (formData.details || []).map((d, index) => {
+        const prod = selectOptions.products.find((p) => String(p.value) === String(d.product));
+        return {
+          index,
+          label: prod?.label || (d.product ? `Product #${d.product}` : "Unselected item"),
+        };
+      }),
+    [formData.details, selectOptions.products],
+  );
 
   const updateForm = <K extends keyof PurchaseOrderFormDataExtended>(key: K, value: PurchaseOrderFormDataExtended[K]) => {
     setFormData((previous) => {
@@ -483,8 +561,20 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
             details={formData.details}
             disabled={isViewMode || saving}
             productOptions={selectOptions.products}
-            costHeadOptions={selectOptions.costHeads}
             onChange={(details) => updateForm("details", details)}
+          />
+
+          <PurchaseCostsSection
+            title="Estimated Costs & Taxes"
+            modeBadge="ESTIMATED"
+            costs={formData.costs || []}
+            costHeadOptions={selectOptions.costHeads}
+            vendorOptions={selectOptions.vendors}
+            mainVendorId={formData.vendor}
+            lineOptions={lineLabelOptions}
+            summary={costSummary}
+            disabled={isViewMode || saving}
+            onChange={(costs) => updateForm("costs", costs)}
           />
         </div>
 
@@ -550,6 +640,36 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
                     <ExternalLink size={12} />
                   </button>
                 )}
+              </div>
+
+              <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4 space-y-2">
+                <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Estimated Cost Breakdown</p>
+                <div className="flex justify-between text-xs"><span className="text-slate-500">Goods Net Base</span><span className="font-mono font-semibold text-slate-800">৳ {costSummary.goodsVatExclusiveBase.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                {costSummary.inventoryCostTotal > 0 && (
+                  <div className="flex justify-between text-xs"><span className="text-slate-500">Inventory Costs</span><span className="font-mono font-semibold text-blue-700">৳ {costSummary.inventoryCostTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                )}
+                {costSummary.directExpenseTotal > 0 && (
+                  <div className="flex justify-between text-xs"><span className="text-slate-500">Direct Expenses</span><span className="font-mono font-semibold text-slate-700">৳ {costSummary.directExpenseTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                )}
+                {costSummary.recoverableVat > 0 && (
+                  <div className="flex justify-between text-xs"><span className="text-slate-500">Recoverable VAT</span><span className="font-mono font-semibold text-emerald-700">৳ {costSummary.recoverableVat.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                )}
+                {costSummary.nonRecoverableTax > 0 && (
+                  <div className="flex justify-between text-xs"><span className="text-slate-500">Non-Recoverable Tax</span><span className="font-mono font-semibold text-amber-700">৳ {costSummary.nonRecoverableTax.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                )}
+                {costSummary.otherVendorPayableTotal > 0 && (
+                  <div className="flex justify-between text-xs"><span className="text-violet-700">Other Vendor Payable</span><span className="font-mono font-semibold text-violet-700">৳ {costSummary.otherVendorPayableTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                )}
+                {costSummary.thirdPartyPayableTotal > 0 && (
+                  <div className="flex justify-between text-xs"><span className="text-slate-500">3rd-Party Payable</span><span className="font-mono font-semibold text-slate-600">৳ {costSummary.thirdPartyPayableTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                )}
+                {costSummary.withholdingTotal > 0 && (
+                  <div className="flex justify-between text-xs"><span className="text-rose-600">Est. VDS / TDS (-)</span><span className="font-mono font-semibold text-rose-600">- ৳ {costSummary.withholdingTotal.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span></div>
+                )}
+                <div className="flex justify-between border-t border-slate-200 pt-2 text-xs font-bold">
+                  <span className="text-slate-700">Est. Net Payable</span>
+                  <span className="font-mono text-indigo-700">৳ {Number(formData.netPayableAmount || formData.totalAmount || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>
+                </div>
               </div>
             </div>
           </div>
@@ -704,7 +824,6 @@ function PurchaseOrderDetailsSection({
   setVariantsMap,
   disabled,
   productOptions,
-  costHeadOptions,
   onChange,
 }: {
   details: PurchaseOrderDetailFormData[];
@@ -712,7 +831,6 @@ function PurchaseOrderDetailsSection({
   setVariantsMap: React.Dispatch<React.SetStateAction<Record<string, InventorySelectOption[]>>>;
   disabled: boolean;
   productOptions: InventorySelectOption[];
-  costHeadOptions: InventorySelectOption[];
   onChange: (details: PurchaseOrderDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createPurchaseOrderDetail(Date.now())]);
@@ -783,104 +901,17 @@ function PurchaseOrderDetailsSection({
               disabled={disabled} onChange={(value) => updateDetail(index, { unitPrice: value })}
             />
             <SmallInput
-              label="Total Price" value={detail.totalPrice} readOnly={true}
+              label="Line Discount" value={detail.discountAmount || "0"}
+              disabled={disabled} onChange={(value) => updateDetail(index, { discountAmount: value })}
+            />
+            <SmallInput
+              label="Line Total" value={detail.totalPrice} readOnly={true}
               disabled={disabled} onChange={(value) => updateDetail(index, { totalPrice: value })}
             />
           </div>
-          <PurchaseOrderCosts costs={detail.costs} disabled={disabled} costHeadOptions={costHeadOptions} onChange={(costs) => updateDetail(index, { costs })} />
         </div>
       ))}
     </DynamicCard>
-  );
-}
-
-function PurchaseOrderCosts({
-  costs,
-  disabled,
-  costHeadOptions,
-  onChange,
-}: {
-  costs: PurchaseOrderDetailFormData["costs"];
-  disabled: boolean;
-  costHeadOptions: InventorySelectOption[];
-  onChange: (costs: PurchaseOrderDetailFormData["costs"]) => void;
-}) {
-  const addCost = () => onChange([...costs, createPurchaseOrderDetailCost(Date.now())]);
-  const updateCost = (index: number, patch: Partial<PurchaseOrderDetailFormData["costs"][number]>) => {
-    onChange(costs.map((cost, current) => (current === index ? { ...cost, ...patch } : cost)));
-  };
-  const removeCost = (index: number) => {
-    onChange(costs.filter((_, current) => current !== index));
-  };
-
-  return (
-    <div className="mt-5 rounded-2xl border border-blue-100 bg-white p-4">
-      <div className="mb-4 flex items-center justify-between border-b border-slate-50 pb-3">
-        <div>
-          <h5 className="text-[11px] font-black uppercase tracking-widest text-slate-600">Detail Costs</h5>
-          <p className="mt-0.5 text-[11px] text-slate-400">Add or remove cost rows for this purchase order line.</p>
-        </div>
-        {!disabled && (
-          <button
-            type="button"
-            onClick={addCost}
-            className="flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-xs font-bold uppercase text-accent-blue transition-colors hover:bg-blue-100 hover:cursor-pointer"
-          >
-            <Plus size={14} /> Add Cost
-          </button>
-        )}
-      </div>
-
-      {costs.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/50 px-4 py-6 text-center text-xs font-medium text-slate-400">
-          No cost rows added for this detail line.
-        </div>
-      ) : (
-        <div className="space-y-3">
-          {costs.map((cost, index) => (
-            <div
-              key={cost.id}
-              className="grid grid-cols-1 items-end gap-3 rounded-xl border border-slate-100 bg-slate-50/40 p-3 md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
-            >
-              <SmallSelect
-                label="Cost Head"
-                value={cost.costHead}
-                options={costHeadOptions}
-                disabled={disabled}
-                onChange={(value) => updateCost(index, { costHead: value })}
-              />
-              <SmallInput
-                label="Amount"
-                value={cost.amount}
-                disabled={disabled}
-                onChange={(value) => updateCost(index, { amount: value })}
-              />
-              <label className="flex min-h-[38px] items-center justify-between rounded-xl border border-slate-100 bg-white px-3 py-2">
-                <span className="text-xs font-bold text-slate-600">Inventory Cost</span>
-                <input
-                  type="checkbox"
-                  disabled={disabled}
-                  checked={cost.includedInInventoryCost}
-                  onChange={(event) => updateCost(index, { includedInInventoryCost: event.target.checked })}
-                  className="h-4 w-4 accent-accent-blue disabled:cursor-not-allowed"
-                />
-              </label>
-              {!disabled && (
-                <button
-                  type="button"
-                  onClick={() => removeCost(index)}
-                  aria-label={`Delete cost row ${index + 1}`}
-                  title="Delete cost row"
-                  className="erp-delete-icon-button"
-                >
-                  <Trash2 size={16} />
-                </button>
-              )}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }
 

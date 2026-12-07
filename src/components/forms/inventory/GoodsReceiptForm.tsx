@@ -14,6 +14,7 @@ import { createBatch, fetchBatches, updateBatch } from "@/services/inventory/bat
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
 import { fetchPurchaseOrderOptions, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
+import { resolveNetGrnUnitCostFromPo } from "@/utils/purchase-costs";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 
 type GoodsReceiptFormProps = {
@@ -252,6 +253,8 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
           const effectiveReceived = Math.max(poReceivedQty, grnReceivedQty);
           const remainingQty = Math.max(orderedQty - effectiveReceived, 0);
 
+          const netUnitCost = resolveNetGrnUnitCostFromPo(poData.details, poData.costs, index);
+
           return {
             id: Date.now() + index,
             productId: prodId,
@@ -259,7 +262,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
             variant: detail.variant || detail.variantId || "",
             productName: "",
             quantity: remainingQty.toString(),
-            unitCost: detail.unitPrice || "0",
+            unitCost: netUnitCost > 0 ? netUnitCost.toFixed(2) : detail.unitPrice || "0",
             batchNo: "",
             manufactureDate: "",
             expiryDate: "",

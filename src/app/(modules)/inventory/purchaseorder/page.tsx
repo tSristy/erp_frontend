@@ -342,7 +342,7 @@ export default function PurchaseOrderPage() {
         open={bulkUploadOpen}
         onClose={() => setBulkUploadOpen(false)}
         title="Bulk Upload Purchase Orders + GRNs"
-        description="Creates APPROVED Purchase Orders (bypassing workflow) and linked DRAFT GRNs in one step. Supports serial and non-serial products."
+        description="Creates APPROVED Purchase Orders (bypassing workflow) and linked DRAFT GRNs at net unit cost (after line discount). Supports serial and non-serial products."
         identifierLabel="PO Group"
         createdDocumentLabel="PO No"
         secondaryDocumentLabel="GRN No (Draft)"
@@ -353,6 +353,7 @@ export default function PurchaseOrderPage() {
           { name: "productSku", required: true },
           { name: "quantity", required: true },
           { name: "unitPrice", required: true },
+          { name: "lineDiscount" },
           { name: "serialNumbers" },
           { name: "variantSku" },
           { name: "poDate" },

@@ -10,7 +10,14 @@ import { buildPurchaseInvoicePayload, createPurchaseInvoice, emptyPurchaseInvoic
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchGoodsReceiptOptions, getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrderOptions } from "@/services/inventory/purchase-order-service";
+import { fetchCostHeadOptionsWithMeta } from "@/services/inventory/cost-head-service";
 import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
+import PurchaseCostsSection from "@/components/inventory/PurchaseCostsSection";
+import {
+  calculatePurchaseDocumentTotals,
+  type CostHeadOptionMeta,
+  type PurchaseCostFormData,
+} from "@/utils/purchase-costs";
 
 type ManageMode = "create" | "edit" | "view";
 type PurchaseInvoiceFormProps = { mode?: ManageMode; id?: string | null; };
@@ -65,11 +72,18 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
   const [saving, setSaving] = useState(false);
   const [isPosting, setIsPosting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
-  const [selectOptions, setSelectOptions] = useState<Record<"vendors" | "purchaseOrders" | "goodsReceipts" | "products", InventorySelectOption[]>>({
+  const [selectOptions, setSelectOptions] = useState<{
+    vendors: InventorySelectOption[];
+    purchaseOrders: InventorySelectOption[];
+    goodsReceipts: InventorySelectOption[];
+    products: InventorySelectOption[];
+    costHeads: CostHeadOptionMeta[];
+  }>({
     vendors: [],
     purchaseOrders: [],
     goodsReceipts: [],
     products: [],
+    costHeads: [],
   });
   const [variantsMap, setVariantsMap] = useState<Record<string, { value: string; label: string; }[]>>({});
 
@@ -77,11 +91,12 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
     let cancelled = false;
 
     async function loadSelectOptions() {
-      const [vendors, purchaseOrders, goodsReceipts, products] = await Promise.allSettled([
+      const [vendors, purchaseOrders, goodsReceipts, products, costHeads] = await Promise.allSettled([
         fetchBusinessPartnerOptions(),
         fetchPurchaseOrderOptions({ excludeDraft: true }),
         fetchGoodsReceiptOptions({ uninvoiced: true }),
-        import("@/services/inventory/product-service").then(m => m.fetchProductOptions())
+        fetchProductOptions(),
+        fetchCostHeadOptionsWithMeta(),
       ]);
 
       if (cancelled) return;
@@ -91,6 +106,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
         purchaseOrders: purchaseOrders.status === "fulfilled" ? purchaseOrders.value : previous.purchaseOrders,
         goodsReceipts: goodsReceipts.status === "fulfilled" ? goodsReceipts.value : previous.goodsReceipts,
         products: products.status === "fulfilled" ? products.value : previous.products,
+        costHeads: costHeads.status === "fulfilled" ? costHeads.value : previous.costHeads,
       }));
     }
 
@@ -244,6 +260,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
       );
 
       const poDetailsByPoId: Record<string, any[]> = {};
+      const poCostsByPoId: Record<string, PurchaseCostFormData[]> = {};
       if (poIdsToFetch.length > 0) {
         try {
           const { getPurchaseOrderById } = await import("@/services/inventory/purchase-order-service");
@@ -251,6 +268,7 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
             poIdsToFetch.map(async (poId) => {
               const poData = await getPurchaseOrderById(poId);
               poDetailsByPoId[poId] = poData?.details || [];
+              poCostsByPoId[poId] = poData?.costs || [];
             }),
           );
         } catch (e) {
@@ -261,11 +279,18 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
       const newLines: import("@/types/inventory/purchase-invoice").PurchaseInvoiceDetailFormData[] = [];
       let inferredVendorId = "";
       let inferredPoId = "";
+      let inheritedPoCosts: PurchaseCostFormData[] = [];
 
       grnResults.forEach(({ grnId, selectedOpt, grnData }, grnIdx) => {
         const resolvedGrnNo = grnData.grnNo || selectedOpt?.label || `GRN #${grnId}`;
         const poId = grnData.purchaseOrderId || selectedOpt?.purchaseOrderId || "";
         const poDetails = poId ? poDetailsByPoId[poId] || [] : [];
+        if (inheritedPoCosts.length === 0 && poId && poCostsByPoId[poId]?.length) {
+          inheritedPoCosts = poCostsByPoId[poId].map((c, idx) => ({
+            ...c,
+            id: `po-cost-${Date.now()}-${idx}`,
+          }));
+        }
 
         if (!inferredVendorId && (grnData.vendorId || selectedOpt?.vendorId)) {
           inferredVendorId = String(grnData.vendorId || selectedOpt?.vendorId);
@@ -279,10 +304,12 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
           const poMatch = poDetails.find(
             (p: any) => String(p.product ?? p.productId) === String(detail.productId),
           );
-          const unitPrice =
-            detail.unitCost && Number.parseFloat(detail.unitCost) > 0
-              ? detail.unitCost
-              : String(poMatch?.unitPrice || detail.unitCost || "0");
+          const hasGrnUnitCost = Boolean(detail.unitCost && Number.parseFloat(detail.unitCost) > 0);
+          const unitPrice = hasGrnUnitCost
+            ? detail.unitCost
+            : String(poMatch?.unitPrice || detail.unitCost || "0");
+          // GRN unitCost is already net of line discount; only carry PO line discount if falling back to raw PO unitPrice
+          const discountAmount = hasGrnUnitCost ? "0" : String(poMatch?.discountAmount || "0");
           const rawVariant =
             detail.variant ||
             detail.variantId ||
@@ -290,6 +317,11 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
             poMatch?.variantId ||
             "";
           const variantId = rawVariant ? String(rawVariant) : "";
+          const lineNet = Math.max(
+            0,
+            (Number.parseFloat(quantity) || 0) * (Number.parseFloat(unitPrice) || 0) -
+              (Number.parseFloat(discountAmount) || 0),
+          );
 
           newLines.push({
             id: `${grnId}-${detail.id || lineIdx}-${Date.now() + grnIdx * 100 + lineIdx}`,
@@ -298,10 +330,8 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
             variantId,
             quantity,
             unitPrice,
-            lineTotal: (
-              (Number.parseFloat(quantity) || 0) *
-              (Number.parseFloat(unitPrice) || 0)
-            ).toFixed(2),
+            discountAmount,
+            lineTotal: lineNet.toFixed(2),
             goodsReceiptId: grnId,
             goodsReceiptDetailId: detail.id ? String(detail.id) : undefined,
             grnNo: resolvedGrnNo,
@@ -330,6 +360,10 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
           goodsReceiptId: updatedGrnIds[0] || "",
           goodsReceiptIds: updatedGrnIds,
           details: [...existingLines, ...newLines],
+          costs:
+            (previous.costs || []).length > 0
+              ? previous.costs
+              : inheritedPoCosts,
         };
       });
     } catch (error) {
@@ -392,7 +426,13 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
         const details = (poData.details || []).map((detail: any, index: number) => {
           const quantity = String(detail.orderedQty || "0");
           const unitPrice = String(detail.unitPrice || "0");
+          const discountAmount = String(detail.discountAmount || "0");
           const variantId = String(detail.variant || detail.variantId || "");
+          const lineNet = Math.max(
+            0,
+            (Number.parseFloat(quantity) || 0) * (Number.parseFloat(unitPrice) || 0) -
+              (Number.parseFloat(discountAmount) || 0),
+          );
 
           return {
             id: Date.now() + index,
@@ -401,12 +441,15 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
             variantId: variantId,
             quantity,
             unitPrice,
-            lineTotal: (
-              (Number.parseFloat(quantity) || 0) *
-              (Number.parseFloat(unitPrice) || 0)
-            ).toFixed(2),
+            discountAmount,
+            lineTotal: lineNet.toFixed(2),
           };
         });
+
+        const inheritedCosts: PurchaseCostFormData[] = (poData.costs || []).map((c, idx) => ({
+          ...c,
+          id: `po-cost-${Date.now()}-${idx}`,
+        }));
 
         const productIds = details.map((d: any) => String(d.product)).filter(Boolean);
         await loadVariantsForProducts(productIds);
@@ -416,7 +459,9 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
         setFormData((previous) => ({
           ...previous,
           vendorId: previous.vendorId || (poData.vendor ? String(poData.vendor) : ""),
+          discountAmount: previous.discountAmount && Number(previous.discountAmount) > 0 ? previous.discountAmount : String(poData.discountAmount || "0"),
           details,
+          costs: (previous.costs || []).length > 0 ? previous.costs : inheritedCosts,
         }));
       } catch (error) {
         console.error("Failed to load Purchase Order details:", error);
@@ -430,53 +475,116 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
     };
   }, [selectedGrnIds.length, formData.purchaseOrderId, isEditMode, isViewMode]);
 
+  const costSummary = useMemo(() => {
+    const lineNetTotals = (formData.details || []).map((d) => {
+      const q = parseFloat(d.quantity) || 0;
+      const p = parseFloat(d.unitPrice) || 0;
+      const disc = Math.max(0, parseFloat(d.discountAmount || "0") || 0);
+      return Math.max(0, q * p - disc);
+    });
+    const headerDiscount = Math.max(0, parseFloat(formData.discountAmount || "0") || 0);
+    return calculatePurchaseDocumentTotals(
+      lineNetTotals,
+      headerDiscount,
+      formData.costs || [],
+      selectOptions.costHeads,
+      formData.vendorId,
+    );
+  }, [formData.details, formData.discountAmount, formData.costs, selectOptions.costHeads, formData.vendorId]);
+
   useEffect(() => {
     setFormData((prev) => {
-      let subTotal = 0;
-      let calculatedVatTotal = 0;
-      prev.details.forEach((detail) => {
-        const lineTotal = parseFloat(detail.lineTotal) || 0;
-        subTotal += lineTotal;
-        const vatRate = parseFloat(detail.vatRate || "0") || 0;
-        if (vatRate > 0) {
-          if (detail.isVatInclusive) {
-            calculatedVatTotal += lineTotal - (lineTotal / (1 + vatRate / 100));
-          } else {
-            calculatedVatTotal += (lineTotal * vatRate) / 100;
-          }
-        }
+      const newDetails = prev.details.map((detail) => {
+        const q = parseFloat(detail.quantity) || 0;
+        const p = parseFloat(detail.unitPrice) || 0;
+        const disc = Math.max(0, parseFloat(detail.discountAmount || "0") || 0);
+        const lineTotal = Math.max(0, q * p - disc);
+        return { ...detail, lineTotal: lineTotal.toFixed(2) };
       });
-      const manualTax = parseFloat(prev.taxAmount) || 0;
-      const vatTotal = calculatedVatTotal > 0 ? calculatedVatTotal : manualTax;
-      const discountAmount = parseFloat(prev.discountAmount) || 0;
-      const totalAmount = Math.max(0, subTotal + (calculatedVatTotal > 0 ? calculatedVatTotal : manualTax) - discountAmount);
 
-      const vdsRate = parseFloat(prev.vdsRate || "0") || 0;
-      let vdsAmount = parseFloat(prev.vdsAmount || "0") || 0;
-      if (vdsRate > 0) {
-        vdsAmount = (vatTotal * vdsRate) / 100;
+      const lineNetTotals = newDetails.map((d) => parseFloat(d.lineTotal) || 0);
+      const headerDiscount = Math.max(0, parseFloat(prev.discountAmount || "0") || 0);
+      const hasCosts = (prev.costs || []).length > 0;
+
+      if (hasCosts) {
+        const calc = calculatePurchaseDocumentTotals(
+          lineNetTotals,
+          headerDiscount,
+          prev.costs || [],
+          selectOptions.costHeads,
+          prev.vendorId,
+        );
+        const nextSubTotal = calc.goodsVatExclusiveBase.toFixed(2);
+        const nextVat = calc.totalVat.toFixed(2);
+        const nextTotal = calc.totalAmount.toFixed(2);
+        const nextVds = calc.vdsAmount.toFixed(2);
+        const nextTds = calc.tdsAmount.toFixed(2);
+        const nextNetPayable = calc.netPayableAmount.toFixed(2);
+
+        if (
+          prev.subTotal !== nextSubTotal ||
+          prev.vatTotal !== nextVat ||
+          prev.totalAmount !== nextTotal ||
+          prev.vdsAmount !== nextVds ||
+          prev.tdsAmount !== nextTds ||
+          prev.netPayableAmount !== nextNetPayable ||
+          JSON.stringify(prev.details) !== JSON.stringify(newDetails) ||
+          JSON.stringify(prev.costs || []) !== JSON.stringify(calc.computedCosts)
+        ) {
+          return {
+            ...prev,
+            details: newDetails,
+            costs: calc.computedCosts,
+            subTotal: nextSubTotal,
+            vatTotal: nextVat,
+            taxAmount: nextVat,
+            totalAmount: nextTotal,
+            vdsAmount: nextVds,
+            tdsAmount: nextTds,
+            netPayableAmount: nextNetPayable,
+          };
+        }
+        return prev;
       }
 
-      const tdsRate = parseFloat(prev.tdsRate || "0") || 0;
-      let tdsAmount = parseFloat(prev.tdsAmount || "0") || 0;
-      if (tdsRate > 0) {
-        tdsAmount = (subTotal * tdsRate) / 100;
+      const rawSub = Math.max(0, lineNetTotals.reduce((a, b) => a + b, 0) - headerDiscount);
+      const nextSubTotal = rawSub.toFixed(2);
+      if (
+        prev.subTotal !== nextSubTotal ||
+        prev.totalAmount !== nextSubTotal ||
+        prev.netPayableAmount !== nextSubTotal ||
+        prev.vatTotal !== "0.00" ||
+        prev.vdsAmount !== "0.00" ||
+        prev.tdsAmount !== "0.00" ||
+        JSON.stringify(prev.details) !== JSON.stringify(newDetails)
+      ) {
+        return {
+          ...prev,
+          details: newDetails,
+          subTotal: nextSubTotal,
+          vatTotal: "0.00",
+          taxAmount: "0.00",
+          totalAmount: nextSubTotal,
+          vdsAmount: "0.00",
+          tdsAmount: "0.00",
+          netPayableAmount: nextSubTotal,
+        };
       }
-
-      const netPayable = Math.max(0, totalAmount - vdsAmount - tdsAmount);
-
-      return {
-        ...prev,
-        subTotal: subTotal.toFixed(2),
-        vatTotal: vatTotal.toFixed(2),
-        taxAmount: vatTotal.toFixed(2),
-        totalAmount: totalAmount.toFixed(2),
-        vdsAmount: vdsAmount.toFixed(2),
-        tdsAmount: tdsAmount.toFixed(2),
-        netPayableAmount: netPayable.toFixed(2),
-      };
+      return prev;
     });
-  }, [formData.details, formData.taxAmount, formData.discountAmount, formData.vdsRate, formData.tdsRate]);
+  }, [formData.details, formData.costs, formData.discountAmount, formData.vendorId, selectOptions.costHeads]);
+
+  const lineLabelOptions = useMemo(
+    () =>
+      (formData.details || []).map((d, index) => {
+        const prod = selectOptions.products.find((p) => String(p.value) === String(d.product));
+        return {
+          index,
+          label: prod?.label || (d.product ? `Product #${d.product}` : "Unselected item"),
+        };
+      }),
+    [formData.details, selectOptions.products],
+  );
 
   const normalizedStatus = String(formData.status || "DRAFT").toUpperCase();
   const isDraft = normalizedStatus === "DRAFT";
@@ -534,22 +642,19 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
         { key: "purchaseOrderId", label: "Purchase Order", type: "select", searchable: true, options: selectOptions.purchaseOrders, colSpan: "half" },
         { key: "mushak63No", label: "Vendor Mushak-6.3 No.", type: "text", placeholder: "e.g. M6.3-10293", colSpan: "half" },
         { key: "mushak63Date", label: "Mushak-6.3 Date", type: "date", colSpan: "half" },
-        { key: "subTotal", label: "Subtotal (Base Value)", type: "number", colSpan: "half", readOnly: true },
-        { key: "vatTotal", label: "VAT Total (মূসক)", type: "number", colSpan: "half" },
-        { key: "discountAmount", label: "Discount Amount", type: "number", colSpan: "half" },
-        { key: "totalAmount", label: "Gross Total Amount", type: "number", colSpan: "half", readOnly: true },
+        { key: "subTotal", label: "Subtotal (Excl. VAT Base)", type: "number", colSpan: "half", readOnly: true },
+        { key: "discountAmount", label: "Header Discount", type: "number", colSpan: "half" },
+        { key: "vatTotal", label: "Actual VAT Total (মূসক)", type: "number", colSpan: "half", readOnly: true },
+        { key: "totalAmount", label: "Gross Vendor Total", type: "number", colSpan: "half", readOnly: true },
         { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
       ],
     },
     {
-      title: "Govt. Withholding (VDS & TDS under BD Law)",
-      description: "Deductions withheld at source to be deposited to Govt Treasury via e-Challan.",
+      title: "Statutory Certificates & References (BD Law)",
+      description: "Mushak-6.6 / VDS / TDS certificate references. Actual VAT, VDS, TDS & landed costs are configured in the Actual Costs & Taxes section below.",
       fields: [
-        { key: "vdsRate", label: "VDS Rate (%)", type: "number", placeholder: "e.g. 100 for full VAT or 7.5", colSpan: "half" },
-        { key: "vdsAmount", label: "VDS Amount Withheld", type: "number", placeholder: "0.00", colSpan: "half" },
-        { key: "tdsRate", label: "TDS Rate (%) [Sec 89 / 52]", type: "number", placeholder: "e.g. 3 or 5", colSpan: "half" },
-        { key: "tdsAmount", label: "TDS Amount Withheld", type: "number", placeholder: "0.00", colSpan: "half" },
-        { key: "vdsCertificateNo", label: "Mushak-6.6 Certificate No.", type: "text", placeholder: "Generated or serial", colSpan: "half" },
+        { key: "vdsCertificateNo", label: "Mushak-6.6 / VDS Certificate No.", type: "text", placeholder: "Generated or serial", colSpan: "half" },
+        { key: "vdsCertificateDate", label: "VDS Certificate Date", type: "date", colSpan: "half" },
         { key: "tdsCertificateNo", label: "TDS Certificate / Challan Ref", type: "text", placeholder: "Tax Challan No.", colSpan: "half" },
         { key: "netPayableAmount", label: "Net Payable to Vendor", type: "number", readOnly: true, colSpan: "half" },
       ],
@@ -766,6 +871,19 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
             goodsReceiptOptions={selectOptions.goodsReceipts}
             onChange={(details) => updateForm("details", details)}
           />
+
+          <PurchaseCostsSection
+            title="Actual Costs & Taxes"
+            modeBadge="ACTUAL"
+            costs={formData.costs || []}
+            costHeadOptions={selectOptions.costHeads}
+            vendorOptions={selectOptions.vendors}
+            mainVendorId={formData.vendorId}
+            lineOptions={lineLabelOptions}
+            summary={costSummary}
+            disabled={isViewMode || saving}
+            onChange={(costs) => updateForm("costs", costs)}
+          />
         </div>
         <div className="space-y-6 lg:col-span-4">
           <div className="rounded-2xl border border-slate-100 bg-white p-6 shadow-sm shadow-slate-100/50">
@@ -793,21 +911,66 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
               <SummaryItem label="Invoice Source" value={invoiceSourceLabel} />
               <SummaryItem label="Total Quantity" value={totalQuantity.toLocaleString()} />
               <SummaryItem
-                label="Subtotal (Base)"
+                label="Subtotal (Excl. VAT Base)"
                 value={`৳ ${Number(formData.subTotal || 0).toLocaleString(undefined, {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}`}
               />
+              {costSummary.inventoryCostTotal > 0 && (
+                <SummaryItem
+                  label="Actual Inventory Costs"
+                  value={`৳ ${costSummary.inventoryCostTotal.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`}
+                />
+              )}
+              {costSummary.directExpenseTotal > 0 && (
+                <SummaryItem
+                  label="Direct Expenses"
+                  value={`৳ ${costSummary.directExpenseTotal.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`}
+                />
+              )}
               <SummaryItem
-                label="VAT Total (মূসক)"
-                value={`৳ ${Number(formData.vatTotal || 0).toLocaleString(undefined, {
+                label="Recoverable VAT (মূসক)"
+                value={`৳ ${costSummary.recoverableVat.toLocaleString(undefined, {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
                 })}`}
               />
+              {costSummary.nonRecoverableTax > 0 && (
+                <SummaryItem
+                  label="Non-Recoverable Tax"
+                  value={`৳ ${costSummary.nonRecoverableTax.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`}
+                />
+              )}
+              {costSummary.otherVendorPayableTotal > 0 && (
+                <SummaryItem
+                  label="Other Vendor Payable (Auto-Bill on Post)"
+                  value={`৳ ${costSummary.otherVendorPayableTotal.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`}
+                />
+              )}
+              {costSummary.thirdPartyPayableTotal > 0 && (
+                <SummaryItem
+                  label="3rd-Party Payable (Non-Vendor)"
+                  value={`৳ ${costSummary.thirdPartyPayableTotal.toLocaleString(undefined, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}`}
+                />
+              )}
               <SummaryItem
-                label="Gross Total"
+                label="Gross Vendor Total"
                 value={`৳ ${Number(formData.totalAmount || 0).toLocaleString(undefined, {
                   minimumFractionDigits: 2,
                   maximumFractionDigits: 2,
@@ -933,7 +1096,7 @@ function PurchaseInvoiceDetailsSection({
   onChange: (details: import("@/types/inventory/purchase-invoice").PurchaseInvoiceDetailFormData[]) => void;
 }) {
   // Keep detail creation local so the form stays synchronous and predictable.
-  const createDetail = () => ({ id: Date.now(), product: "", variant: "", variantId: "", quantity: "", unitPrice: "", lineTotal: "", vatRate: "0", isVatInclusive: false, vatTotal: "0" });
+  const createDetail = () => ({ id: Date.now(), product: "", variant: "", variantId: "", quantity: "", unitPrice: "", discountAmount: "0", lineTotal: "" });
   const handleAddDetail = () => onChange([...details, createDetail()]);
 
   const updateDetail = async (index: number, patch: Partial<import("@/types/inventory/purchase-invoice").PurchaseInvoiceDetailFormData>) => {
@@ -951,12 +1114,6 @@ function PurchaseInvoiceDetailsSection({
           updatedDetails[index].variant = "";
           updatedDetails[index].variantId = "";
         }
-        if (prod.vatRate !== undefined) {
-          updatedDetails[index].vatRate = String(prod.vatRate || 0);
-        }
-        if (prod.isVatInclusive !== undefined) {
-          updatedDetails[index].isVatInclusive = Boolean(prod.isVatInclusive);
-        }
       } catch (e) {
         console.error("Failed to load product variants", e);
       }
@@ -966,22 +1123,13 @@ function PurchaseInvoiceDetailsSection({
       updatedDetails[index].variant = patch.variantId;
     }
 
-    // Recalculate line total and VAT
-    if (patch.quantity !== undefined || patch.unitPrice !== undefined || patch.vatRate !== undefined || patch.isVatInclusive !== undefined || patch.product) {
+    // Recalculate net line total (qty * unitPrice - lineDiscount)
+    if (patch.quantity !== undefined || patch.unitPrice !== undefined || patch.discountAmount !== undefined || patch.product) {
       const q = parseFloat(updatedDetails[index].quantity) || 0;
       const p = parseFloat(updatedDetails[index].unitPrice) || 0;
-      const lineTotal = q * p;
+      const disc = Math.max(0, parseFloat(updatedDetails[index].discountAmount || "0") || 0);
+      const lineTotal = Math.max(0, q * p - disc);
       updatedDetails[index].lineTotal = lineTotal.toFixed(2);
-      const vr = parseFloat(updatedDetails[index].vatRate || "0") || 0;
-      if (vr > 0) {
-        if (updatedDetails[index].isVatInclusive) {
-          updatedDetails[index].vatTotal = (lineTotal - (lineTotal / (1 + vr / 100))).toFixed(2);
-        } else {
-          updatedDetails[index].vatTotal = ((lineTotal * vr) / 100).toFixed(2);
-        }
-      } else {
-        updatedDetails[index].vatTotal = "0.00";
-      }
     }
 
     onChange(updatedDetails);
@@ -1032,7 +1180,7 @@ function PurchaseInvoiceDetailsSection({
                   </button>
                 )}
               </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-7">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-6">
                 <div className="lg:col-span-2">
                   <SmallSelect
                     label="Product" value={detail.product}
@@ -1058,24 +1206,8 @@ function PurchaseInvoiceDetailsSection({
                   disabled={disabled} onChange={(value) => updateDetail(index, { unitPrice: value })}
                 />
                 <SmallInput
-                  label="VAT Rate (%)" value={detail.vatRate || "0"}
-                  disabled={disabled} onChange={(value) => updateDetail(index, { vatRate: value })}
-                />
-                <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">VAT Incl.</label>
-                  <div className="flex h-[38px] items-center">
-                    <input
-                      type="checkbox"
-                      disabled={disabled}
-                      checked={Boolean(detail.isVatInclusive)}
-                      onChange={(e) => updateDetail(index, { isVatInclusive: e.target.checked })}
-                      className="h-4 w-4 rounded border-slate-300 text-accent-blue focus:ring-accent-blue"
-                    />
-                  </div>
-                </div>
-                <SmallInput
-                  label="VAT (৳)" value={detail.vatTotal || "0.00"} readOnly={true}
-                  disabled={disabled} onChange={() => {}}
+                  label="Line Discount" value={detail.discountAmount || "0"}
+                  disabled={disabled} onChange={(value) => updateDetail(index, { discountAmount: value })}
                 />
                 <SmallInput
                   label="Line Total" value={detail.lineTotal} readOnly={true}

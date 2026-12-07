@@ -2,6 +2,11 @@ import { api } from "@/utils/api.service";
 import type { BulkUploadResult, InventoryListResponse, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import type { PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 import type { PurchaseOrderPayload, PurchaseOrderRecord } from "@/types/inventory/purchase-order";
+import type {
+  CostAccountingTreatment,
+  CostCalculationBasis,
+  PurchaseCostFormData,
+} from "@/utils/purchase-costs";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/inventory/purchase-orders";
@@ -168,6 +173,7 @@ function mapPurchaseOrderDetail(detail: unknown, index: number): PurchaseOrderDe
     receivedQty: toStringValue(item.receivedQty, "0"),
     returnedQty: toStringValue(item.returnedQty, "0"),
     unitPrice: toStringValue(item.unitPrice ?? item.price, "0"),
+    discountAmount: toStringValue(item.discountAmount, "0"),
     totalPrice: toStringValue(item.totalPrice ?? item.lineTotal ?? item.amount, "0"),
     costs: costs.map((cost, costIndex) => {
       const costRecord = (cost || {}) as UnknownRecord;
@@ -187,6 +193,32 @@ export function mapPurchaseOrderToFormData(record: unknown): PurchaseOrderFormDa
   const warehouse = item.warehouse;
   const letterOfCredit = item.letterOfCredit;
   const details = Array.isArray(item.details) ? item.details : Array.isArray(item.items) ? item.items : [];
+  const rawCosts = Array.isArray(item.costs) ? item.costs : [];
+
+  const mappedDetails = details.length ? details.map(mapPurchaseOrderDetail) : [mapPurchaseOrderDetail({}, 0)];
+  const mappedCosts: PurchaseCostFormData[] = rawCosts.map((cost, idx) => {
+    const c = (cost || {}) as UnknownRecord;
+    const linkedDetailId = readEntityValue(c.purchaseOrderDetail ?? c.purchaseOrderDetailId, ["id"]);
+    const matchedLineIdx = linkedDetailId
+      ? mappedDetails.findIndex((d) => String(d.id) === String(linkedDetailId))
+      : -1;
+    return {
+      id: toNumberValue(c.id, idx + 1),
+      costHead: readEntityValue(c.costHead ?? c.costHeadId, ["id"]),
+      detailLineIndex: matchedLineIdx >= 0 ? String(matchedLineIdx) : "",
+      accountingTreatment: (c.accountingTreatment as CostAccountingTreatment) || "INVENTORY_COST",
+      calculationBasis: (c.calculationBasis as CostCalculationBasis) || "FIXED_AMOUNT",
+      rate: toStringValue(c.rate, ""),
+      amount: toStringValue(c.amount, "0"),
+      isVatInclusive: Boolean(c.isVatInclusive),
+      includedInInventoryCost:
+        c.includedInInventoryCost !== undefined ? Boolean(c.includedInInventoryCost) : true,
+      payableToVendor:
+        c.payableToVendor !== undefined ? Boolean(c.payableToVendor) : true,
+      costVendor: readEntityValue(c.costVendor ?? c.costVendorId, ["id"]),
+      remarks: toStringValue(c.remarks),
+    };
+  });
 
   return {
     poNo: toStringValue(getPurchaseOrderNumber(item)),
@@ -197,14 +229,17 @@ export function mapPurchaseOrderToFormData(record: unknown): PurchaseOrderFormDa
     orderType: toStringValue(item.orderType),
     expectedDeliveryDate: toStringValue(item.expectedDeliveryDate),
     workflowInstanceId: toStringValue(item.workflowInstanceId, "0"),
+    subTotal: toStringValue(item.subTotal, toStringValue(item.totalAmount, "0")),
     totalAmount: toStringValue(item.totalAmount, "0"),
     taxAmount: toStringValue(item.taxAmount, "0"),
     discountAmount: toStringValue(item.discountAmount, "0"),
+    netPayableAmount: toStringValue(item.netPayableAmount, toStringValue(item.totalAmount, "0")),
     remarks: toStringValue(item.remarks ?? item.note ?? item.description),
     currency: toStringValue(item.currency, "BDT"),
     exchangeRate: toStringValue(item.exchangeRate, "1.0"),
     letterOfCredit: readEntityValue(letterOfCredit ?? item.letterOfCreditId, ["id", "lcNo", "code", "name"]),
-    details: details.length ? details.map(mapPurchaseOrderDetail) : [mapPurchaseOrderDetail({}, 0)],
+    details: mappedDetails,
+    costs: mappedCosts,
   };
 }
 
@@ -230,15 +265,31 @@ export function buildPurchaseOrderPayload(formData: PurchaseOrderFormDataExtende
       variantId: toNullableNumber(detail.variant || detail.variantId),
       qty: toNullableNumber(detail.orderedQty),
       unitPrice: toNullableNumber(detail.unitPrice),
+      discountAmount: toNullableNumber(detail.discountAmount) ?? 0,
       totalPrice: toNullableNumber(detail.totalPrice),
       receivedQty: toNullableNumber(detail.receivedQty),
       returnedQty: toNullableNumber(detail.returnedQty),
-      costs: detail.costs.map((cost) => cleanPayload({
+      costs: (detail.costs || []).map((cost) => cleanPayload({
         costHeadId: toNullableNumber(cost.costHead),
         amount: toNullableNumber(cost.amount),
         includedInInventoryCost: Boolean(cost.includedInInventoryCost),
       })),
     })),
+    costs: (formData.costs || [])
+      .filter((c) => Boolean(toNullableNumber(c.costHead)))
+      .map((cost) => cleanPayload({
+        costHeadId: toNullableNumber(cost.costHead),
+        detailLineIndex: cost.detailLineIndex !== "" ? toNullableNumber(cost.detailLineIndex) : undefined,
+        accountingTreatment: cost.accountingTreatment,
+        calculationBasis: cost.calculationBasis,
+        rate: toNullableNumber(cost.rate) ?? 0,
+        amount: toNullableNumber(cost.amount) ?? 0,
+        isVatInclusive: Boolean(cost.isVatInclusive),
+        includedInInventoryCost: Boolean(cost.includedInInventoryCost),
+        payableToVendor: Boolean(cost.payableToVendor),
+        costVendorId: cost.payableToVendor ? toNullableNumber(cost.costVendor) : undefined,
+        remarks: toNullableString(cost.remarks),
+      })),
   });
 }
 

@@ -5,6 +5,11 @@ import type {
   CostHeadPayload,
   CostHeadRecord,
 } from "@/types/inventory/cost-head";
+import type {
+  CostAccountingTreatment,
+  CostCalculationBasis,
+  CostHeadOptionMeta,
+} from "@/utils/purchase-costs";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
 
 const BASE_PATH = "/api/v1/inventory/cost-heads";
@@ -13,12 +18,18 @@ export const emptyCostHeadFormData: CostHeadFormData = {
   code: "",
   name: "",
   type: "LANDING",
+  defaultTreatment: "INVENTORY_COST",
+  defaultCalculationBasis: "FIXED_AMOUNT",
+  defaultIncludedInInventoryCost: true,
+  defaultPayableToVendor: true,
+  accountId: "",
 };
 
 export const costHeadTypeOptions = [
   { value: "INVENTORY", label: "Inventory" },
   { value: "EXPENSE", label: "Expense" },
   { value: "LANDING", label: "Landing Cost" },
+  { value: "TAX", label: "Tax / VAT / VDS / TDS" },
 ];
 
 type FetchCostHeadParams = {
@@ -100,30 +111,61 @@ function cleanPayload<T extends Record<string, unknown>>(payload: T): T {
 
 export function mapCostHeadRecord(record: unknown, index = 0): CostHeadRecord {
   const item = (record || {}) as UnknownRecord;
+  const account = (item.account && typeof item.account === "object" ? item.account : null) as UnknownRecord | null;
 
   return {
     id: toStringValue(item.id, `cost-head-${index + 1}`),
     code: toStringValue(item.code ?? item.costHeadCode),
     name: toStringValue(item.name ?? item.costHeadName),
     type: toStringValue(item.type ?? item.costHeadType),
+    defaultTreatment: (item.defaultTreatment as CostAccountingTreatment) || "INVENTORY_COST",
+    defaultCalculationBasis: (item.defaultCalculationBasis as CostCalculationBasis) || "FIXED_AMOUNT",
+    defaultIncludedInInventoryCost:
+      item.defaultIncludedInInventoryCost !== undefined
+        ? Boolean(item.defaultIncludedInInventoryCost)
+        : true,
+    defaultPayableToVendor:
+      item.defaultPayableToVendor !== undefined
+        ? Boolean(item.defaultPayableToVendor)
+        : true,
+    accountId: account?.id ? String(account.id) : toStringValue(item.accountId),
+    accountName: account?.name ? String(account.name) : toStringValue(item.accountName),
   };
 }
 
 export function mapCostHeadToFormData(record: unknown): CostHeadFormData {
   const item = (record || {}) as UnknownRecord;
+  const account = (item.account && typeof item.account === "object" ? item.account : null) as UnknownRecord | null;
 
   return {
     code: toStringValue(item.code ?? item.costHeadCode),
     name: toStringValue(item.name ?? item.costHeadName),
     type: toStringValue(item.type ?? item.costHeadType, "LANDING"),
+    defaultTreatment: (item.defaultTreatment as CostAccountingTreatment) || "INVENTORY_COST",
+    defaultCalculationBasis: (item.defaultCalculationBasis as CostCalculationBasis) || "FIXED_AMOUNT",
+    defaultIncludedInInventoryCost:
+      item.defaultIncludedInInventoryCost !== undefined
+        ? Boolean(item.defaultIncludedInInventoryCost)
+        : true,
+    defaultPayableToVendor:
+      item.defaultPayableToVendor !== undefined
+        ? Boolean(item.defaultPayableToVendor)
+        : true,
+    accountId: account?.id ? String(account.id) : toStringValue(item.accountId),
   };
 }
 
 export function buildCostHeadPayload(formData: CostHeadFormData): CostHeadPayload {
+  const numericAccountId = formData.accountId ? Number(formData.accountId) : NaN;
   return cleanPayload({
     code: toNullableString(formData.code),
     name: toNullableString(formData.name),
     type: toNullableString(formData.type),
+    defaultTreatment: formData.defaultTreatment,
+    defaultCalculationBasis: formData.defaultCalculationBasis,
+    defaultIncludedInInventoryCost: Boolean(formData.defaultIncludedInInventoryCost),
+    defaultPayableToVendor: Boolean(formData.defaultPayableToVendor),
+    account: Number.isFinite(numericAccountId) && numericAccountId > 0 ? { id: numericAccountId } : undefined,
   });
 }
 
@@ -195,5 +237,21 @@ export async function fetchCostHeadOptions(): Promise<InventorySelectOption[]> {
     value: String(costHead.id),
     label: costHead.name || costHead.code || String(costHead.id),
     meta: costHead.code || costHead.type || "",
+  }));
+}
+
+export async function fetchCostHeadOptionsWithMeta(): Promise<CostHeadOptionMeta[]> {
+  const result = await fetchCostHeads({ page: 1, limit: 500 });
+
+  return result.data.map((costHead) => ({
+    value: String(costHead.id),
+    label: costHead.name || costHead.code || String(costHead.id),
+    meta: costHead.code || costHead.type || "",
+    defaultTreatment: costHead.defaultTreatment,
+    defaultCalculationBasis: costHead.defaultCalculationBasis,
+    defaultIncludedInInventoryCost: costHead.defaultIncludedInInventoryCost,
+    defaultPayableToVendor: costHead.defaultPayableToVendor,
+    accountId: costHead.accountId,
+    accountName: costHead.accountName,
   }));
 }

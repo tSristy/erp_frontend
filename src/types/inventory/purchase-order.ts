@@ -31,8 +31,23 @@ export interface PurchaseOrderPayloadDetail {
   receivedQty?: number;
   returnedQty?: number;
   unitPrice?: number;
+  discountAmount?: number;
   totalPrice?: number;
   costs?: PurchaseOrderPayloadDetailCost[];
+}
+
+export interface PurchaseOrderPayloadCost {
+  costHeadId?: number;
+  detailLineIndex?: number;
+  accountingTreatment?: string;
+  calculationBasis?: string;
+  rate?: number;
+  amount?: number;
+  isVatInclusive?: boolean;
+  includedInInventoryCost?: boolean;
+  payableToVendor?: boolean;
+  costVendorId?: number;
+  remarks?: string;
 }
 
 export interface PurchaseOrderPayload {
@@ -52,6 +67,7 @@ export interface PurchaseOrderPayload {
   exchangeRate?: number;
   letterOfCreditId?: number;
   details?: PurchaseOrderPayloadDetail[];
+  costs?: PurchaseOrderPayloadCost[];
 }
 
 export type { PurchaseOrderDetailFormData };
