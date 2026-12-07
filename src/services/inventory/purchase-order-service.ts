@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import type { InventoryListResponse, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
+import type { BulkUploadResult, InventoryListResponse, InventorySelectOption, PurchaseOrderDetailFormData } from "@/types/inventory/inventory";
 import type { PurchaseOrderFormDataExtended } from "@/services/inventory/inventory-service";
 import type { PurchaseOrderPayload, PurchaseOrderRecord } from "@/types/inventory/purchase-order";
 import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
@@ -169,10 +169,6 @@ function mapPurchaseOrderDetail(detail: unknown, index: number): PurchaseOrderDe
     returnedQty: toStringValue(item.returnedQty, "0"),
     unitPrice: toStringValue(item.unitPrice ?? item.price, "0"),
     totalPrice: toStringValue(item.totalPrice ?? item.lineTotal ?? item.amount, "0"),
-    vatRate: "",
-    vdsRate: "",
-    tdsRate: "",
-    lineDiscountAmount: "",
     costs: costs.map((cost, costIndex) => {
       const costRecord = (cost || {}) as UnknownRecord;
       return {
@@ -408,4 +404,37 @@ export async function fetchPurchaseOrderOptions(options: { receivableOnly?: bool
       vendorId: String(order.vendorId),
     };
   });
+}
+
+export async function downloadPurchaseOrderUploadTemplate(format: "xlsx" | "csv" = "xlsx") {
+  const result = await api.download(`${BASE_PATH}/bulk-upload/template`, {
+    params: { format },
+  });
+
+  if (!result.success || !result.blob) {
+    throw new Error(result.message || "Failed to download purchase order upload template.");
+  }
+
+  const fileName = result.fileName || `purchase_order_grn_upload_template.${format}`;
+  const url = window.URL.createObjectURL(result.blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export async function uploadPurchaseOrdersWithGrnFile(file: File): Promise<BulkUploadResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const result = await api.upload(`${BASE_PATH}/bulk-upload`, formData);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to upload purchase orders & GRNs"));
+  }
+
+  return result.data as BulkUploadResult;
 }
