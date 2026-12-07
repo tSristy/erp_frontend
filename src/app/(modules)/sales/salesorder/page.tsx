@@ -2,12 +2,18 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
+import BulkUploadModal from "@/components/inventory/BulkUploadModal";
 import type { SalesOrderRecord } from "@/types/sales/sales-order";
-import { deleteSalesOrder, fetchSalesOrders } from "@/services/sales/sales-order-service";
+import {
+  deleteSalesOrder,
+  downloadSalesOrderUploadTemplate,
+  fetchSalesOrders,
+  uploadSalesOrdersFile,
+} from "@/services/sales/sales-order-service";
 
 function formatOrderNo(orderNo: string | undefined, id: number): string {
   if (orderNo && orderNo.trim() && !/^\d+$/.test(orderNo.trim())) {
@@ -92,6 +98,7 @@ export default function OrderPage() {
   const [totalItems, setTotalItems] = useState(0);
   const [errorMessage, setErrorMessage] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
 
   const itemsPerPage = 10;
   const permissions = ["sales-create", "sales-edit", "sales-view", "sales-delete"];
@@ -167,14 +174,24 @@ export default function OrderPage() {
         </div>
 
         {canCreate && (
-          <button
-            type="button"
-            onClick={goToNew}
-            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-          >
-            <Plus size={16} strokeWidth={3} />
-            Create new
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setBulkUploadOpen(true)}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold uppercase text-slate-700 shadow-xs transition-all hover:border-accent-blue hover:text-accent-blue hover:cursor-pointer"
+            >
+              <Upload size={15} />
+              Bulk Upload
+            </button>
+            <button
+              type="button"
+              onClick={goToNew}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+            >
+              <Plus size={16} strokeWidth={3} />
+              Create new
+            </button>
+          </div>
         )}
       </div>
 
@@ -224,6 +241,36 @@ export default function OrderPage() {
           onPrint={(record) => window.open(`/print/sales/order/${record.id}`, '_blank')}
         />
       )}
+
+      <BulkUploadModal
+        open={bulkUploadOpen}
+        onClose={() => setBulkUploadOpen(false)}
+        title="Bulk Upload Sales Orders"
+        description="Creates DRAFT Sales Orders (no workflow auto-submission). Blank unitPrice auto-fills from ProductPrice based on Customer priceList."
+        identifierLabel="Order Group"
+        createdDocumentLabel="Order No"
+        columns={[
+          { name: "orderGroup", required: true },
+          { name: "customerCode", required: true },
+          { name: "warehouseCode", required: true },
+          { name: "productSku", required: true },
+          { name: "quantity", required: true },
+          { name: "unitPrice" },
+          { name: "orderDate" },
+          { name: "salesChannel" },
+          { name: "variantSku" },
+          { name: "vatRate" },
+          { name: "isVatInclusive" },
+          { name: "lineDiscount" },
+          { name: "remarks" },
+        ]}
+        onDownloadTemplate={downloadSalesOrderUploadTemplate}
+        onUpload={(file) => uploadSalesOrdersFile(file)}
+        onUploadSuccess={() => {
+          setCurrentPage(1);
+          setReloadKey((previous) => previous + 1);
+        }}
+      />
     </div>
   );
 }

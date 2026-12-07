@@ -9,6 +9,14 @@ export interface BulkUploadRowError {
   message: string;
 }
 
+export interface BulkUploadCreatedRecord {
+  groupKey: string;
+  documentNo: string;
+  secondaryDocumentNo?: string | null;
+  lineCount: number;
+  summary?: string;
+}
+
 export interface BulkUploadResult {
   totalRows: number;
   createdCount: number;
@@ -16,6 +24,7 @@ export interface BulkUploadResult {
   skippedCount: number;
   failedCount: number;
   errors: BulkUploadRowError[];
+  createdRecords?: BulkUploadCreatedRecord[];
 }
 
 export interface InventorySelectOption {
@@ -73,10 +82,6 @@ export interface PurchaseOrderDetailFormData {
   returnedQty: string;
   unitPrice: string;
   totalPrice: string;
-  vatRate?: string;
-  vdsRate?: string;
-  tdsRate?: string;
-  lineDiscountAmount?: string;
   costs: PurchaseOrderDetailCostFormData[];
 }
 
@@ -305,7 +310,6 @@ export interface PurchaseOrderFormData {
   taxAmount: string;
   discountAmount: string;
   remarks: string;
-  isVatInclusive?: boolean;
   details: PurchaseOrderDetailFormData[];
 }
 

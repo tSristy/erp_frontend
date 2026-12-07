@@ -294,7 +294,6 @@ export const emptyPurchaseOrderFormData: PurchaseOrderFormDataExtended = {
   currency: "BDT",
   exchangeRate: "1.0",
   letterOfCredit: "",
-  isVatInclusive: false,
   details: [createPurchaseOrderDetail(1)],
 };
 
@@ -501,10 +500,6 @@ export function createPurchaseOrderDetail(id: number): PurchaseOrderDetailFormDa
     returnedQty: "",
     unitPrice: "",
     totalPrice: "",
-    vatRate: "",
-    vdsRate: "",
-    tdsRate: "",
-    lineDiscountAmount: "",
     costs: [],
   };
 }

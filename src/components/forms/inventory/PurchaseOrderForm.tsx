@@ -94,9 +94,8 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
         { key: "poDate", label: "PO Date", type: "date" },
         { key: "vendor", label: "Vendor", type: "select", searchable: true, options: selectOptions.vendors },
         { key: "warehouse", label: "Warehouse", type: "select", searchable: true, options: selectOptions.warehouses },
-        { key: "isVatInclusive", label: "Prices are VAT Inclusive", type: "checkbox" },
         { key: "totalAmount", label: "Total Amount", type: "number", readOnly: true },
-        { key: "taxAmount", label: "Tax Amount", type: "number", readOnly: true },
+        { key: "taxAmount", label: "Tax Amount", type: "number" },
         { key: "discountAmount", label: "Discount Amount", type: "number" },
         { key: "remarks", label: "Remarks", type: "textarea", colSpan: "full" },
       ],
@@ -198,82 +197,34 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     };
   }, [id, mode]);
 
-  // Auto-calculation for VAT, VDS, TDS, and Totals
+  // Auto-calculation for Line Totals and Grand Total
   useEffect(() => {
     setFormData((prev) => {
       let subTotal = 0;
-      let totalTaxImpact = 0;
 
       const newDetails = prev.details.map((detail) => {
-        let rawPrice = parseFloat(detail.unitPrice) || 0;
+        const unitPrice = parseFloat(detail.unitPrice) || 0;
         const qty = parseFloat(detail.orderedQty) || 0;
-
-        let exclusivePrice = rawPrice;
-        let vatAmount = 0;
-        let vdsAmount = 0;
-        let tdsAmount = 0;
-
-        const vatRate = parseFloat(detail.vatRate || "0") / 100;
-        const vdsRate = parseFloat(detail.vdsRate || "0") / 100;
-        const tdsRate = parseFloat(detail.tdsRate || "0") / 100;
-
-        if (prev.isVatInclusive) {
-          vatAmount = rawPrice * (vatRate / (1 + vatRate));
-          exclusivePrice = rawPrice - vatAmount;
-        } else {
-          vatAmount = rawPrice * vatRate;
-        }
-
-        vdsAmount = vatAmount * vdsRate;
-        tdsAmount = exclusivePrice * tdsRate;
-
-        const lineDiscountAmount = parseFloat(detail.lineDiscountAmount || "0");
-        const lineTotal = (rawPrice * qty) - lineDiscountAmount;
+        const lineTotal = unitPrice * qty;
         subTotal += lineTotal;
-        totalTaxImpact += (vatAmount - vdsAmount - tdsAmount) * qty;
 
         return { ...detail, totalPrice: lineTotal.toFixed(2) };
       });
 
+      const taxAmount = parseFloat(prev.taxAmount) || 0;
       const discountAmount = parseFloat(prev.discountAmount) || 0;
+      const newTotalStr = (subTotal + taxAmount - discountAmount).toFixed(2);
 
-      let taxAmountStr = totalTaxImpact.toFixed(2);
-      let calculatedTotal = subTotal + totalTaxImpact - discountAmount;
-
-      if (prev.isVatInclusive) {
-        // If inclusive, subTotal is already gross. 
-        // Deduct only VDS and TDS from the supplier payment.
-        let totalDeductions = 0;
-        newDetails.forEach(d => {
-          const qty = parseFloat(d.orderedQty) || 0;
-          const rawPrice = parseFloat(d.unitPrice) || 0;
-          const vatRate = parseFloat(d.vatRate || "0") / 100;
-          const vdsRate = parseFloat(d.vdsRate || "0") / 100;
-          const tdsRate = parseFloat(d.tdsRate || "0") / 100;
-
-          const vatAmt = rawPrice * (vatRate / (1 + vatRate));
-          const excPrice = rawPrice - vatAmt;
-
-          totalDeductions += (vatAmt * vdsRate + excPrice * tdsRate) * qty;
-        });
-
-        taxAmountStr = (-totalDeductions).toFixed(2);
-        calculatedTotal = subTotal - totalDeductions - discountAmount;
-      }
-
-      const newTotalStr = calculatedTotal.toFixed(2);
-
-      if (prev.taxAmount !== taxAmountStr || prev.totalAmount !== newTotalStr || JSON.stringify(prev.details) !== JSON.stringify(newDetails)) {
+      if (prev.totalAmount !== newTotalStr || JSON.stringify(prev.details) !== JSON.stringify(newDetails)) {
         return {
           ...prev,
           details: newDetails,
-          taxAmount: taxAmountStr,
-          totalAmount: newTotalStr
+          totalAmount: newTotalStr,
         };
       }
       return prev;
     });
-  }, [formData.details, formData.isVatInclusive, formData.discountAmount]);
+  }, [formData.details, formData.taxAmount, formData.discountAmount]);
 
   const updateForm = <K extends keyof PurchaseOrderFormDataExtended>(key: K, value: PurchaseOrderFormDataExtended[K]) => {
     setFormData((previous) => {
@@ -292,82 +243,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
     });
   };
 
-  const buildPayloadFromForm = () => {
-    const vatCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('VAT'))?.value;
-    const vdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('VDS'))?.value;
-    const tdsCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('TDS'))?.value;
-    const discountCostHead = selectOptions.costHeads.find(ch => ch.label.toUpperCase().includes('DISCOUNT'))?.value;
-
-    const augmentedFormData = {
-      ...formData, details: formData.details.map(detail => {
-        const rawPrice = parseFloat(detail.unitPrice) || 0;
-        const lineDiscountAmt = parseFloat(detail.lineDiscountAmount || "0");
-
-        let exclusivePrice = rawPrice;
-        let vatAmount = 0;
-        let vdsAmount = 0;
-        let tdsAmount = 0;
-
-        const vatRate = parseFloat(detail.vatRate || "0") / 100;
-        const vdsRate = parseFloat(detail.vdsRate || "0") / 100;
-        const tdsRate = parseFloat(detail.tdsRate || "0") / 100;
-
-        if (formData.isVatInclusive) {
-          vatAmount = rawPrice * (vatRate / (1 + vatRate));
-          exclusivePrice = rawPrice - vatAmount;
-        } else {
-          vatAmount = rawPrice * vatRate;
-        }
-
-        vdsAmount = vatAmount * vdsRate;
-        tdsAmount = exclusivePrice * tdsRate;
-
-        const generatedCosts = [];
-
-        if (lineDiscountAmt > 0 && discountCostHead) {
-          generatedCosts.push({
-            id: Date.now() + Math.random(),
-            costHead: String(discountCostHead),
-            amount: (-lineDiscountAmt).toFixed(2),
-            includedInInventoryCost: true
-          });
-        }
-
-        if (vatAmount > 0 && vatCostHead) {
-          generatedCosts.push({
-            id: Date.now() + Math.random(),
-            costHead: String(vatCostHead),
-            amount: vatAmount.toFixed(2),
-            includedInInventoryCost: false
-          });
-        }
-        if (vdsAmount > 0 && vdsCostHead) {
-          generatedCosts.push({
-            id: Date.now() + Math.random(),
-            costHead: String(vdsCostHead),
-            amount: (-vdsAmount).toFixed(2),
-            includedInInventoryCost: false
-          });
-        }
-        if (tdsAmount > 0 && tdsCostHead) {
-          generatedCosts.push({
-            id: Date.now() + Math.random(),
-            costHead: String(tdsCostHead),
-            amount: (-tdsAmount).toFixed(2),
-            includedInInventoryCost: false
-          });
-        }
-
-        return {
-          ...detail,
-          unitPrice: formData.isVatInclusive ? exclusivePrice.toFixed(2) : detail.unitPrice,
-          costs: [...detail.costs, ...generatedCosts]
-        };
-      })
-    };
-
-    return buildPurchaseOrderPayload(augmentedFormData);
-  };
+  const buildPayloadFromForm = () => buildPurchaseOrderPayload(formData);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -909,22 +785,6 @@ function PurchaseOrderDetailsSection({
             <SmallInput
               label="Total Price" value={detail.totalPrice} readOnly={true}
               disabled={disabled} onChange={(value) => updateDetail(index, { totalPrice: value })}
-            />
-            <SmallInput
-              label="VAT (%)" value={detail.vatRate || ""}
-              disabled={disabled} onChange={(value) => updateDetail(index, { vatRate: value })}
-            />
-            <SmallInput
-              label="VDS (%)" value={detail.vdsRate || ""}
-              disabled={disabled} onChange={(value) => updateDetail(index, { vdsRate: value })}
-            />
-            <SmallInput
-              label="TDS (%)" value={detail.tdsRate || ""}
-              disabled={disabled} onChange={(value) => updateDetail(index, { tdsRate: value })}
-            />
-            <SmallInput
-              label="Discount (Amt)" value={detail.lineDiscountAmount || ""}
-              disabled={disabled} onChange={(value) => updateDetail(index, { lineDiscountAmount: value })}
             />
           </div>
           <PurchaseOrderCosts costs={detail.costs} disabled={disabled} costHeadOptions={costHeadOptions} onChange={(costs) => updateDetail(index, { costs })} />

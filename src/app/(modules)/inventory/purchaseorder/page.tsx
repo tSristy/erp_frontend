@@ -2,15 +2,18 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ExternalLink, Plus, Send } from "lucide-react";
+import { CheckCircle2, ExternalLink, Plus, Send, Upload } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
+import BulkUploadModal from "@/components/inventory/BulkUploadModal";
 import type { PurchaseOrderRecord } from "@/types/inventory/purchase-order";
 import {
   deletePurchaseOrder,
+  downloadPurchaseOrderUploadTemplate,
   fetchPurchaseOrders,
   submitPurchaseOrderToWorkflow,
+  uploadPurchaseOrdersWithGrnFile,
 } from "@/services/inventory/purchase-order-service";
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
@@ -39,6 +42,7 @@ export default function PurchaseOrderPage() {
   const [listFilters, setListFilters] = useState<ListFilterValues>({});
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
+  const [bulkUploadOpen, setBulkUploadOpen] = useState(false);
 
   const itemsPerPage = 10;
   const permissions = ["inventory-create", "inventory-view"];
@@ -249,14 +253,24 @@ export default function PurchaseOrderPage() {
         </div>
 
         {canCreate && (
-          <button
-            type="button"
-            onClick={() => goToManage("create")}
-            className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
-          >
-            <Plus size={16} strokeWidth={3} />
-            Create new
-          </button>
+          <div className="flex items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => setBulkUploadOpen(true)}
+              className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-bold uppercase text-slate-700 shadow-xs transition-all hover:border-accent-blue hover:text-accent-blue hover:cursor-pointer"
+            >
+              <Upload size={15} />
+              Upload PO + GRN
+            </button>
+            <button
+              type="button"
+              onClick={() => goToManage("create")}
+              className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 hover:cursor-pointer"
+            >
+              <Plus size={16} strokeWidth={3} />
+              Create new
+            </button>
+          </div>
         )}
       </div>
 
@@ -323,6 +337,39 @@ export default function PurchaseOrderPage() {
           onPrint={(record) => window.open(`/print/inventory/purchase-order/${record.id}`, '_blank')}
         />
       )}
+
+      <BulkUploadModal
+        open={bulkUploadOpen}
+        onClose={() => setBulkUploadOpen(false)}
+        title="Bulk Upload Purchase Orders + GRNs"
+        description="Creates APPROVED Purchase Orders (bypassing workflow) and linked DRAFT GRNs in one step. Supports serial and non-serial products."
+        identifierLabel="PO Group"
+        createdDocumentLabel="PO No"
+        secondaryDocumentLabel="GRN No (Draft)"
+        columns={[
+          { name: "poGroup", required: true },
+          { name: "vendorCode", required: true },
+          { name: "warehouseCode", required: true },
+          { name: "productSku", required: true },
+          { name: "quantity", required: true },
+          { name: "unitPrice", required: true },
+          { name: "serialNumbers" },
+          { name: "variantSku" },
+          { name: "poDate" },
+          { name: "grnDate" },
+          { name: "batchNo" },
+          { name: "manufactureDate" },
+          { name: "expiryDate" },
+          { name: "orderType" },
+          { name: "remarks" },
+        ]}
+        onDownloadTemplate={downloadPurchaseOrderUploadTemplate}
+        onUpload={(file) => uploadPurchaseOrdersWithGrnFile(file)}
+        onUploadSuccess={() => {
+          setCurrentPage(1);
+          void loadRecords();
+        }}
+      />
     </div>
   );
 }

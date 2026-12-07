@@ -118,7 +118,33 @@ function TerminalContent() {
             newOrder.details = [];
             setOrder(newOrder);
           }
+          const whId = searchParams.get("warehouseId");
+          let loadedExisting = false;
+          try {
+            const ordsRes = await api.get(`/api/v1/pos/restaurant/orders${whId ? `?warehouseId=${whId}` : ""}`);
+            if (ordsRes.success && Array.isArray(ordsRes.data)) {
+              const active = ordsRes.data.find(
+                (o: any) => o.tableNumber === tableId && ["NEW", "KOT_SENT", "SERVED"].includes(o.status)
+              );
+              if (active) {
+                setOrder(active);
+                loadedExisting = true;
+              }
+            }
+          } catch (ignored) {}
+
+          if (!loadedExisting) {
+            const newOrder = emptyRestaurantFormData();
+            newOrder.tableNumber = tableId;
+            if (whId) {
+              newOrder.warehouse = whId;
+            }
+            newOrder.details = [];
+            setOrder(newOrder);
+          }
         } else {
+          const whId = searchParams.get("warehouseId");
+          router.push(whId ? `/restaurant-pos/tables?warehouseId=${encodeURIComponent(String(whId))}` : "/restaurant-pos/tables");
           const whId = searchParams.get("warehouseId");
           router.push(whId ? `/restaurant-pos/tables?warehouseId=${encodeURIComponent(String(whId))}` : "/restaurant-pos/tables");
         }
@@ -184,6 +210,10 @@ function TerminalContent() {
       const existingLineIndex = prev.details.findIndex(
         d => ((d as any).productId === prodId || (d as any).product === prodId || (d as any).product === product.name)
       );
+      const prodId = product.id;
+      const existingLineIndex = prev.details.findIndex(
+        d => ((d as any).productId === prodId || (d as any).product === prodId || (d as any).product === product.name)
+      );
       const newDetails = [...prev.details];
       
       if (existingLineIndex >= 0) {
@@ -201,6 +231,8 @@ function TerminalContent() {
         const vatRes = calculateLineVat(1, price, 0, vatRate, isVatInclusive);
         newDetails.push({
           id: Date.now() + Math.random(),
+          productId: prodId,
+          product: product.name || String(prodId),
           productId: prodId,
           product: product.name || String(prodId),
           quantity: 1,
@@ -354,7 +386,9 @@ function TerminalContent() {
 
   const handleSendToKitchen = async () => {
     if (!order || submitting) return;
+    if (!order || submitting) return;
     try {
+      setSubmitting(true);
       setSubmitting(true);
       let currentOrder = order;
       const payload = prepareOrderPayload(order, "PENDING");
@@ -366,9 +400,21 @@ function TerminalContent() {
         alert(createRes.message || "Failed to send order to kitchen");
         setSubmitting(false);
         return;
+      const payload = prepareOrderPayload(order, "PENDING");
+      const createRes = await api.post("/api/v1/pos/restaurant/orders", payload);
+      if (createRes.success && createRes.data) {
+        currentOrder = createRes.data;
+        setOrder(currentOrder);
+      } else {
+        alert(createRes.message || "Failed to send order to kitchen");
+        setSubmitting(false);
+        return;
       }
       const unsentDetailIds = (currentOrder.details || [])
+      const unsentDetailIds = (currentOrder.details || [])
         .filter(d => !d.status || d.status === "PENDING")
+        .map(d => d.id)
+        .filter(Boolean);
         .map(d => d.id)
         .filter(Boolean);
       if (unsentDetailIds.length > 0) {
@@ -377,8 +423,12 @@ function TerminalContent() {
       const returnOutlet = searchParams.get("warehouseId") || order?.warehouse;
       const returnUrl = returnOutlet ? `/restaurant-pos/tables?warehouseId=${encodeURIComponent(String(returnOutlet))}` : "/restaurant-pos/tables";
       router.push(returnUrl);
+      const returnOutlet = searchParams.get("warehouseId") || order?.warehouse;
+      const returnUrl = returnOutlet ? `/restaurant-pos/tables?warehouseId=${encodeURIComponent(String(returnOutlet))}` : "/restaurant-pos/tables";
+      router.push(returnUrl);
     } catch (error) {
       console.error(error);
+      setSubmitting(false);
       setSubmitting(false);
     }
   };
@@ -484,8 +534,22 @@ function TerminalContent() {
     if (found) return found.label;
     return val.startsWith("T-") || val.startsWith("T") ? `Table ${val}` : `Table (${val})`;
   };
+  const getProductName = (val: string | number) => {
+    if (!val) return "Item";
+    const found = products.find(p => p.id === Number(val) || String(p.id) === String(val) || p.name === val);
+    return found?.name || val;
+  };
+  const getTableName = (val: string) => {
+    if (!val) return "Takeaway";
+    const found = restaurantSelectOptions.tables.find(t => t.value === val);
+    if (found) return found.label;
+    return val.startsWith("T-") || val.startsWith("T") ? `Table ${val}` : `Table (${val})`;
+  };
 
   if (!order) return <div className="p-10">Loading...</div>;
+
+  const returnOutlet = searchParams.get("warehouseId") || order?.warehouse;
+  const returnUrl = returnOutlet ? `/restaurant-pos/tables?warehouseId=${encodeURIComponent(String(returnOutlet))}` : "/restaurant-pos/tables";
 
   const returnOutlet = searchParams.get("warehouseId") || order?.warehouse;
   const returnUrl = returnOutlet ? `/restaurant-pos/tables?warehouseId=${encodeURIComponent(String(returnOutlet))}` : "/restaurant-pos/tables";
@@ -648,6 +712,33 @@ function TerminalContent() {
               ))}
             </select>
           </div>
+
+          {/* Waiter Assignment */}
+          <div className="mt-3.5 rounded-2xl bg-white border border-slate-200/80 p-3 shadow-sm">
+            <div className="flex items-center justify-between mb-1.5">
+              <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                <User size={12} className="text-slate-400" />
+                Assigned Waiter
+              </span>
+              {order.waiterName && (
+                <span className="text-[10px] font-bold text-emerald-600 bg-emerald-50 px-2 py-0.5 rounded-full">
+                  Assigned
+                </span>
+              )}
+            </div>
+            <select
+              value={order.waiterId ? String(order.waiterId) : ""}
+              onChange={(e) => void handleWaiterChange(e.target.value)}
+              className="w-full bg-slate-50 border border-slate-200 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-800 outline-none focus:border-slate-900 focus:bg-white transition-all cursor-pointer truncate"
+            >
+              <option value="">-- Assign Waiter / Server --</option>
+              {waiters.map((w) => (
+                <option key={w.value} value={w.value}>
+                  {w.label} {w.meta ? `(${w.meta})` : ""}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         {/* Ticket Items */}
@@ -671,6 +762,7 @@ function TerminalContent() {
                   <span className="font-bold text-slate-900">৳{d.lineTotal ?? 0}</span>
                 </div>
                 <div className="flex items-center justify-between mt-2">
+                  <span className="text-xs font-semibold text-slate-500">৳{d.unitPrice ?? 0} each</span>
                   <span className="text-xs font-semibold text-slate-500">৳{d.unitPrice ?? 0} each</span>
                   <div className="flex items-center gap-3 rounded-full bg-slate-100 p-1">
                     <button onClick={() => handleUpdateQty(d.id, -1)} className="rounded-full bg-white p-1.5 text-slate-600 shadow-sm hover:text-red-600 transition-colors">

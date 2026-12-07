@@ -1,4 +1,5 @@
 import { api } from "@/utils/api.service";
+import type { BulkUploadResult } from "@/types/inventory/inventory";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
@@ -550,4 +551,37 @@ export async function fetchSalesOrderDependencyOptions(): Promise<{
   ]);
 
   return { customers, opportunities, warehouses, products, referenceOrders, salesQuotations };
+}
+
+export async function downloadSalesOrderUploadTemplate(format: "xlsx" | "csv" = "xlsx") {
+  const result = await api.download(`${BASE_PATH}/bulk-upload/template`, {
+    params: { format },
+  });
+
+  if (!result.success || !result.blob) {
+    throw new Error(result.message || "Failed to download sales order upload template.");
+  }
+
+  const fileName = result.fileName || `sales_order_upload_template.${format}`;
+  const url = window.URL.createObjectURL(result.blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+}
+
+export async function uploadSalesOrdersFile(file: File): Promise<BulkUploadResult> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  const result = await api.upload(`${BASE_PATH}/bulk-upload`, formData);
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to upload sales orders"));
+  }
+
+  return result.data as BulkUploadResult;
 }

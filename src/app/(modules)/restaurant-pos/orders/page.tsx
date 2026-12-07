@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronDown, Filter, Plus, Search, User, Users, X } from "lucide-react";
+import { ChevronDown, Filter, Plus, Search, User, Users, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
@@ -38,31 +39,12 @@ const columns: Column<RestaurantOrderFormData>[] = [
   {
     header: "Table / Customer",
     key: "customer",
-    render: (record) => {
-      const custName = (record as any).customerName || record.customer;
-      const isWalkIn = !custName || custName === "Walk-in" || custName === "Walk-in Customer";
-      const walkInLabel = record.walkInCustomerName
-        ? `${record.walkInCustomerName}${record.walkInCustomerPhone ? ` (${record.walkInCustomerPhone})` : ""}`
-        : "Walk-in Customer";
-      return (
-        <div className="flex flex-col gap-0.5">
-          <span className="text-slate-800 font-semibold text-xs">
-            {record.tableNumber ? `Table ${record.tableNumber}` : "No Table"}
-          </span>
-          <span className={`inline-flex items-center gap-1 text-[11px] font-medium ${isWalkIn ? "text-slate-500" : "text-blue-600 font-semibold"}`}>
-            {isWalkIn ? (
-              <>
-                <Users size={12} className="text-slate-400 shrink-0" /> {walkInLabel}
-              </>
-            ) : (
-              <>
-                <User size={12} className="text-blue-500 shrink-0" /> {custName}
-              </>
-            )}
-          </span>
-        </div>
-      );
-    },
+    render: (record) => (
+      <div className="flex flex-col">
+        <span className="text-slate-700 font-medium">{record.tableNumber ? `Table ${record.tableNumber}` : "No Table"}</span>
+        <span className="text-[11px] text-slate-500">{formatValue(record.customer || "Walk-in")}</span>
+      </div>
+    ),
   },
   {
     header: "Status",
