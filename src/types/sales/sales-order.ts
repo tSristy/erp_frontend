@@ -1,4 +1,4 @@
-export type SalesOrderStatus = "DRAFT" | "CONFIRMED" | "SHIPPED" | "INVOICED" | "CANCELLED" | string;
+export type SalesOrderStatus = "DRAFT" | "SUBMITTED" | "CONFIRMED" | "SHIPPED" | "INVOICED" | "REJECTED" | "CANCELLED" | string;
 export type SalesOrderType = "STANDARD" | "RETURN" | string;
 
 export interface SalesOrderListResponse<T> {
@@ -35,6 +35,7 @@ export interface SalesOrderRecord {
   warehouse: string;
   warehouseId: string;
   status: SalesOrderStatus;
+  workflowInstanceId?: number;
   orderType: SalesOrderType;
   referenceOrder: string;
   referenceOrderId: string;
@@ -97,6 +98,7 @@ export interface SalesOrderFormData {
   orderNo: string;
   orderDate: string;
   status: SalesOrderStatus;
+  workflowInstanceId?: number;
   customer: string;
   opportunity?: string;
   warehouse: string;
@@ -146,6 +148,7 @@ export interface SalesOrderPayload {
   orderNo?: string;
   orderDate?: string;
   status?: string;
+  workflowInstanceId?: number;
   customer?: SalesOrderEntityReference;
   customerId?: number;
   warehouse?: SalesOrderEntityReference;

@@ -3,9 +3,9 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import { CheckCircle2, ChevronDown, ExternalLink, Package, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import type { SalesOrderDetailFormData, SalesOrderFieldConfig, SalesOrderFormData, SalesOrderSelectOption } from "@/types/sales/sales-order";
-import { buildSalesOrderPayload, confirmSalesOrder, createSalesOrder, createSalesOrderDetail, emptySalesOrderFormData, fetchNextOrderNo, fetchSalesOrderDependencyOptions, getSalesOrder, updateSalesOrder } from "@/services/sales/sales-order-service";
+import { buildSalesOrderPayload, confirmSalesOrder, createSalesOrder, createSalesOrderDetail, emptySalesOrderFormData, fetchNextOrderNo, fetchSalesOrderDependencyOptions, getSalesOrder, submitSalesOrderToWorkflow, updateSalesOrder } from "@/services/sales/sales-order-service";
 import { getSalesQuotation } from "@/services/sales/sales-quotation-service";
 import { getProductById } from "@/services/inventory/product-service";
 import { calculateLineVat, calculateDocumentTotals } from "@/utils/vat-calculator";
@@ -59,9 +59,11 @@ type SelectOptionsState = {
 
 const orderStatusOptions = [
   { value: "DRAFT", label: "Draft" },
+  { value: "SUBMITTED", label: "Submitted" },
   { value: "CONFIRMED", label: "Confirmed" },
   { value: "SHIPPED", label: "Shipped" },
   { value: "INVOICED", label: "Invoiced" },
+  { value: "REJECTED", label: "Rejected" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
 
@@ -102,20 +104,30 @@ const emptySelectOptions: SelectOptionsState = {
 export default function SalesOrderForm({ mode = "create", id = null }: SalesOrderFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const isViewMode = mode === "view";
-  const isEditMode = mode === "edit";
   const [formData, setFormData] = useState<SalesOrderFormData>(createEmptyOrderForm);
   const [selectOptions, setSelectOptions] = useState<SelectOptionsState>(emptySelectOptions);
   const [variantsMap, setVariantsMap] = useState<Record<string, SalesOrderSelectOption[]>>({});
-  const [loading, setLoading] = useState(isEditMode || isViewMode);
+  const [loading, setLoading] = useState(mode === "edit" || mode === "view");
+  const normalizedStatus = String(formData.status || "DRAFT").toUpperCase();
+  const isEditableStatus = normalizedStatus === "DRAFT" || normalizedStatus === "REJECTED";
+  const isLockedNonDraft =
+    mode === "edit" &&
+    !loading &&
+    Boolean(formData.status) &&
+    !isEditableStatus;
+  const isViewMode = mode === "view" || isLockedNonDraft;
+  const isEditMode = mode === "edit" && !isLockedNonDraft;
+  const canSendToWorkflow =
+    isEditableStatus ||
+    (normalizedStatus === "SUBMITTED" && (!formData.workflowInstanceId || Number(formData.workflowInstanceId) <= 0));
   const [saving, setSaving] = useState(false);
+  const [submittingWorkflow, setSubmittingWorkflow] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [loadingReferenceOrder, setLoadingReferenceOrder] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
 
   const isReturnOrder = String(formData.orderType).toUpperCase() === "RETURN";
-  const normalizedStatus = String(formData.status || "DRAFT").toUpperCase();
   const canConfirmReturnOrder = Boolean(
     id && isReturnOrder && !nonConfirmableStatuses.has(normalizedStatus),
   );
@@ -895,6 +907,58 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
     }
   };
 
+  const handleSubmitForApproval = async () => {
+    if (!isViewMode) {
+      const validationMessage = validateBeforeSave();
+      if (validationMessage) {
+        setErrorMessage(validationMessage);
+        return;
+      }
+    }
+
+    try {
+      setSubmittingWorkflow(true);
+      setErrorMessage("");
+      setSuccessMessage("");
+
+      let targetId: string | number | null = id;
+      if (!isViewMode) {
+        const payload = buildSalesOrderPayload(formData);
+        if (isEditMode && id) {
+          await updateSalesOrder(id, payload);
+        } else {
+          const created = (await createSalesOrder(payload)) as { id?: number | string } | undefined;
+          targetId = created?.id ?? null;
+        }
+      }
+
+      if (!targetId) {
+        throw new Error("Could not determine Sales Order ID to submit for workflow approval.");
+      }
+
+      const submitted = await submitSalesOrderToWorkflow(targetId);
+      const reloaded = await getSalesOrder(targetId);
+      setFormData(reloaded);
+      setSuccessMessage(
+        `Sales Order ${submitted.orderNo || reloaded.orderNo || targetId} submitted to workflow${
+          submitted.workflowInstanceId ? ` (Instance #${submitted.workflowInstanceId})` : ""
+        } for approval.`,
+      );
+
+      if (mode === "create") {
+        router.push("/sales/salesorder");
+        router.refresh();
+      }
+    } catch (error) {
+      console.error("Failed to submit sales order to workflow:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to submit sales order to workflow.",
+      );
+    } finally {
+      setSubmittingWorkflow(false);
+    }
+  };
+
   const isHeaderFieldDisabled = (field: SalesOrderFieldConfig) => {
     if (field.readOnly || isViewMode || saving || confirming || loadingReferenceOrder) return true;
     if (field.key === "orderType" && isEditMode) return true;
@@ -964,14 +1028,32 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
             </button>
           )}
 
+          {canSendToWorkflow && !isReturnOrder && (
+            <button
+              type="button"
+              disabled={saving || confirming || submittingWorkflow || loadingReferenceOrder}
+              onClick={handleSubmitForApproval}
+              className="flex items-center gap-2 rounded-lg border border-indigo-200 bg-indigo-50 px-5 py-2 text-xs font-bold uppercase text-indigo-700 transition-all hover:bg-indigo-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <Send size={15} />
+              {submittingWorkflow
+                ? "Submitting..."
+                : mode === "create"
+                  ? "Save & Send to Workflow"
+                  : normalizedStatus === "REJECTED"
+                    ? "Resubmit to Workflow"
+                    : "Send to Workflow"}
+            </button>
+          )}
+
           {!isViewMode && (
             <button
               type="submit"
-              disabled={saving || confirming || loadingReferenceOrder}
+              disabled={saving || confirming || submittingWorkflow || loadingReferenceOrder}
               className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
-              {saving ? "Saving..." : isEditMode ? "Update now" : "Save now"}
+              {saving ? "Saving..." : isEditMode ? "Update Draft" : "Save Draft"}
             </button>
           )}
         </div>
@@ -984,8 +1066,18 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
       )}
 
       {successMessage && (
-        <div className="mb-6 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
-          {successMessage}
+        <div className="mb-6 flex items-center justify-between rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+          <span>{successMessage}</span>
+          {Number(formData.workflowInstanceId) > 0 && (
+            <button
+              type="button"
+              onClick={() => router.push("/workflow/my-tasks")}
+              className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1 text-xs font-bold uppercase text-white transition-all hover:bg-emerald-700 hover:cursor-pointer"
+            >
+              Open Workflow Inbox
+              <ExternalLink size={12} />
+            </button>
+          )}
         </div>
       )}
 
@@ -1048,6 +1140,37 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
                 <span className="font-bold uppercase text-slate-500">Status</span>
                 <span className="font-black text-slate-900">{String(formData.status || "DRAFT").replaceAll("_", " ")}</span>
+              </div>
+              <div className="rounded-xl border border-slate-100 bg-slate-50/70 p-4">
+                <div className="flex items-center justify-between">
+                  <span className="font-bold uppercase tracking-wider text-slate-500">Workflow Approval</span>
+                  {Number(formData.workflowInstanceId) > 0 ? (
+                    <span className="rounded-md bg-blue-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-700">
+                      Instance #{formData.workflowInstanceId}
+                    </span>
+                  ) : (
+                    <span className="text-[11px] font-medium text-slate-400">Not submitted</span>
+                  )}
+                </div>
+                <p className="mt-1.5 text-xs text-slate-500">
+                  {normalizedStatus === "SUBMITTED"
+                    ? "Pending approval in Workflow Inbox."
+                    : normalizedStatus === "CONFIRMED" || normalizedStatus === "SHIPPED" || normalizedStatus === "INVOICED"
+                      ? "This sales order has been approved."
+                      : normalizedStatus === "REJECTED"
+                        ? "Rejected in workflow. Update and resubmit for approval."
+                        : "Submit this sales order to start the SO_APPROVAL workflow."}
+                </p>
+                {Number(formData.workflowInstanceId) > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => router.push("/workflow/my-tasks")}
+                    className="mt-2.5 inline-flex items-center gap-1 text-xs font-bold text-accent-blue hover:underline hover:cursor-pointer"
+                  >
+                    Go to Workflow Inbox
+                    <ExternalLink size={12} />
+                  </button>
+                )}
               </div>
               <div className="flex items-center justify-between rounded-xl border border-slate-100 bg-slate-50/50 p-4">
                 <span className="font-bold uppercase text-slate-500">Lines</span>

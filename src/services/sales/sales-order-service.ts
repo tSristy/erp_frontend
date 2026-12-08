@@ -253,6 +253,7 @@ export function mapSalesOrderRecord(record: unknown, index = 0): SalesOrderRecor
     warehouse: warehouseName || (item.warehouseId ? `Warehouse #${item.warehouseId}` : "—"),
     warehouseId: readEntityValue(item.warehouse ?? item.warehouseId, ["id"]),
     status: toStringValue(item.status, "DRAFT"),
+    workflowInstanceId: toNullableNumber(item.workflowInstanceId as string | number | null | undefined),
     orderType: toStringValue(item.orderType ?? item.type, "STANDARD"),
     referenceOrder: readEntityLabel(referenceOrder),
     referenceOrderId: readEntityValue(referenceOrder, ["id"]),
@@ -277,6 +278,7 @@ export function mapSalesOrderToFormData(record: unknown): SalesOrderFormData {
     orderNo: toStringValue(getOrderNumber(item)),
     orderDate: toStringValue(getOrderDate(item)),
     status: toStringValue(item.status, "DRAFT"),
+    workflowInstanceId: toNullableNumber(item.workflowInstanceId as string | number | null | undefined),
     customer: readEntityValue(customer, ["id"]),
     opportunity: readEntityValue(opportunity, ["id"]),
     warehouse: readEntityValue(warehouse, ["id"]),
@@ -491,6 +493,12 @@ export async function deleteSalesOrder(id: string | number) {
   const result = await api.delete(`${BASE_PATH}/${encodeURIComponent(String(id))}`);
   if (!result.success) throw new Error(formatApiError(result, "Failed to delete sales order"));
   return result.data;
+}
+
+export async function submitSalesOrderToWorkflow(id: string | number): Promise<SalesOrderRecord> {
+  const result = await api.post(`${BASE_PATH}/${encodeURIComponent(String(id))}/submit`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to submit sales order to workflow"));
+  return mapSalesOrderRecord(result.data);
 }
 
 export async function confirmSalesOrder(id: string | number) {
