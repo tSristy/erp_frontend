@@ -57,7 +57,7 @@ export default function PrintLayout({ children, title, documentNo, referencesLoa
           title="Close Window"><X size={20} /></button>
       </div>
 
-      <div className="erp-print-sheet w-[210mm] min-h-[297mm] bg-white shadow-xl print:shadow-none p-12 print:p-0 relative flex flex-col">
+      <div className="erp-print-sheet w-[210mm] min-h-[297mm] bg-white shadow-xl print:shadow-none p-12 relative flex flex-col">
         {companyError && <div role="alert" className="mb-5 border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900">
           Company information is unavailable: {companyError}. Document printing is disabled until the real company profile can be loaded.
         </div>}

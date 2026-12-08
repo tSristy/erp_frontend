@@ -87,12 +87,14 @@ input[type="number"] {
 /*
  * Dedicated A4 print rules for documents using <PrintLayout />.
  * A named page avoids changing Mushak 6.3 and any unrelated print/export screen.
- * Page margin is physical printer whitespace; the inner sheet must NOT keep its
- * 297mm screen preview minimum height, or its footer may spill onto page 2.
+ * Some Chrome printer configurations ignore named @page margins or let the user
+ * override them with "Margins: None". Keep the printable whitespace inside the
+ * document sheet itself, so paper/PDF output never touches the page edges.
+ * The 297mm screen preview min-height is removed in print to prevent extra pages.
  */
 @page erp-document {
   size: A4 portrait;
-  margin: 14mm 14mm 15mm;
+  margin: 0;
 }
 
 @media print {
@@ -119,47 +121,103 @@ input[type="number"] {
   }
 
   .erp-print-sheet {
+    /* Match the inset of the on-screen A4 preview, independent of printer margins. */
+    box-sizing: border-box !important;
     width: 100% !important;
     max-width: 100% !important;
     height: auto !important;
     min-height: 0 !important;
     margin: 0 !important;
-    padding: 0 !important;
+    padding: 12mm 14mm 13mm !important;
     display: block !important;
     position: static !important;
     box-shadow: none !important;
     border: 0 !important;
     overflow: visible !important;
+    /* Repeat padding on page fragments where the print engine supports it. */
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  /* Screen uses a larger preview font; printed A4 uses compact, legible sizes. */
+  .erp-print-header h1 {
+    font-size: 28px !important;
+    line-height: 1.15 !important;
+    overflow-wrap: break-word;
+  }
+
+  .erp-print-header h2 {
+    font-size: 16px !important;
+    line-height: 1.2 !important;
+    overflow-wrap: anywhere;
+  }
+
+  .erp-print-header p {
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+    overflow-wrap: anywhere;
   }
 
   .erp-print-header {
+    gap: 8mm !important;
     margin-bottom: 7mm !important;
     padding-bottom: 5mm !important;
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
+  .erp-print-header > div {
+    min-width: 0 !important;
+  }
+
   .erp-print-content {
     display: block !important;
-    width: 100%;
+    box-sizing: border-box !important;
+    width: 100% !important;
+    max-width: 100% !important;
     min-height: 0 !important;
   }
 
+  /* Protect the document metadata and any sign-off area from mid-block breaks. */
+  .erp-print-content > div:first-child {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
   .erp-print-footer {
-    margin-top: 11mm !important;
-    padding-top: 4mm !important;
+    margin-top: 9mm !important;
+    padding-top: 3mm !important;
+    font-size: 9px !important;
+    letter-spacing: 0.04em !important;
     break-before: avoid;
     page-break-before: avoid;
     break-inside: avoid;
     page-break-inside: avoid;
   }
 
+  /* On a dense delivery note, reduce excessive blank space above signatures
+     so they and the footer can remain with the final items where practical. */
+  .erp-print-content .mt-24 {
+    margin-top: 14mm !important;
+  }
+
   /* Allow multi-page documents while keeping rows and headings readable. */
   .erp-print-sheet table {
-    width: 100%;
+    width: 100% !important;
+    max-width: 100% !important;
     border-collapse: collapse;
     break-inside: auto;
     page-break-inside: auto;
+  }
+
+  .erp-print-sheet th {
+    font-size: 11px !important;
+    line-height: 1.3 !important;
+  }
+
+  .erp-print-sheet td {
+    font-size: 12px !important;
+    line-height: 1.35 !important;
   }
 
   .erp-print-sheet thead {
@@ -177,6 +235,12 @@ input[type="number"] {
 
   .erp-print-sheet th,
   .erp-print-sheet td {
+    overflow-wrap: break-word;
+    word-break: normal;
+  }
+
+  /* Names may wrap, but amounts should not split digit-by-digit. */
+  .erp-print-sheet td:first-child {
     overflow-wrap: anywhere;
   }
 
