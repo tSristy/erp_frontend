@@ -103,6 +103,18 @@ export async function fetchPaymentReceipts(params: any = {}) {
   };
 }
 
+export async function fetchNextReceiptNo(): Promise<string> {
+  try {
+    const result = await api.get(`${BASE_PATH}/next-no`);
+    if (result.success && result.data?.receiptNo) {
+      return String(result.data.receiptNo);
+    }
+  } catch {
+    // Fallback to server-side auto-generation on save
+  }
+  return '';
+}
+
 export async function getPaymentReceiptById(id: string | number) {
   const result = await api.get(`${BASE_PATH}/${id}`);
   if (!result.success) {

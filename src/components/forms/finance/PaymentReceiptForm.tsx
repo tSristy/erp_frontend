@@ -3,8 +3,8 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Plus, ReceiptText, Save, Settings2, Trash2, Undo2 } from "lucide-react";
-import { createPaymentReceipt, getPaymentReceiptById, updatePaymentReceipt } from "@/services/finance/payment-receipt-service";
+import { CreditCard, Plus, ReceiptText, Save, Send, Settings2, Trash2, Undo2 } from "lucide-react";
+import { createPaymentReceipt, fetchNextReceiptNo, getPaymentReceiptById, updatePaymentReceipt, updatePaymentReceiptStatus } from "@/services/finance/payment-receipt-service";
 import { getUnpaidSalesInvoices } from "@/services/sales/sales-invoice-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 import { fetchBankAccounts } from "@/services/finance/bank-account-service";
@@ -47,6 +47,7 @@ export default function PaymentReceiptForm({
     useState<AllocationMode>("FIFO");
   const [loading, setLoading] = useState(mode !== "create");
   const [saving, setSaving] = useState(false);
+  const [posting, setPosting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [invoiceLookupError, setInvoiceLookupError] = useState("");
 
@@ -98,9 +99,17 @@ export default function PaymentReceiptForm({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadData() {
       if (mode === "create" || !id) {
         setLoading(false);
+        const nextNo = await fetchNextReceiptNo();
+        if (!cancelled && nextNo) {
+          setFormData((previous: any) =>
+            previous.receiptNo ? previous : { ...previous, receiptNo: nextNo },
+          );
+        }
         return;
       }
 
@@ -108,6 +117,7 @@ export default function PaymentReceiptForm({
         setLoading(true);
         setErrorMessage("");
         const data = await getPaymentReceiptById(id);
+        if (cancelled) return;
         setFormData(data);
 
         if (data.details?.length > 0) {
@@ -118,6 +128,7 @@ export default function PaymentReceiptForm({
         }
 
       } catch (error) {
+        if (cancelled) return;
         console.error("Failed to load payment receipt:", error);
         setErrorMessage(
           error instanceof Error
@@ -125,11 +136,16 @@ export default function PaymentReceiptForm({
             : "Failed to load payment receipt.",
         );
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     void loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [id, mode]);
 
   const handleCustomerChange = async (customerId: string) => {
@@ -252,15 +268,11 @@ export default function PaymentReceiptForm({
       setErrorMessage("");
 
       const receiptNo = String(formData.receiptNo || "").trim();
-      if (!receiptNo) {
-        setErrorMessage("Receipt No is required.");
-        return;
-      }
 
       const custId = formData.customer?.id || null;
       const payload = {
         ...formData,
-        receiptNo,
+        receiptNo: receiptNo || null,
         customer: custId ? { id: custId } : null,
         walkInCustomerName: !custId ? (formData.walkInCustomerName || "Walk-in Customer") : (formData.walkInCustomerName || null),
         walkInCustomerPhone: formData.walkInCustomerPhone || null,
@@ -287,6 +299,39 @@ export default function PaymentReceiptForm({
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const isDraft = !formData.status || String(formData.status).toUpperCase() === "DRAFT";
+  const canPost = Boolean(id && mode !== "create" && isDraft);
+
+  const handlePostReceipt = async () => {
+    if (!id || !isDraft) return;
+    const label = formData.receiptNo || `#${id}`;
+    if (
+      !confirm(
+        `Post payment receipt ${label}? This will allocate the payment to sales invoices and create GL accounting entries.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPosting(true);
+      setErrorMessage("");
+      const posted = await updatePaymentReceiptStatus(id, "POSTED");
+      setFormData(posted);
+      router.push("/finance/payment-receipt");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to post payment receipt:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to post payment receipt.",
+      );
+    } finally {
+      setPosting(false);
     }
   };
 
@@ -336,10 +381,22 @@ export default function PaymentReceiptForm({
             {isViewMode ? "Back" : "Discard"}
           </button>
 
-          {!isViewMode && (
+          {canPost && (
+            <button
+              type="button"
+              onClick={() => void handlePostReceipt()}
+              disabled={saving || posting}
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <Send size={15} />
+              {posting ? "Posting..." : "Post Receipt"}
+            </button>
+          )}
+
+          {!isViewMode && isDraft && (
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || posting}
               className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
@@ -374,16 +431,15 @@ export default function PaymentReceiptForm({
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
-                <label className={labelClasses}>Receipt No *</label>
+                <label className={labelClasses}>Receipt No</label>
                 <input
                   className={inputClasses}
-                  placeholder="Enter receipt number"
+                  placeholder="Auto-generated (e.g. RCPT-00001)"
                   value={formData.receiptNo || ""}
                   onChange={(event) =>
                     setFormData({ ...formData, receiptNo: event.target.value })
                   }
                   disabled={isViewMode || saving}
-                  required
                 />
               </div>
 

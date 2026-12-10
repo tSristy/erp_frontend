@@ -3,7 +3,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState, useId } from "react";
 import { useRouter } from "next/navigation";
-import { BookOpenCheck, Plus, Save, Trash2, Undo2 } from "lucide-react";
+import { BookOpenCheck, Plus, Save, Send, Trash2, Undo2 } from "lucide-react";
 import { fetchAccounts } from "@/services/finance/account-service";
 import { fetchCostCenters } from "@/services/finance/cost-center-service";
 import { fetchProfitCenters } from "@/services/finance/profit-center-service";
@@ -15,7 +15,7 @@ import type { InternalOrderData } from "@/types/finance/internal-order";
 import type { FinanceFormMode, FinanceSelectOption } from "@/types/finance/finance";
 import type { JournalEntryFormData, JournalEntryLineFormData } from "@/types/finance/journal";
 import { createJournalEntryLineRow, emptyJournalEntryFormData, financeSelectOptions } from "@/services/finance/finance-service";
-import { buildJournalEntryPayload, createJournalEntry, getJournalEntryById, updateJournalEntry } from "@/services/finance/journal-entry-service";
+import { buildJournalEntryPayload, createJournalEntry, getJournalEntryById, postJournalEntry, updateJournalEntry } from "@/services/finance/journal-entry-service";
 
 type JournalEntryFormProps = {
   mode?: FinanceFormMode;
@@ -40,8 +40,17 @@ const inputClasses =
 const labelClasses =
   "mb-1.5 ml-1 block text-xs font-bold uppercase tracking-wider text-slate-500";
 
+const getTodayDateString = () => {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
 const defaultJournalEntryFormData = (): JournalEntryFormData => ({
   ...emptyJournalEntryFormData,
+  postingDate: getTodayDateString(),
   lines: [createJournalEntryLineRow(1)],
 });
 
@@ -86,6 +95,8 @@ function JournalEntryManageForm({
   );
   const [loading, setLoading] = useState(isEditMode || isViewMode);
   const [saving, setSaving] = useState(false);
+  const [posting, setPosting] = useState(false);
+  const [loadedStatus, setLoadedStatus] = useState<string>("DRAFT");
   const [errorMessage, setErrorMessage] = useState("");
   const [selectOptions, setSelectOptions] =
     useState<JournalEntrySelectOptions>({
@@ -242,6 +253,7 @@ function JournalEntryManageForm({
         const record = await getJournalEntryById(id);
 
         if (!cancelled) {
+          setLoadedStatus(String(record.status || "DRAFT").toUpperCase());
           setFormData({
             ...record,
             lines: record.lines.length
@@ -322,6 +334,41 @@ function JournalEntryManageForm({
       return;
     }
 
+    if (!formData.lines || formData.lines.length === 0) {
+      setErrorMessage("At least one journal line item is required.");
+      return;
+    }
+
+    for (let i = 0; i < formData.lines.length; i += 1) {
+      const line = formData.lines[i];
+      const debit = Number(line.debit) || 0;
+      const credit = Number(line.credit) || 0;
+      if (!String(line.account || "").trim()) {
+        setErrorMessage(`Please select an account for journal line ${i + 1}.`);
+        return;
+      }
+      if (debit < 0 || credit < 0) {
+        setErrorMessage(`Debit and credit amounts cannot be negative on journal line ${i + 1}.`);
+        return;
+      }
+      if (debit === 0 && credit === 0) {
+        setErrorMessage(`Journal line ${i + 1} must have a non-zero debit or credit amount.`);
+        return;
+      }
+    }
+
+    if (totalDebit <= 0 || totalCredit <= 0) {
+      setErrorMessage("Total debit and credit must be greater than zero.");
+      return;
+    }
+
+    if (Math.abs(totalDebit - totalCredit) > 0.001) {
+      setErrorMessage(
+        `Journal entry is unbalanced. Debit: ${totalDebit.toFixed(2)}, Credit: ${totalCredit.toFixed(2)}.`,
+      );
+      return;
+    }
+
     try {
       setSaving(true);
       setErrorMessage("");
@@ -357,6 +404,39 @@ function JournalEntryManageForm({
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const isPersistedDraft = loadedStatus === "DRAFT";
+  const canPost = Boolean(id && (isEditMode || isViewMode) && isPersistedDraft);
+  const canSave = !isViewMode && (!isEditMode || isPersistedDraft);
+
+  const handlePostJournal = async () => {
+    if (!id || !isPersistedDraft) return;
+    const label = formData.journalNo || `#${id}`;
+    if (
+      !confirm(
+        `Post journal entry ${label}? This will update general ledger balances and lock the voucher from editing.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPosting(true);
+      setErrorMessage("");
+      await postJournalEntry(id);
+      router.push("/finance/journal-voucher");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to post journal entry:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to post journal entry.",
+      );
+    } finally {
+      setPosting(false);
     }
   };
 
@@ -400,10 +480,22 @@ function JournalEntryManageForm({
             {isViewMode ? "Back" : "Discard"}
           </button>
 
-          {!isViewMode && (
+          {canPost && (
+            <button
+              type="button"
+              onClick={() => void handlePostJournal()}
+              disabled={saving || posting}
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <Send size={15} />
+              {posting ? "Posting..." : "Post Journal"}
+            </button>
+          )}
+
+          {canSave && (
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || posting}
               className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />

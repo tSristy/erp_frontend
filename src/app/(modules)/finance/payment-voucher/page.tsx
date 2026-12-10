@@ -2,27 +2,102 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus, Search } from "lucide-react";
+import { CheckCircle2, Plus, Send } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
-import { deletePaymentVoucher, fetchPaymentVouchers } from "@/services/finance/payment-voucher-service";
+import {
+  deletePaymentVoucher,
+  fetchPaymentVouchers,
+  updatePaymentVoucherStatus,
+} from "@/services/finance/payment-voucher-service";
 
 export default function PaymentVoucherPage() {
   const router = useRouter();
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [postingId, setPostingId] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
 
+  const isDraftRecord = (item?: any) =>
+    String(item?.status || "DRAFT").toUpperCase() === "DRAFT";
+
+  const handlePost = async (item: any) => {
+    if (!item?.id) return;
+    const label = item.voucherNo || `#${item.id}`;
+    if (
+      !confirm(
+        `Post payment voucher ${label}? This will allocate the payment to purchase invoices and create GL accounting entries.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPostingId(String(item.id));
+      setErrorMessage("");
+      setSuccessMessage("");
+      await updatePaymentVoucherStatus(item.id, "POSTED");
+      setSuccessMessage(`Payment voucher ${label} posted successfully.`);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to post payment voucher:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to post payment voucher.",
+      );
+    } finally {
+      setPostingId(null);
+    }
+  };
+
   const columns: Column<any>[] = [
     { header: "Voucher No", key: "voucherNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.voucherNo || "—"}</span> },
     { header: "Date", key: "voucherDate", className: "text-slate-500 font-semibold" },
     { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor?.name}</span> },
-    { header: "Amount", key: "totalAmount", className: "text-slate-500 font-semibold" },
-    { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> }
+    { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
+    { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> },
+    {
+      header: "Posting",
+      key: "id",
+      render: (item) => {
+        const isPostingThis = postingId === String(item.id);
+        const normalizedStatus = String(item.status || "DRAFT").toUpperCase();
+
+        if (isDraftRecord(item)) {
+          return (
+            <button
+              type="button"
+              disabled={isPostingThis}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handlePost(item);
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-tight text-accent-blue transition-all hover:bg-accent-blue hover:text-white disabled:cursor-not-allowed disabled:opacity-60 hover:cursor-pointer"
+              title="Post this Payment Voucher to allocate purchase invoices and record GL accounting entries"
+            >
+              <Send size={12} />
+              {isPostingThis ? "Posting..." : "Post Voucher"}
+            </button>
+          );
+        }
+
+        if (normalizedStatus === "POSTED") {
+          return (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+              <CheckCircle2 size={13} />
+              Posted
+            </span>
+          );
+        }
+
+        return <span className="text-xs text-slate-400">—</span>;
+      },
+    },
   ];
 
   const loadRecords = async (cancelled = false) => {
@@ -106,6 +181,18 @@ export default function PaymentVoucherPage() {
 
       
 
+      {errorMessage && (
+        <div className="mb-4 rounded-xl border border-red-100 bg-red-50 px-4 py-3 text-xs font-medium text-red-600">
+          {errorMessage}
+        </div>
+      )}
+
+      {successMessage && (
+        <div className="mb-4 rounded-xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-700">
+          {successMessage}
+        </div>
+      )}
+
             <ListToolbar
         searchValue={searchTerm}
         onSearchChange={(value) => {
@@ -132,7 +219,9 @@ export default function PaymentVoucherPage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={(item) => goToManage("edit", item)}
+          canEditRow={isDraftRecord}
           onDelete={handleDelete}
+          canDeleteRow={isDraftRecord}
           showDeleteIcon
           onView={(item) => goToManage("view", item)}
           onPrint={(item) => window.open(`/print/finance/payment-voucher/${item.id}`, '_blank')}

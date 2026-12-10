@@ -216,6 +216,16 @@ export async function updateJournalEntry(id: string | number, data: JournalEntry
   return result.data;
 }
 
+export async function postJournalEntry(id: string | number) {
+  const result = await api.post(`${BASE_PATH}/${id}/post`, {});
+
+  if (!result.success) {
+    throw new Error(formatApiError(result, "Failed to post journal entry"));
+  }
+
+  return result.data;
+}
+
 export async function deleteJournalEntry(id: string | number) {
   const result = await api.delete(`${BASE_PATH}/${id}`);
 

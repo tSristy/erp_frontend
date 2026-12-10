@@ -3,8 +3,8 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Plus, ReceiptText, Save, Settings2, Trash2, Undo2 } from "lucide-react";
-import { createPaymentVoucher, getPaymentVoucherById, updatePaymentVoucher } from "@/services/finance/payment-voucher-service";
+import { CreditCard, Plus, ReceiptText, Save, Send, Settings2, Trash2, Undo2 } from "lucide-react";
+import { createPaymentVoucher, fetchNextVoucherNo, getPaymentVoucherById, updatePaymentVoucher, updatePaymentVoucherStatus } from "@/services/finance/payment-voucher-service";
 import { getUnpaidPurchaseInvoices } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 import { fetchBankAccounts } from "@/services/finance/bank-account-service";
@@ -45,6 +45,7 @@ export default function PaymentVoucherForm({
     useState<AllocationMode>("FIFO");
   const [loading, setLoading] = useState(mode !== "create");
   const [saving, setSaving] = useState(false);
+  const [posting, setPosting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [invoiceLookupError, setInvoiceLookupError] = useState("");
 
@@ -96,9 +97,17 @@ export default function PaymentVoucherForm({
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
     async function loadData() {
       if (mode === "create" || !id) {
         setLoading(false);
+        const nextNo = await fetchNextVoucherNo();
+        if (!cancelled && nextNo) {
+          setFormData((previous: any) =>
+            previous.voucherNo ? previous : { ...previous, voucherNo: nextNo },
+          );
+        }
         return;
       }
 
@@ -106,6 +115,7 @@ export default function PaymentVoucherForm({
         setLoading(true);
         setErrorMessage("");
         const data = await getPaymentVoucherById(id);
+        if (cancelled) return;
         setFormData(data);
 
         if (data.details?.length > 0) {
@@ -116,6 +126,7 @@ export default function PaymentVoucherForm({
         }
 
       } catch (error) {
+        if (cancelled) return;
         console.error("Failed to load payment voucher:", error);
         setErrorMessage(
           error instanceof Error
@@ -123,11 +134,16 @@ export default function PaymentVoucherForm({
             : "Failed to load payment voucher.",
         );
       } finally {
-        setLoading(false);
+        if (!cancelled) {
+          setLoading(false);
+        }
       }
     }
 
     void loadData();
+    return () => {
+      cancelled = true;
+    };
   }, [id, mode]);
 
   const handleVendorChange = async (vendorId: string) => {
@@ -245,14 +261,10 @@ export default function PaymentVoucherForm({
       setErrorMessage("");
 
       const voucherNo = String(formData.voucherNo || "").trim();
-      if (!voucherNo) {
-        setErrorMessage("Voucher No is required.");
-        return;
-      }
 
       const payload = {
         ...formData,
-        voucherNo,
+        voucherNo: voucherNo || null,
         totalAmount: Number(formData.totalAmount) || 0,
         details: allocationMode === "FIFO" ? null : formData.details,
       };
@@ -276,6 +288,39 @@ export default function PaymentVoucherForm({
       );
     } finally {
       setSaving(false);
+    }
+  };
+
+  const isDraft = !formData.status || String(formData.status).toUpperCase() === "DRAFT";
+  const canPost = Boolean(id && mode !== "create" && isDraft);
+
+  const handlePostVoucher = async () => {
+    if (!id || !isDraft) return;
+    const label = formData.voucherNo || `#${id}`;
+    if (
+      !confirm(
+        `Post payment voucher ${label}? This will allocate the payment to purchase invoices and create GL accounting entries.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPosting(true);
+      setErrorMessage("");
+      const posted = await updatePaymentVoucherStatus(id, "POSTED");
+      setFormData(posted);
+      router.push("/finance/payment-voucher");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to post payment voucher:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to post payment voucher.",
+      );
+    } finally {
+      setPosting(false);
     }
   };
 
@@ -325,10 +370,22 @@ export default function PaymentVoucherForm({
             {isViewMode ? "Back" : "Discard"}
           </button>
 
-          {!isViewMode && (
+          {canPost && (
+            <button
+              type="button"
+              onClick={() => void handlePostVoucher()}
+              disabled={saving || posting}
+              className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <Send size={15} />
+              {posting ? "Posting..." : "Post Voucher"}
+            </button>
+          )}
+
+          {!isViewMode && isDraft && (
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || posting}
               className="flex items-center gap-2 rounded-lg bg-accent-blue px-5 py-2 text-xs font-bold uppercase text-white shadow-sm shadow-accent-blue/10 transition-all hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <Save size={16} />
@@ -363,16 +420,15 @@ export default function PaymentVoucherForm({
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
               <div>
-                <label className={labelClasses}>Voucher No *</label>
+                <label className={labelClasses}>Voucher No</label>
                 <input
                   className={inputClasses}
-                  placeholder="Enter voucher number"
+                  placeholder="Auto-generated (e.g. PV-00001)"
                   value={formData.voucherNo || ""}
                   onChange={(event) =>
                     setFormData({ ...formData, voucherNo: event.target.value })
                   }
                   disabled={isViewMode || saving}
-                  required
                 />
               </div>
 

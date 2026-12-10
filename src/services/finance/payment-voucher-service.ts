@@ -100,6 +100,18 @@ export async function fetchPaymentVouchers(params: any = {}) {
   };
 }
 
+export async function fetchNextVoucherNo(): Promise<string> {
+  try {
+    const result = await api.get(`${BASE_PATH}/next-no`);
+    if (result.success && result.data?.voucherNo) {
+      return String(result.data.voucherNo);
+    }
+  } catch {
+    // Fallback to server-side auto-generation on save
+  }
+  return '';
+}
+
 export async function getPaymentVoucherById(id: string | number) {
   const result = await api.get(`${BASE_PATH}/${id}`);
   if (!result.success) {
