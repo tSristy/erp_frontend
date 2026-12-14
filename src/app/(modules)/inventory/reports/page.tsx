@@ -11,6 +11,7 @@ import {
   ReportFilter
 } from "@/services/inventory/inventory-report-service";
 import { DataTable, type Column } from "@/components/ui/DataTable";
+import OperationalReportActions from "@/components/reports/OperationalReportActions";
 import { BarChart2, Package, Clock, DollarSign, Target, Receipt, Filter, Search, ChevronDown } from "lucide-react";
 import { api } from "@/utils/api.service";
 import { fetchMenusAction } from "@/app/actions";
@@ -100,6 +101,9 @@ export default function InventoryReportsPage() {
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [columns, setColumns] = useState<Column<any>[]>([]);
+  const [errorMessage, setErrorMessage] = useState("");
+  const [generatedInfo, setGeneratedInfo] = useState<{ reportId: string; filters: ReportFilter; generatedAt: string } | null>(null);
+  const requestIdRef = useRef(0);
 
   // searchable dropdown state for reports
   const [isReportDropdownOpen, setIsReportDropdownOpen] = useState(false);
@@ -169,15 +173,22 @@ export default function InventoryReportsPage() {
   }, [activeTab]);
 
   const fetchReportData = async () => {
+    const requestId = ++requestIdRef.current;
+    const requestedFilters = { ...filters };
+    const requestedReportId = activeTab;
     setLoading(true);
     setCurrentPage(1);
+    setErrorMessage("");
     try {
-      const activeReport = reportTabs.find(t => t.id === activeTab);
+      const activeReport = reportTabs.find(t => t.id === requestedReportId);
       if (activeReport) {
-        const rawResult = await activeReport.fetcher(filters);
+        if (typeof activeReport.fetcher !== "function") {
+          throw new Error(`This report is not configured: ${activeReport.name}`);
+        }
+        const rawResult = await activeReport.fetcher(requestedFilters);
         const result = (rawResult || []).map((row: any) => {
           if (
-            activeTab === "aging" &&
+            requestedReportId === "aging" &&
             row &&
             row.totalValue === undefined &&
             row.remainingQty !== undefined &&
@@ -191,6 +202,8 @@ export default function InventoryReportsPage() {
           return row;
         });
 
+        // Ignore a slow result if the user already generated/switched to another report.
+        if (requestId !== requestIdRef.current) return;
         // Dynamically build columns based on the first row of data
         if (result && result.length > 0) {
           const firstRow = result[0];
@@ -234,11 +247,17 @@ export default function InventoryReportsPage() {
         }
 
         setData(result || []);
+        setGeneratedInfo({ reportId: requestedReportId, filters: requestedFilters, generatedAt: new Date().toISOString() });
       }
     } catch (error) {
+      if (requestId !== requestIdRef.current) return;
       console.error("Failed to fetch report", error);
+      setData([]);
+      setColumns([]);
+      setGeneratedInfo(null);
+      setErrorMessage(error instanceof Error ? error.message : "Unable to generate inventory report.");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   };
 
@@ -314,6 +333,19 @@ export default function InventoryReportsPage() {
   // Client-side pagination
   const paginatedData = data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
   const totalPages = Math.max(1, Math.ceil(data.length / itemsPerPage));
+  const reportIsCurrent = Boolean(generatedInfo?.reportId === activeTab);
+  const filtersChanged = Boolean(reportIsCurrent && JSON.stringify(generatedInfo?.filters) !== JSON.stringify(filters));
+  const exportFilters = generatedInfo?.filters || {};
+  const selectedCompany = companies.find(c => String(c.id) === String(exportFilters.companyId ?? ""));
+  const selectedWarehouse = warehouses.find(w => String(w.id) === String(exportFilters.warehouseId ?? ""));
+  const selectedLocation = locations.find(l => String(l.id) === String(exportFilters.locationId ?? ""));
+  const printableFilters = [
+    { label: "Company", value: selectedCompany?.name || (exportFilters.companyId ? String(exportFilters.companyId) : "All Companies") },
+    { label: "Warehouse", value: selectedWarehouse?.name || (exportFilters.warehouseId ? String(exportFilters.warehouseId) : "All Warehouses") },
+    { label: "Location", value: selectedLocation?.name || (exportFilters.locationId ? String(exportFilters.locationId) : "All Locations") },
+    { label: "Start / As Of", value: exportFilters.startDate || exportFilters.asOfDate || "" },
+    { label: "End Date", value: exportFilters.endDate || "" },
+  ];
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -383,6 +415,9 @@ export default function InventoryReportsPage() {
           </div>
         </div>
 
+        {errorMessage && (
+          <div role="alert" className="mb-5 rounded-xl border border-red-100 bg-red-50 p-3 text-sm text-red-700">{errorMessage}</div>
+        )}
         {/* Filters */}
         <div className="bg-white p-5 rounded-2xl shadow-sm mb-6 flex flex-wrap items-end gap-4">
           <div className="flex-1 min-w-[200px]">
@@ -461,11 +496,33 @@ export default function InventoryReportsPage() {
           {/* Data Table Area */}
           <div className="flex-1 min-w-0">
             {/* <div className="bg-white rounded-2xl shadow-sm border border-slate-100 overflow-hidden"> */}
-            <div className="py-3 mb-5 border-b border-slate-100 bg-white flex justify-between items-center">
-              <h1 className="text-lg font-semibold tracking-tight text-slate-900 gap-2 flex items-center">
-                {reportTabs.find(t => t.id === activeTab)?.name}
-                <span className="text-xs font-bold bg-slate-900 text-slate-200 px-2 py-1 rounded-full">{data.length} records</span>
-              </h1>
+            <div className="py-3 mb-5 border-b border-slate-100 bg-white flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight text-slate-900 flex flex-wrap items-center gap-2">
+                  {activeReportObj.name}
+                  <span className="text-xs font-bold bg-slate-900 text-slate-200 px-2 py-1 rounded-full">{data.length} records</span>
+                </h2>
+                {filtersChanged && <p className="mt-1 text-xs text-amber-700">Filters changed. Click Generate again before printing or downloading.</p>}
+              </div>
+              <OperationalReportActions
+                report={reportIsCurrent && generatedInfo ? {
+                  section: "Inventory",
+                  title: activeReportObj.name,
+                  fields: columns.map(col => ({
+                    key: String(col.key),
+                    label: typeof col.header === "string" ? col.header : formatHeaderLabel(String(col.key)),
+                    kind: classifySummableKey(String(col.key)),
+                  })),
+                  rows: data,
+                  totals: reportTotals.cards,
+                  filters: printableFilters,
+                  generatedAt: generatedInfo.generatedAt,
+                } : null}
+                disabled={loading || !reportIsCurrent || filtersChanged}
+                companyScope={exportFilters.companyId ? "selected" : "all"}
+                selectedCompanyId={exportFilters.companyId}
+                fallbackCompanyName={selectedCompany?.name}
+              />
             </div>
             {loading ? (
               <div className="flex justify-center items-center h-64 text-slate-400 text-sm font-medium">

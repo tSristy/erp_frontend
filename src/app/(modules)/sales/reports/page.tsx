@@ -10,6 +10,7 @@ import {
   fetchProfitabilityReport,
 } from "@/services/sales/sales-report-service";
 import { DataTable, type Column } from "@/components/ui/DataTable";
+import OperationalReportActions from "@/components/reports/OperationalReportActions";
 import { Calendar, Users, Package, Home, UserCheck, DollarSign, BarChart2, Search, ChevronDown, Filter } from "lucide-react";
 import { fetchMenusAction } from "@/app/actions";
 import * as Icons from "lucide-react";
@@ -118,6 +119,8 @@ export default function SalesReportsPage() {
   const [loading, setLoading] = useState(false);
   const [columns, setColumns] = useState<Column<any>[]>([]);
   const [errorMessage, setErrorMessage] = useState("");
+  const [generatedInfo, setGeneratedInfo] = useState<{ reportId: string; filters: ReportFilter; generatedAt: string } | null>(null);
+  const requestIdRef = useRef(0);
 
   // searchable dropdown state for reports
   const [isReportDropdownOpen, setIsReportDropdownOpen] = useState(false);
@@ -185,16 +188,20 @@ export default function SalesReportsPage() {
   }, [activeTab]);
 
   const fetchReportData = async () => {
+    const requestId = ++requestIdRef.current;
+    const requestedFilters = { ...filters };
+    const requestedReportId = activeTab;
     setLoading(true);
     setCurrentPage(1);
     setErrorMessage("");
     try {
-      const activeReport = reportTabs.find(t => t.id === activeTab);
+      const activeReport = reportTabs.find(t => t.id === requestedReportId);
       if (activeReport) {
         if (typeof activeReport.fetcher !== "function") {
           throw new Error(`No frontend report fetcher is configured for ${activeReport.name}.`);
         }
-        const result = await activeReport.fetcher(filters.startDate, filters.endDate);
+        const result = await activeReport.fetcher(requestedFilters.startDate, requestedFilters.endDate);
+        if (requestId !== requestIdRef.current) return;
 
         if (activeReport.columns) {
           const configuredColumns = activeReport.columns.map((col: any) => {
@@ -255,14 +262,17 @@ export default function SalesReportsPage() {
         }
 
         setData(result || []);
+        setGeneratedInfo({ reportId: requestedReportId, filters: requestedFilters, generatedAt: new Date().toISOString() });
       }
     } catch (error) {
+      if (requestId !== requestIdRef.current) return;
       console.error("Failed to fetch report", error);
       setData([]);
       setColumns([]);
+      setGeneratedInfo(null);
       setErrorMessage(error instanceof Error ? error.message : "Failed to fetch sales report data.");
     } finally {
-      setLoading(false);
+      if (requestId === requestIdRef.current) setLoading(false);
     }
   };
 
@@ -329,6 +339,12 @@ export default function SalesReportsPage() {
   // Client-side pagination
   const paginatedData = data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
   const totalPages = Math.max(1, Math.ceil(data.length / itemsPerPage));
+  const reportIsCurrent = Boolean(generatedInfo?.reportId === activeTab);
+  const filtersChanged = Boolean(reportIsCurrent && JSON.stringify(generatedInfo?.filters) !== JSON.stringify(filters));
+  const printableFilters = [
+    { label: "Start Date", value: generatedInfo?.filters.startDate || "All dates" },
+    { label: "End Date", value: generatedInfo?.filters.endDate || "All dates" },
+  ];
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -436,11 +452,31 @@ export default function SalesReportsPage() {
         <div className="flex gap-6">
           {/* Data Table Area */}
           <div className="flex-1 min-w-0">
-            <div className="py-3 mb-5 border-b border-slate-100 bg-white flex justify-between items-center">
-              <h1 className="text-lg font-semibold tracking-tight text-slate-900 gap-2 flex items-center">
-                {reportTabs.find(t => t.id === activeTab)?.name}
-                <span className="text-xs font-bold bg-slate-900 text-slate-200 px-2 py-1 rounded-full">{data.length} records</span>
-              </h1>
+            <div className="py-3 mb-5 border-b border-slate-100 bg-white flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight text-slate-900 flex flex-wrap items-center gap-2">
+                  {activeReportObj.name}
+                  <span className="text-xs font-bold bg-slate-900 text-slate-200 px-2 py-1 rounded-full">{data.length} records</span>
+                </h2>
+                {filtersChanged && <p className="mt-1 text-xs text-amber-700">Filters changed. Click Generate again before printing or downloading.</p>}
+              </div>
+              <OperationalReportActions
+                report={reportIsCurrent && generatedInfo ? {
+                  section: "Sales",
+                  title: activeReportObj.name,
+                  fields: columns.map(col => ({
+                    key: String(col.key),
+                    label: typeof col.header === "string" ? col.header : formatSalesHeaderLabel(String(col.key)),
+                    kind: classifySalesSummableKey(String(col.key)),
+                  })),
+                  rows: data,
+                  totals: reportTotals.cards,
+                  filters: printableFilters,
+                  generatedAt: generatedInfo.generatedAt,
+                } : null}
+                disabled={loading || !reportIsCurrent || filtersChanged}
+                companyScope="current"
+              />
             </div>
             {loading ? (
               <div className="flex justify-center items-center h-64 text-slate-400 text-sm font-medium">
