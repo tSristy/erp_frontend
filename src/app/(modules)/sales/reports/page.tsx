@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   fetchDailySalesReport,
   fetchCustomerSalesReport,
@@ -35,6 +35,81 @@ const REPORT_CONFIGS: Record<string, any> = {
   },
   "profitability": { fetcher: fetchProfitabilityReport },
 };
+
+const SALES_QUANTITY_KEYS = new Set([
+  "totalQuantity",
+  "quantity",
+  "qty",
+  "invoiceCount",
+  "orderCount",
+  "count",
+]);
+
+const SALES_VALUE_KEYS = new Set([
+  "totalRevenue",
+  "totalDiscounts",
+  "totalCost",
+  "grossProfit",
+  "netProfit",
+  "totalAmount",
+  "totalValue",
+  "vatTotal",
+  "taxTotal",
+  "amount",
+  "revenue",
+  "profit",
+  "cost",
+]);
+
+function isExcludedSalesTotalKey(key: string): boolean {
+  const lower = key.toLowerCase();
+  return (
+    lower === "id" ||
+    lower.endsWith("id") ||
+    lower.includes("date") ||
+    lower.includes("margin") ||
+    lower.includes("percent") ||
+    lower.includes("rate") ||
+    lower.includes("unitprice") ||
+    lower.includes("unitcost") ||
+    lower.includes("average")
+  );
+}
+
+function classifySalesSummableKey(key: string): "quantity" | "value" | null {
+  if (isExcludedSalesTotalKey(key)) return null;
+  if (SALES_QUANTITY_KEYS.has(key)) return "quantity";
+  if (SALES_VALUE_KEYS.has(key)) return "value";
+  const lower = key.toLowerCase();
+  if (lower.includes("qty") || lower.includes("quantity") || lower.includes("count")) return "quantity";
+  if (
+    lower.includes("revenue") ||
+    lower.includes("amount") ||
+    lower.includes("value") ||
+    lower.includes("cost") ||
+    lower.includes("profit") ||
+    lower.includes("discount") ||
+    lower.includes("tax") ||
+    lower.includes("vat")
+  ) {
+    return "value";
+  }
+  return null;
+}
+
+function formatSalesTotalNumber(val: number, kind: "quantity" | "value") {
+  return val.toLocaleString(undefined, {
+    minimumFractionDigits: kind === "value" ? 2 : 0,
+    maximumFractionDigits: 2,
+  });
+}
+
+function formatSalesHeaderLabel(key: string) {
+  return key
+    .replace(/([A-Z])/g, " $1")
+    .trim()
+    .replace(/^./, (str) => str.toUpperCase());
+}
 
 export default function SalesReportsPage() {
   const [reportTabs, setReportTabs] = useState<any[]>([]);
@@ -122,32 +197,52 @@ export default function SalesReportsPage() {
         const result = await activeReport.fetcher(filters.startDate, filters.endDate);
 
         if (activeReport.columns) {
-          const configuredColumns = activeReport.columns.map((col: any) => ({
-            ...col,
-            render: col.render || ((row: any) => {
-              const val = row[col.key];
-              if (typeof val === 'number' && col.key.toLowerCase().includes('date') === false && col.key.toLowerCase().includes('id') === false) {
-                return <span className="font-medium text-slate-800">{val.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>;
-              }
-              if (col.key.toLowerCase().includes('date') && val) {
-                return <span className="text-slate-600">{new Date(val).toLocaleDateString()}</span>;
-              }
-              return <span className="text-slate-700">{val ?? '-'}</span>;
-            })
-          }));
+          const configuredColumns = activeReport.columns.map((col: any) => {
+            const summableKind = classifySalesSummableKey(String(col.key));
+            return {
+              ...col,
+              render: col.render || ((row: any) => {
+                const val = row[col.key];
+                const lowerKey = String(col.key).toLowerCase();
+                if (typeof val === 'number' && !lowerKey.includes('date') && !lowerKey.endsWith('id') && lowerKey !== 'id') {
+                  return (
+                    <span className="font-medium text-slate-800 tabular-nums">
+                      {val.toLocaleString(undefined, {
+                        minimumFractionDigits: summableKind === "value" ? 2 : 0,
+                        maximumFractionDigits: 2,
+                      })}
+                    </span>
+                  );
+                }
+                if (lowerKey.includes('date') && val) {
+                  return <span className="text-slate-600">{new Date(val).toLocaleDateString()}</span>;
+                }
+                return <span className="text-slate-700">{val ?? '-'}</span>;
+              })
+            };
+          });
           setColumns(configuredColumns);
         } else if (result && result.length > 0) {
           const firstRow = result[0];
           const dynamicColumns = Object.keys(firstRow).map(key => {
+            const summableKind = classifySalesSummableKey(key);
+            const lowerKey = key.toLowerCase();
             return {
-              header: key.replace(/([A-Z])/g, ' $1').trim().replace(/^./, str => str.toUpperCase()),
+              header: formatSalesHeaderLabel(key),
               key: key,
               render: (row: any) => {
                 const val = row[key];
-                if (typeof val === 'number' && key.toLowerCase().includes('date') === false && key.toLowerCase().includes('id') === false) {
-                  return <span className="font-medium text-slate-800">{val.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 })}</span>;
+                if (typeof val === 'number' && !lowerKey.includes('date') && !lowerKey.endsWith('id') && lowerKey !== 'id') {
+                  return (
+                    <span className="font-medium text-slate-800 tabular-nums">
+                      {val.toLocaleString(undefined, {
+                        minimumFractionDigits: summableKind === "value" ? 2 : 0,
+                        maximumFractionDigits: 2,
+                      })}
+                    </span>
+                  );
                 }
-                if (key.toLowerCase().includes('date') && val) {
+                if (lowerKey.includes('date') && val) {
                   return <span className="text-slate-600">{new Date(val).toLocaleDateString()}</span>;
                 }
                 return <span className="text-slate-700">{val ?? '-'}</span>;
@@ -178,6 +273,54 @@ export default function SalesReportsPage() {
   const filteredReportTabs = reportTabs.filter(tab =>
     tab.name.toLowerCase().includes(reportSearchQuery.toLowerCase())
   );
+
+  const reportTotals = useMemo(() => {
+    if (!data.length || !columns.length) {
+      return {
+        cards: [] as { key: string; label: string; value: number; kind: "quantity" | "value" }[],
+        footerRow: undefined as Record<string, React.ReactNode> | undefined,
+      };
+    }
+
+    const cards: { key: string; label: string; value: number; kind: "quantity" | "value" }[] = [];
+    const footerRow: Record<string, React.ReactNode> = {};
+
+    for (const col of columns) {
+      const colKey = String(col.key);
+      const kind = classifySalesSummableKey(colKey);
+      if (!kind) continue;
+
+      let sum = 0;
+      let hasNumeric = false;
+      for (const row of data) {
+        const raw = row?.[colKey];
+        if (raw === null || raw === undefined || raw === "") continue;
+        const n = Number(raw);
+        if (Number.isFinite(n)) {
+          sum += n;
+          hasNumeric = true;
+        }
+      }
+
+      if (hasNumeric) {
+        const headerLabel = typeof col.header === "string" ? col.header : formatSalesHeaderLabel(colKey);
+        const cardLabel = headerLabel.toLowerCase().startsWith("total ")
+          ? headerLabel
+          : `Total ${headerLabel}`;
+        cards.push({ key: colKey, label: cardLabel, value: sum, kind });
+        footerRow[colKey] = (
+          <span className="font-extrabold text-slate-900">
+            {formatSalesTotalNumber(sum, kind)}
+          </span>
+        );
+      }
+    }
+
+    return {
+      cards,
+      footerRow: Object.keys(footerRow).length > 0 ? footerRow : undefined,
+    };
+  }, [data, columns]);
 
   const activeReportObj = reportTabs.find(t => t.id === activeTab) || reportTabs[0];
   const ActiveIcon = activeReportObj?.icon || Icons.FileText;
@@ -312,15 +455,36 @@ export default function SalesReportsPage() {
                 <p className="text-sm font-medium text-slate-500">No data found for the selected criteria.</p>
               </div>
             ) : (
-              <DataTable
-                columns={columns}
-                data={paginatedData}
-                currentPage={currentPage}
-                totalPages={totalPages}
-                onPageChange={setCurrentPage}
-                totalItems={data.length}
-                itemsPerPage={itemsPerPage}
-              />
+              <>
+                {reportTotals.cards.length > 0 && (
+                  <div className="mb-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                    {reportTotals.cards.map((card) => (
+                      <div
+                        key={card.key}
+                        className="rounded-2xl border border-slate-100 bg-slate-50/70 px-5 py-4 shadow-sm"
+                      >
+                        <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                          {card.label}
+                        </p>
+                        <p className="mt-1 text-xl font-bold tracking-tight text-slate-900 tabular-nums">
+                          {formatSalesTotalNumber(card.value, card.kind)}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <DataTable
+                  columns={columns}
+                  data={paginatedData}
+                  currentPage={currentPage}
+                  totalPages={totalPages}
+                  onPageChange={setCurrentPage}
+                  totalItems={data.length}
+                  itemsPerPage={itemsPerPage}
+                  footerRow={reportTotals.footerRow}
+                  footerLabel="Grand Total"
+                />
+              </>
             )}
           </div>
         </div>

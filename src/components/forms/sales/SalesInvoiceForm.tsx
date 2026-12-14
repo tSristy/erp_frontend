@@ -1105,7 +1105,14 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           };
         }
         if (key === "product") {
-          return { ...updated, variant: "", variantId: "", variantSku: "" };
+          return {
+            ...updated,
+            variant: "",
+            variantId: "",
+            variantSku: "",
+            deliveryNoteDetail: "",
+            salesOrderDetail: "",
+          };
         }
         if (key === "variantId") {
           return { ...updated, variant: String(value ?? ""), variantId: String(value ?? "") };

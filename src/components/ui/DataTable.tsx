@@ -28,10 +28,12 @@ interface DataTableProps<T> {
   onMushak?: (item: T) => void;
   onPost?: (item: T) => void;
   canPostRow?: (item: T) => boolean;
+  footerRow?: Record<string, React.ReactNode>;
+  footerLabel?: string;
 }
 
 export function DataTable<T extends { id: string | number }>({ 
-  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, canEditRow, onView, onDelete, canDeleteRow, showDeleteIcon = false, onPrint, onMushak, onPost, canPostRow 
+  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, canEditRow, onView, onDelete, canDeleteRow, showDeleteIcon = false, onPrint, onMushak, onPost, canPostRow, footerRow, footerLabel = "Total" 
 }: DataTableProps<T>) {
   const [openMenuId, setOpenMenuId] = useState<string | number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -112,6 +114,29 @@ export function DataTable<T extends { id: string | number }>({
               );
             })}
           </tbody>
+          {footerRow && (
+            <tfoot>
+              <tr className="border-t-2 border-slate-200 bg-slate-50/90 font-bold text-slate-900">
+                <td className="px-4 py-3.5 text-center text-xs uppercase tracking-wider text-slate-600">
+                  Σ
+                </td>
+                {columns.map((col, idx) => {
+                  const colKey = String(col.key);
+                  const hasFooterVal = Object.prototype.hasOwnProperty.call(footerRow, colKey);
+                  return (
+                    <td key={idx} className={`px-4 py-3.5 text-sm tabular-nums ${col.className || ""}`}>
+                      {hasFooterVal
+                        ? footerRow[colKey]
+                        : idx === 0
+                          ? <span className="text-xs font-extrabold uppercase tracking-wider text-slate-700">{footerLabel}</span>
+                          : null}
+                    </td>
+                  );
+                })}
+                {hasRowActions && <td className="px-4 py-3.5" />}
+              </tr>
+            </tfoot>
+          )}
         </table>
       </div>
 
