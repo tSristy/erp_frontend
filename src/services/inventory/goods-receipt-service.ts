@@ -166,6 +166,7 @@ export function mapGoodsReceiptRecord(record: unknown, index = 0): GoodsReceiptR
     warehouseId: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     purchaseOrderId: readEntityValue(purchaseOrder ?? item.purchaseOrderId, ["id"]),
     purchaseOrderNo: readPurchaseOrderNo(item, purchaseOrder),
+    receiptType: toStringValue(item.receiptType, "INBOUND_RECEIPT"),
     status: toStringValue(item.status, "DRAFT"),
     totalAmount: toNumberValue(item.totalAmount ?? item.amount ?? item.netAmount),
   };

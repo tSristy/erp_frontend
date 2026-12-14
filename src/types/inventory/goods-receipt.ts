@@ -24,6 +24,7 @@ export interface GoodsReceiptRecord {
   warehouseId?: string;
   purchaseOrderId?: string;
   purchaseOrderNo?: string;
+  receiptType?: string;
   status: string;
   totalAmount: number;
 }

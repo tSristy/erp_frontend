@@ -2,12 +2,12 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Plus, Send } from "lucide-react";
+import { CheckCircle2, Plus, RotateCcw, Send } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { GoodsReceiptRecord } from "@/types/inventory/goods-receipt";
-import { deleteGoodsReceipt, fetchGoodsReceipts, postGoodsReceipt } from "@/services/inventory/goods-receipt-service";
+import { createGoodsReceiptReturn, deleteGoodsReceipt, fetchGoodsReceipts, postGoodsReceipt } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrders } from "@/services/inventory/purchase-order-service";
 
 export default function GoodsReceiptListPage() {
@@ -25,6 +25,42 @@ export default function GoodsReceiptListPage() {
 
   const isDraftRecord = (record?: GoodsReceiptRecord) =>
     String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
+
+  const canCreateReturnRow = (record?: GoodsReceiptRecord) =>
+    String(record?.status || "").toUpperCase() === "POSTED" &&
+    String(record?.receiptType || "INBOUND_RECEIPT").toUpperCase() !== "OUTBOUND_RETURN";
+
+  const handleCreateReturn = async (record: GoodsReceiptRecord) => {
+    if (!record.id || !canCreateReturnRow(record)) {
+      setErrorMessage("Only POSTED inbound goods receipts can be returned.");
+      return;
+    }
+    if (
+      !confirm(
+        `Create a draft Purchase Return (OUTBOUND_RETURN) from ${record.grnNo || record.id}? You can review or adjust quantities before posting.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPostingId(String(record.id));
+      setErrorMessage("");
+      setSuccessMessage("");
+      const created = (await createGoodsReceiptReturn(record.id)) as { id?: number | string } | undefined;
+      if (created?.id) {
+        router.push(`/inventory/goodsreceipt/${created.id}?mode=edit`);
+      } else {
+        setSuccessMessage(`Purchase return created for ${record.grnNo || record.id}.`);
+        await loadRecords();
+      }
+    } catch (error) {
+      console.error("Failed to create purchase return:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to create purchase return.");
+    } finally {
+      setPostingId(null);
+    }
+  };
 
   const handlePost = async (record: GoodsReceiptRecord) => {
     if (!record.id) return;
@@ -247,6 +283,17 @@ export default function GoodsReceiptListPage() {
           onDelete={handleDelete}
           canDeleteRow={isDraftRecord}
           onView={(item) => goToManage("view", item)}
+          extraActions={[
+            {
+              label: "Create Return",
+              icon: <RotateCcw size={14} className="text-amber-600" />,
+              onClick: (item) => {
+                void handleCreateReturn(item);
+              },
+              show: canCreateReturnRow,
+              className: "text-amber-700 hover:bg-amber-50",
+            },
+          ]}
           onPrint={(item) => window.open(`/print/inventory/goods-receipt/${item.id}`, '_blank')}
         />
       )}

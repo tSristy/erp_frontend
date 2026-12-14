@@ -3,7 +3,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Plus, ReceiptText, Save, Send, Settings2, Trash2, Undo2 } from "lucide-react";
+import { CreditCard, Plus, ReceiptText, Save, Send, Settings2, Trash2, Undo2, XCircle } from "lucide-react";
 import { createPaymentVoucher, fetchNextVoucherNo, getPaymentVoucherById, updatePaymentVoucher, updatePaymentVoucherStatus } from "@/services/finance/payment-voucher-service";
 import { getUnpaidPurchaseInvoices } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
@@ -292,7 +292,9 @@ export default function PaymentVoucherForm({
   };
 
   const isDraft = !formData.status || String(formData.status).toUpperCase() === "DRAFT";
+  const isPosted = String(formData.status || "").toUpperCase() === "POSTED";
   const canPost = Boolean(id && mode !== "create" && isDraft);
+  const canCancel = Boolean(id && mode !== "create" && isPosted);
 
   const handlePostVoucher = async () => {
     if (!id || !isDraft) return;
@@ -318,6 +320,36 @@ export default function PaymentVoucherForm({
         error instanceof Error
           ? error.message
           : "Failed to post payment voucher.",
+      );
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const handleCancelVoucher = async () => {
+    if (!id || !isPosted) return;
+    const label = formData.voucherNo || `#${id}`;
+    if (
+      !confirm(
+        `Cancel & reverse payment voucher ${label}? This will reverse its GL journal entry and restore the unpaid balance on linked purchase invoice(s).`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPosting(true);
+      setErrorMessage("");
+      const cancelled = await updatePaymentVoucherStatus(id, "CANCELLED");
+      setFormData(cancelled);
+      router.push("/finance/payment-voucher");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to cancel payment voucher:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to cancel payment voucher.",
       );
     } finally {
       setPosting(false);
@@ -379,6 +411,18 @@ export default function PaymentVoucherForm({
             >
               <Send size={15} />
               {posting ? "Posting..." : "Post Voucher"}
+            </button>
+          )}
+
+          {canCancel && (
+            <button
+              type="button"
+              onClick={() => void handleCancelVoucher()}
+              disabled={saving || posting}
+              className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-5 py-2 text-xs font-bold uppercase text-red-700 shadow-sm transition-all hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <XCircle size={15} />
+              {posting ? "Reversing..." : "Cancel & Reverse"}
             </button>
           )}
 

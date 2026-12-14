@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { DeliveryRecord } from "@/types/sales/delivery";
-import { confirmDelivery, deleteDelivery, fetchDeliveries } from "@/services/sales/delivery-service";
+import { confirmDelivery, createDeliveryReturn, deleteDelivery, fetchDeliveries } from "@/services/sales/delivery-service";
 
 function formatDeliveryNo(deliveryNo: string | undefined, id: number): string {
   if (deliveryNo && deliveryNo.trim() && !/^\d+$/.test(deliveryNo.trim())) {
@@ -118,6 +118,10 @@ export default function DeliveryNotePage() {
   const isDraftRecord = (record?: DeliveryRecord) =>
     String(record?.status || "DRAFT").toUpperCase() === "DRAFT";
 
+  const canCreateReturnRow = (record?: DeliveryRecord) =>
+    String(record?.status || "").toUpperCase() === "SHIPPED" &&
+    String(record?.deliveryType || "").toUpperCase() !== "INBOUND_RETURN";
+
   const goToNew = () => {
     router.push("/sales/deliverynote/new");
   };
@@ -169,6 +173,31 @@ export default function DeliveryNotePage() {
     } catch (error) {
       console.error(error);
       setErrorMessage(error instanceof Error ? error.message : "Failed to post delivery.");
+    }
+  };
+
+  const handleCreateReturn = async (record: DeliveryRecord) => {
+    if (!canCreateReturnRow(record)) {
+      setErrorMessage("Only SHIPPED outbound delivery notes can be returned.");
+      return;
+    }
+    const label = formatDeliveryNo(record.deliveryNo, record.id);
+    const confirmed = window.confirm(
+      `Create a draft Inbound Return Delivery from ${label}? You can review or adjust quantities before posting.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      setErrorMessage("");
+      const created = await createDeliveryReturn(record.id);
+      if (created?.id) {
+        router.push(`/sales/deliverynote/${created.id}`);
+      } else {
+        setReloadKey((previous) => previous + 1);
+      }
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to create delivery return.");
     }
   };
 
@@ -241,6 +270,19 @@ export default function DeliveryNotePage() {
           onView={(record) => goToView(record.id)}
           onPost={canEdit ? handlePost : undefined}
           canPostRow={isDraftRecord}
+          extraActions={
+            canCreate
+              ? [
+                  {
+                    label: "Create Return",
+                    icon: <RotateCcw size={14} className="text-amber-600" />,
+                    onClick: handleCreateReturn,
+                    show: canCreateReturnRow,
+                    className: "text-amber-700 hover:bg-amber-50",
+                  },
+                ]
+              : undefined
+          }
           onPrint={(record) => window.open(`/print/sales/delivery/${record.id}`, '_blank')}
         />
       )}

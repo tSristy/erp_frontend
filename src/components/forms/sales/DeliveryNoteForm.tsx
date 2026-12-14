@@ -3,9 +3,9 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2, X } from "lucide-react";
+import { CheckCircle2, ChevronDown, Package, Plus, RotateCcw, Save, Trash2, Undo2, X } from "lucide-react";
 import type { DeliveryDetailFormData, DeliveryFieldConfig, DeliveryFormData, DeliverySelectOption } from "@/types/sales/delivery";
-import { buildDeliveryPayload, confirmDelivery, createDelivery, createDeliveryDetail, emptyDeliveryFormData, fetchDeliveryDependencyOptions, fetchNextDeliveryNo, getDelivery, updateDelivery } from "@/services/sales/delivery-service";
+import { buildDeliveryPayload, confirmDelivery, createDelivery, createDeliveryDetail, createDeliveryReturn, emptyDeliveryFormData, fetchDeliveryDependencyOptions, fetchNextDeliveryNo, getDelivery, updateDelivery } from "@/services/sales/delivery-service";
 import { getSalesOrder } from "@/services/sales/sales-order-service";
 import { remainingQuantity } from "@/utils/sales-allocation";
 import { getProductById } from "@/services/inventory/product-service";
@@ -117,9 +117,9 @@ function isConfirmedDeliveryStatus(status: string) {
   );
 }
 
-function validateInboundReturnDelivery(formData: DeliveryFormData) {
+function validateInboundReturnDelivery(formData: DeliveryFormData, isEditMode: boolean) {
   if (String(formData.deliveryType).toUpperCase() !== "INBOUND_RETURN") return "";
-  if (!formData.salesOrder) return "Select a confirmed Return Sales Order.";
+  if (!formData.salesOrder && !isEditMode) return "Select a confirmed Return Sales Order.";
 
   let hasPositiveQuantity = false;
 
@@ -768,7 +768,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         return;
       }
 
-      const inboundReturnValidationError = validateInboundReturnDelivery(normalizedFormData);
+      const inboundReturnValidationError = validateInboundReturnDelivery(normalizedFormData, isEditMode);
       if (inboundReturnValidationError) {
         setErrorMessage(inboundReturnValidationError);
         return;
@@ -850,6 +850,36 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     }
   };
 
+  const canCreateReturn = Boolean(
+    id &&
+      !isInboundReturn &&
+      String(formData.status || "").toUpperCase() === "SHIPPED",
+  );
+
+  const handleCreateReturn = async () => {
+    if (!id || !canCreateReturn) return;
+    const confirmed = window.confirm(
+      `Create a draft Inbound Return Delivery from ${formData.deliveryNo || id}? You can review or adjust quantities before posting.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      setSuccessMessage("");
+      const created = await createDeliveryReturn(id);
+      if (created?.id) {
+        router.push(`/sales/deliverynote/${created.id}`);
+        router.refresh();
+      }
+    } catch (error) {
+      console.error("Failed to create delivery return:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to create delivery return.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-white p-10 font-sans">
@@ -896,6 +926,18 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
             >
               <CheckCircle2 size={16} />
               {saving ? "Posting..." : isInboundReturn ? "Post Return Delivery" : "Post Delivery"}
+            </button>
+          )}
+
+          {canCreateReturn && (
+            <button
+              type="button"
+              onClick={handleCreateReturn}
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-5 py-2 text-xs font-bold uppercase text-amber-800 shadow-sm transition-all hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <RotateCcw size={15} />
+              Create Return
             </button>
           )}
 

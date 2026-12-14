@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Plus } from "lucide-react";
+import { Plus, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { SalesInvoiceRecord } from "@/types/sales/sales-invoice";
-import { deleteSalesInvoice, fetchSalesInvoices, formatInvoiceNo, postSalesInvoice } from "@/services/sales/sales-invoice-service";
+import { createSalesInvoiceCreditMemo, deleteSalesInvoice, fetchSalesInvoices, formatInvoiceNo, postSalesInvoice } from "@/services/sales/sales-invoice-service";
 
 const columns: Column<SalesInvoiceRecord>[] = [
   {
@@ -168,6 +168,36 @@ export default function InvoicePage() {
   const isDraftRecord = (item?: SalesInvoiceRecord) =>
     String(item?.status || "DRAFT").toUpperCase() === "DRAFT";
 
+  const canCreateCreditMemoRow = (item?: SalesInvoiceRecord) =>
+    ["POSTED", "PAID"].includes(String(item?.status || "").toUpperCase()) &&
+    String(item?.invoiceType || "").toUpperCase() !== "CREDIT_MEMO";
+
+  async function handleCreateCreditMemo(item: SalesInvoiceRecord) {
+    if (!canCreateCreditMemoRow(item)) {
+      setErrorMessage("Only POSTED or PAID invoices can have a Credit Memo created.");
+      return;
+    }
+    const label = formatInvoiceNo(item.invoiceNo, item.id);
+    if (
+      !confirm(
+        `Create a draft Credit Memo from invoice ${label}? You can review it before posting.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      setErrorMessage("");
+      const created = await createSalesInvoiceCreditMemo(item.id);
+      if (created?.id) {
+        router.push(`/sales/salesinvoice/${created.id}`);
+      } else {
+        setReloadKey((k) => k + 1);
+      }
+    } catch (error) {
+      setErrorMessage(error instanceof Error ? error.message : "Failed to create credit memo.");
+    }
+  }
+
   async function handlePost(item: SalesInvoiceRecord) {
     if (!isDraftRecord(item)) {
       alert("Only DRAFT invoices can be posted.");
@@ -246,12 +276,27 @@ export default function InvoicePage() {
           totalItems={totalItems}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToEdit(record.id) : undefined}
+          canEditRow={isDraftRecord}
           onDelete={canDelete ? handleDelete : undefined}
+          canDeleteRow={isDraftRecord}
           onView={(record) => goToView(record.id)}
           onPrint={(record) => window.open(`/print/sales/invoice/${record.id}`, '_blank')}
           onMushak={(record) => window.open(`/print/sales/mushak-6-3/${record.id}`, '_blank')}
           onPost={handlePost}
           canPostRow={isDraftRecord}
+          extraActions={
+            canCreate
+              ? [
+                  {
+                    label: "Create Credit Memo",
+                    icon: <RotateCcw size={14} className="text-amber-600" />,
+                    onClick: handleCreateCreditMemo,
+                    show: canCreateCreditMemoRow,
+                    className: "text-amber-700 hover:bg-amber-50",
+                  },
+                ]
+              : undefined
+          }
         />
       )}
     </div>

@@ -3,7 +3,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CreditCard, Plus, ReceiptText, Save, Send, Settings2, Trash2, Undo2 } from "lucide-react";
+import { CreditCard, Plus, ReceiptText, Save, Send, Settings2, Trash2, Undo2, XCircle } from "lucide-react";
 import { createPaymentReceipt, fetchNextReceiptNo, getPaymentReceiptById, updatePaymentReceipt, updatePaymentReceiptStatus } from "@/services/finance/payment-receipt-service";
 import { getUnpaidSalesInvoices } from "@/services/sales/sales-invoice-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
@@ -303,7 +303,9 @@ export default function PaymentReceiptForm({
   };
 
   const isDraft = !formData.status || String(formData.status).toUpperCase() === "DRAFT";
+  const isPosted = String(formData.status || "").toUpperCase() === "POSTED";
   const canPost = Boolean(id && mode !== "create" && isDraft);
+  const canCancel = Boolean(id && mode !== "create" && isPosted);
 
   const handlePostReceipt = async () => {
     if (!id || !isDraft) return;
@@ -329,6 +331,36 @@ export default function PaymentReceiptForm({
         error instanceof Error
           ? error.message
           : "Failed to post payment receipt.",
+      );
+    } finally {
+      setPosting(false);
+    }
+  };
+
+  const handleCancelReceipt = async () => {
+    if (!id || !isPosted) return;
+    const label = formData.receiptNo || `#${id}`;
+    if (
+      !confirm(
+        `Cancel & reverse payment receipt ${label}? This will reverse its GL journal entry and restore the unpaid balance on linked sales invoice(s).`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPosting(true);
+      setErrorMessage("");
+      const cancelled = await updatePaymentReceiptStatus(id, "CANCELLED");
+      setFormData(cancelled);
+      router.push("/finance/payment-receipt");
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to cancel payment receipt:", error);
+      setErrorMessage(
+        error instanceof Error
+          ? error.message
+          : "Failed to cancel payment receipt.",
       );
     } finally {
       setPosting(false);
@@ -390,6 +422,18 @@ export default function PaymentReceiptForm({
             >
               <Send size={15} />
               {posting ? "Posting..." : "Post Receipt"}
+            </button>
+          )}
+
+          {canCancel && (
+            <button
+              type="button"
+              onClick={() => void handleCancelReceipt()}
+              disabled={saving || posting}
+              className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-5 py-2 text-xs font-bold uppercase text-red-700 shadow-sm transition-all hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <XCircle size={15} />
+              {posting ? "Reversing..." : "Cancel & Reverse"}
             </button>
           )}
 

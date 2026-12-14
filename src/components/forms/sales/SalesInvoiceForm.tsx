@@ -3,9 +3,9 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ChevronDown, Package, Plus, Save, Trash2, Undo2, Printer, FileText } from "lucide-react";
+import { CheckCircle2, ChevronDown, Package, Plus, RotateCcw, Save, Trash2, Undo2, Printer, FileText } from "lucide-react";
 import type { DiscountDetailFormData, SalesInvoiceDetailFormData, SalesInvoiceFieldConfig, SalesInvoiceFormData, SalesInvoiceSelectOption } from "@/types/sales/sales-invoice";
-import { buildSalesInvoicePayload, createSalesInvoice, createSalesInvoiceDetail, emptySalesInvoiceFormData, fetchNextInvoiceNo, fetchSalesInvoiceDependencyOptions, getSalesInvoice, postSalesInvoice, updateSalesInvoice } from "@/services/sales/sales-invoice-service";
+import { buildSalesInvoicePayload, createSalesInvoice, createSalesInvoiceCreditMemo, createSalesInvoiceDetail, emptySalesInvoiceFormData, fetchNextInvoiceNo, fetchSalesInvoiceDependencyOptions, getSalesInvoice, postSalesInvoice, updateSalesInvoice } from "@/services/sales/sales-invoice-service";
 import { getDelivery } from "@/services/sales/delivery-service";
 import { getSalesOrder } from "@/services/sales/sales-order-service";
 import type { SalesOrderFormData } from "@/types/sales/sales-order";
@@ -124,22 +124,24 @@ function validateCreditMemo(
   isEditMode: boolean,
 ) {
   if (!isCreditMemoType(String(formData.invoiceType))) return "";
-  if (!formData.deliveryNote) return "Select a confirmed Inbound Return Delivery.";
 
-  const selectedDelivery = inboundReturnDeliveries.find(
-    (option) => String(option.value) === String(formData.deliveryNote),
-  );
+  if (!isEditMode) {
+    if (!formData.deliveryNote) return "Select a confirmed Inbound Return Delivery.";
 
-  if (!selectedDelivery && !isEditMode) {
-    return "Select a confirmed Inbound Return Delivery from the backend list.";
-  }
+    const selectedDelivery = inboundReturnDeliveries.find(
+      (option) => String(option.value) === String(formData.deliveryNote),
+    );
 
-  if (
-    selectedDelivery &&
-    (String(selectedDelivery.deliveryType).toUpperCase() !== "INBOUND_RETURN" ||
-      !isEligibleInboundReturnStatus(String(selectedDelivery.status)))
-  ) {
-    return "Credit Memo must use a confirmed Inbound Return Delivery.";
+    if (!selectedDelivery) {
+      return "Select a confirmed Inbound Return Delivery from the backend list.";
+    }
+
+    if (
+      String(selectedDelivery.deliveryType).toUpperCase() !== "INBOUND_RETURN" ||
+      !isEligibleInboundReturnStatus(String(selectedDelivery.status))
+    ) {
+      return "Credit Memo must use a confirmed Inbound Return Delivery.";
+    }
   }
 
   const validLines = formData.details.filter(
@@ -147,7 +149,7 @@ function validateCreditMemo(
   );
 
   if (!validLines.length) {
-    return "The selected Inbound Return Delivery has no positive returned quantity to credit.";
+    return "The Credit Memo has no positive line quantity to credit.";
   }
 
   return "";
@@ -1289,6 +1291,36 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     }
   };
 
+  const canCreateCreditMemo = Boolean(
+    id &&
+      !isCreditMemo &&
+      ["POSTED", "PAID"].includes(String(formData.status || "").toUpperCase()),
+  );
+
+  const handleCreateCreditMemo = async () => {
+    if (!id || !canCreateCreditMemo) return;
+    const confirmed = window.confirm(
+      `Create a draft Credit Memo from invoice ${formData.invoiceNo || id}? You can review it before posting.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      setSaving(true);
+      setErrorMessage("");
+      setSuccessMessage("");
+      const created = await createSalesInvoiceCreditMemo(id);
+      if (created?.id) {
+        router.push(`/sales/salesinvoice/${created.id}`);
+        router.refresh();
+      }
+    } catch (error) {
+      console.error("Failed to create credit memo:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to create credit memo.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-white p-10 font-sans">
@@ -1364,6 +1396,18 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
             >
               <CheckCircle2 size={16} />
               {saving ? "Posting..." : isCreditMemo ? "Post Credit Memo" : "Post Invoice"}
+            </button>
+          )}
+
+          {canCreateCreditMemo && (
+            <button
+              type="button"
+              onClick={handleCreateCreditMemo}
+              disabled={saving}
+              className="flex items-center gap-2 rounded-lg border border-amber-300 bg-amber-50 px-5 py-2 text-xs font-bold uppercase text-amber-800 shadow-sm transition-all hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <RotateCcw size={15} />
+              Create Credit Memo
             </button>
           )}
 

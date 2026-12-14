@@ -644,6 +644,12 @@ export async function postSalesInvoice(id: string | number) {
   return result.data;
 }
 
+export async function createSalesInvoiceCreditMemo(id: string | number) {
+  const result = await api.post(`${BASE_PATH}/${encodeURIComponent(String(id))}/create-credit-memo`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to create credit memo"));
+  return result.data as { id?: number; invoiceNo?: string };
+}
+
 export async function getUnpaidSalesInvoices(customerId: string | number) {
   const result = await api.get(`${BASE_PATH}/unpaid`, { params: { customerId } });
   if (!result.success) throw new Error(formatApiError(result, "Failed to fetch unpaid sales invoices"));

@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Plus, Send } from "lucide-react";
+import { CheckCircle2, Plus, Send, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
@@ -55,6 +55,34 @@ export default function PaymentReceiptPage() {
     }
   };
 
+  const handleCancel = async (item: any) => {
+    if (!item?.id) return;
+    const label = item.receiptNo || `#${item.id}`;
+    if (
+      !confirm(
+        `Cancel & reverse payment receipt ${label}? This will reverse its GL journal entry and restore the unpaid balance on linked sales invoice(s).`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPostingId(String(item.id));
+      setErrorMessage("");
+      setSuccessMessage("");
+      await updatePaymentReceiptStatus(item.id, "CANCELLED");
+      setSuccessMessage(`Payment receipt ${label} cancelled and reversed successfully.`);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to cancel payment receipt:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to cancel payment receipt.",
+      );
+    } finally {
+      setPostingId(null);
+    }
+  };
+
   const columns: Column<any>[] = [
     { header: "Receipt No", key: "receiptNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.receiptNo || "—"}</span> },
     { header: "Date", key: "receiptDate", className: "text-slate-500 font-semibold" },
@@ -73,7 +101,15 @@ export default function PaymentReceiptPage() {
       ),
     },
     { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
-    { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> },
+    {
+      header: "Status",
+      key: "status",
+      render: (item) => {
+        const st = String(item.status || "DRAFT").toUpperCase();
+        const variant = st === "POSTED" ? "success" : st === "CANCELLED" ? "error" : "neutral";
+        return <Badge variant={variant}>{item.status}</Badge>;
+      },
+    },
     {
       header: "Posting",
       key: "id",
@@ -101,9 +137,33 @@ export default function PaymentReceiptPage() {
 
         if (normalizedStatus === "POSTED") {
           return (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
-              <CheckCircle2 size={13} />
-              Posted
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                <CheckCircle2 size={13} />
+                Posted
+              </span>
+              <button
+                type="button"
+                disabled={isPostingThis}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleCancel(item);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-tight text-red-600 transition-all hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 hover:cursor-pointer"
+                title="Cancel this Payment Receipt, reverse its journal entry, and reopen linked invoice(s)"
+              >
+                <XCircle size={12} />
+                {isPostingThis ? "Reversing..." : "Reverse"}
+              </button>
+            </div>
+          );
+        }
+
+        if (normalizedStatus === "CANCELLED") {
+          return (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600">
+              <XCircle size={13} />
+              Reversed
             </span>
           );
         }

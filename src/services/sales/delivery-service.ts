@@ -587,6 +587,12 @@ export async function confirmDelivery(id: string | number) {
   return result.data;
 }
 
+export async function createDeliveryReturn(id: string | number) {
+  const result = await api.post(`${BASE_PATH}/${encodeURIComponent(String(id))}/create-return`, {});
+  if (!result.success) throw new Error(formatApiError(result, "Failed to create delivery return"));
+  return result.data as { id?: number; deliveryNo?: string };
+}
+
 export async function fetchDeliveryOptions(): Promise<DeliverySelectOption[]> {
   const result = await fetchDeliveries({ page: 1, limit: 500 });
   return result.data.map((delivery) => ({

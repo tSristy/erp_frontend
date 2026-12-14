@@ -3,10 +3,10 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Package, Save, Send, Undo2 } from "lucide-react";
+import { ChevronDown, Package, Save, Send, Undo2, XCircle } from "lucide-react";
 import type { InventoryFieldConfig, InventorySelectOption } from "@/types/inventory/inventory";
 import type { PurchaseInvoiceFormData } from "@/types/inventory/purchase-invoice";
-import { buildPurchaseInvoicePayload, createPurchaseInvoice, emptyPurchaseInvoiceFormData, getPurchaseInvoiceById, postPurchaseInvoice, updatePurchaseInvoice } from "@/services/inventory/purchase-invoice-service";
+import { buildPurchaseInvoicePayload, createPurchaseInvoice, emptyPurchaseInvoiceFormData, getPurchaseInvoiceById, postPurchaseInvoice, updatePurchaseInvoice, updatePurchaseInvoiceStatus } from "@/services/inventory/purchase-invoice-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchGoodsReceiptOptions, getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrderOptions } from "@/services/inventory/purchase-order-service";
@@ -678,6 +678,33 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
     }
   };
 
+  const canCancelInvoice = Boolean(id && normalizedStatus === "POSTED");
+
+  const handleCancelInvoice = async () => {
+    if (!id || !canCancelInvoice) return;
+    if (
+      !confirm(
+        `Cancel & reverse purchase invoice ${formData.invoiceNo || id}? This will reverse its GL journal entry, revert GRN invoiced quantities, and undo landed-cost stock revaluations.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setIsPosting(true);
+      setErrorMessage("");
+      await updatePurchaseInvoiceStatus(id, "CANCELLED");
+      const reloaded = await getPurchaseInvoiceById(id);
+      setFormData(reloaded);
+      router.refresh();
+    } catch (error) {
+      console.error("Failed to cancel purchase invoice:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to cancel purchase invoice.");
+    } finally {
+      setIsPosting(false);
+    }
+  };
+
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -744,6 +771,18 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
             >
               <Send size={15} />
               {isPosting ? "Posting..." : "Post Invoice"}
+            </button>
+          )}
+
+          {canCancelInvoice && (
+            <button
+              type="button"
+              onClick={() => void handleCancelInvoice()}
+              disabled={isPosting || saving}
+              className="flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 px-5 py-2 text-xs font-bold uppercase text-red-700 transition-all hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
+            >
+              <XCircle size={15} />
+              {isPosting ? "Reversing..." : "Cancel & Reverse"}
             </button>
           )}
 

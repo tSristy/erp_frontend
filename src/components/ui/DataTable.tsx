@@ -10,6 +10,14 @@ export interface Column<T> {
   className?: string;
 }
 
+export interface DataTableExtraAction<T> {
+  label: string;
+  icon?: React.ReactNode;
+  onClick: (item: T) => void;
+  show?: (item: T) => boolean;
+  className?: string;
+}
+
 interface DataTableProps<T> {
   columns: Column<T>[];
   data: T[];
@@ -28,16 +36,17 @@ interface DataTableProps<T> {
   onMushak?: (item: T) => void;
   onPost?: (item: T) => void;
   canPostRow?: (item: T) => boolean;
+  extraActions?: DataTableExtraAction<T>[];
   footerRow?: Record<string, React.ReactNode>;
   footerLabel?: string;
 }
 
 export function DataTable<T extends { id: string | number }>({ 
-  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, canEditRow, onView, onDelete, canDeleteRow, showDeleteIcon = false, onPrint, onMushak, onPost, canPostRow, footerRow, footerLabel = "Total" 
+  columns, data, currentPage, totalPages, onPageChange, totalItems, itemsPerPage, onEdit, canEditRow, onView, onDelete, canDeleteRow, showDeleteIcon = false, onPrint, onMushak, onPost, canPostRow, extraActions, footerRow, footerLabel = "Total" 
 }: DataTableProps<T>) {
   const [openMenuId, setOpenMenuId] = useState<string | number | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-  const hasDropdownActions = Boolean(onView || (onDelete && !showDeleteIcon) || onPrint || onMushak || onPost);
+  const hasDropdownActions = Boolean(onView || (onDelete && !showDeleteIcon) || onPrint || onMushak || onPost || (extraActions && extraActions.length > 0));
   const hasRowActions = Boolean(onEdit || (onDelete && showDeleteIcon) || hasDropdownActions);
 
   useEffect(() => {
@@ -70,7 +79,8 @@ export function DataTable<T extends { id: string | number }>({
               const rowCanEdit = Boolean(onEdit && (!canEditRow || canEditRow(item)));
               const rowCanDelete = Boolean(onDelete && (!canDeleteRow || canDeleteRow(item)));
               const rowCanPost = Boolean(onPost && (!canPostRow || canPostRow(item)));
-              const rowHasDropdown = Boolean(onView || (rowCanDelete && !showDeleteIcon) || onPrint || onMushak || rowCanPost);
+              const visibleExtraActions = (extraActions ?? []).filter((action) => !action.show || action.show(item));
+              const rowHasDropdown = Boolean(onView || (rowCanDelete && !showDeleteIcon) || onPrint || onMushak || rowCanPost || visibleExtraActions.length > 0);
 
               return (
               <tr key={(item as any).id || `row-${index}`} className="group hover:bg-slate-50/50 transition-colors">
@@ -100,9 +110,23 @@ export function DataTable<T extends { id: string | number }>({
                       )}
                     </div>
                     {rowHasDropdown && openMenuId === item.id && (
-                      <div ref={menuRef} className="absolute right-4 mt-2 w-36 bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1 text-left animate-in fade-in zoom-in-95 duration-100">
+                      <div ref={menuRef} className="absolute right-4 mt-2 w-44 bg-white border border-slate-200 rounded-xl shadow-xl z-50 py-1 text-left animate-in fade-in zoom-in-95 duration-100">
                         {onView && <button onClick={() => onView(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><Eye size={14} className="text-slate-400" /> Details</button>}
                         {rowCanPost && onPost && <button onClick={() => { setOpenMenuId(null); onPost(item); }} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-slate-400"><path d="M5 12l5 5l10 -10"></path></svg> Post</button>}
+                        {visibleExtraActions.map((action, actionIdx) => (
+                          <button
+                            key={`${action.label}-${actionIdx}`}
+                            type="button"
+                            onClick={() => {
+                              setOpenMenuId(null);
+                              action.onClick(item);
+                            }}
+                            className={`w-full px-4 py-2.5 text-xs font-semibold hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer ${action.className ?? "text-slate-700"}`}
+                          >
+                            {action.icon}
+                            {action.label}
+                          </button>
+                        ))}
                         {onPrint && <button onClick={() => onPrint(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><Printer size={14} className="text-slate-400" /> Print</button>}
                         {onMushak && <button onClick={() => onMushak(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 flex items-center gap-2 hover:cursor-pointer"><FileText size={14} className="text-slate-400" /> Mushak 6.3</button>}
                         {rowCanDelete && onDelete && !showDeleteIcon && <button onClick={() => onDelete(item)} className="w-full px-4 py-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center gap-2 hover:cursor-pointer"><Trash2 size={14} /> Delete</button>}

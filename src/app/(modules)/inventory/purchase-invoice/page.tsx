@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, Plus, Send } from "lucide-react";
+import { CheckCircle2, Plus, Send, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
@@ -11,6 +11,7 @@ import {
   deletePurchaseInvoice,
   fetchPurchaseInvoices,
   postPurchaseInvoice,
+  updatePurchaseInvoiceStatus,
 } from "@/services/inventory/purchase-invoice-service";
 
 export default function PurchaseInvoicePage() {
@@ -55,6 +56,33 @@ export default function PurchaseInvoicePage() {
     }
   };
 
+  const handleCancel = async (item: PurchaseInvoiceRecord) => {
+    if (!item.id) return;
+    if (
+      !confirm(
+        `Cancel & reverse purchase invoice ${item.invoiceNo || item.id}? This will reverse its GL journal entry, revert GRN invoiced quantities, and undo landed-cost stock revaluations.`,
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setPostingId(String(item.id));
+      setErrorMessage("");
+      setSuccessMessage("");
+      await updatePurchaseInvoiceStatus(item.id, "CANCELLED");
+      setSuccessMessage(`Purchase invoice ${item.invoiceNo || item.id} cancelled and reversed successfully.`);
+      await loadRecords();
+    } catch (error) {
+      console.error("Failed to cancel purchase invoice:", error);
+      setErrorMessage(
+        error instanceof Error ? error.message : "Failed to cancel purchase invoice.",
+      );
+    } finally {
+      setPostingId(null);
+    }
+  };
+
   const columns: Column<PurchaseInvoiceRecord>[] = [
     { header: "Invoice No", key: "invoiceNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.invoiceNo}</span> },
     { header: "Date", key: "invoiceDate", className: "text-slate-500 font-semibold" },
@@ -62,7 +90,15 @@ export default function PurchaseInvoicePage() {
     { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
     { header: "GRN No", key: "grnNo", render: (item) => <span className="font-semibold text-slate-900">{item.grnNo || "—"}</span> },
     { header: "PO NO", key: "poNo", render: (item) => <span className="font-semibold text-slate-900">{item.poNo || "—"}</span> },
-    { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' || item.status === 'PAID' ? "success" : "neutral"}>{item.status}</Badge> },
+    {
+      header: "Status",
+      key: "status",
+      render: (item) => {
+        const st = String(item.status || "DRAFT").toUpperCase();
+        const variant = st === "POSTED" || st === "PAID" ? "success" : st === "CANCELLED" ? "error" : "neutral";
+        return <Badge variant={variant}>{item.status}</Badge>;
+      },
+    },
     {
       header: "Posting",
       key: "id",
@@ -88,11 +124,47 @@ export default function PurchaseInvoicePage() {
           );
         }
 
-        if (normalizedStatus === "POSTED" || normalizedStatus === "PAID") {
+        if (normalizedStatus === "POSTED") {
           return (
-            <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                <CheckCircle2 size={13} />
+                Posted
+              </span>
+              <button
+                type="button"
+                disabled={isPostingThis}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleCancel(item);
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2 py-0.5 text-[11px] font-bold uppercase tracking-tight text-red-600 transition-all hover:bg-red-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-60 hover:cursor-pointer"
+                title="Cancel this Purchase Invoice and reverse its GL journal, landed-cost revaluations, and GRN invoiced quantities"
+              >
+                <XCircle size={12} />
+                {isPostingThis ? "Reversing..." : "Reverse"}
+              </button>
+            </div>
+          );
+        }
+
+        if (normalizedStatus === "PAID") {
+          return (
+            <span
+              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600"
+              title="Reverse the linked Payment Voucher first to reopen and cancel this invoice"
+            >
               <CheckCircle2 size={13} />
-              {normalizedStatus === "PAID" ? "Paid" : "Posted"}
+              Paid
+            </span>
+          );
+        }
+
+        if (normalizedStatus === "CANCELLED") {
+          return (
+            <span className="inline-flex items-center gap-1 text-xs font-semibold text-red-600">
+              <XCircle size={13} />
+              Reversed
             </span>
           );
         }
