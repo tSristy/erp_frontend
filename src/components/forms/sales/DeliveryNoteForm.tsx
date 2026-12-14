@@ -296,11 +296,11 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     if (!productId) return;
     void loadVariantsForProducts([productId]);
   };
-  const canConfirmInboundReturn =
+  const canConfirmDelivery =
     Boolean(id) &&
     (isEditMode || isViewMode) &&
-    isInboundReturn &&
-    !isConfirmedDeliveryStatus(String(formData.status));
+    !isConfirmedDeliveryStatus(String(formData.status)) &&
+    String(formData.status || "").toUpperCase() !== "CANCELLED";
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return isInboundReturn ? "View Inbound Return Delivery" : "View Delivery Note";
@@ -770,8 +770,13 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     }
   };
 
-  const handleConfirmInboundReturn = async () => {
-    if (!id || !isInboundReturn || isConfirmedDeliveryStatus(String(formData.status))) return;
+  const handleConfirmDelivery = async () => {
+    if (!id || !canConfirmDelivery) return;
+
+    const confirmed = window.confirm(
+      `Post ${isInboundReturn ? "inbound return delivery" : "delivery note"} ${formData.deliveryNo || id}? This will update stock balances and post accounting entries.`,
+    );
+    if (!confirmed) return;
 
     try {
       setSaving(true);
@@ -784,15 +789,23 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       try {
         context = await hydrateInboundReturnDelivery(refreshedDelivery);
       } catch (sourceError) {
-        console.error("Failed to reload Return Sales Order context:", sourceError);
+        console.error("Failed to reload Sales Order context:", sourceError);
+      }
+
+      if (!context.delivery.deliveryNo || /^\d+$/.test(context.delivery.deliveryNo.trim())) {
+        context.delivery.deliveryNo = `DN-${String(id).padStart(5, "0")}`;
       }
 
       setFormData(context.delivery);
-      setSuccessMessage("Inbound Return Delivery confirmed successfully.");
+      setSuccessMessage(
+        isInboundReturn
+          ? "Inbound Return Delivery posted successfully."
+          : "Delivery Note posted successfully.",
+      );
       router.refresh();
     } catch (error) {
       console.error("Failed to confirm delivery:", error);
-      setErrorMessage(error instanceof Error ? error.message : "Failed to confirm delivery.");
+      setErrorMessage(error instanceof Error ? error.message : "Failed to post delivery.");
     } finally {
       setSaving(false);
     }
@@ -835,15 +848,15 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
             {isViewMode ? "Back" : "Discard"}
           </button>
 
-          {canConfirmInboundReturn && (
+          {canConfirmDelivery && (
             <button
               type="button"
-              onClick={handleConfirmInboundReturn}
+              onClick={handleConfirmDelivery}
               disabled={saving}
               className="flex items-center gap-2 rounded-lg bg-emerald-600 px-5 py-2 text-xs font-bold uppercase text-white shadow-sm transition-all hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-70 hover:cursor-pointer"
             >
               <CheckCircle2 size={16} />
-              {saving ? "Confirming..." : "Confirm Return Delivery"}
+              {saving ? "Posting..." : isInboundReturn ? "Post Return Delivery" : "Post Delivery"}
             </button>
           )}
 

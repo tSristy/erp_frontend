@@ -38,6 +38,7 @@ export const accountOptions = [
   "Sales Revenue",
   "Sales Return",
   "Work in Progress",
+  "VAT Payable",
 ];
 
 export const emptyWarehouseFormData: WarehouseFormData = {
@@ -73,6 +74,7 @@ export const emptyWarehouseFormData: WarehouseFormData = {
   salesRevenueAccount: "",
   salesReturnAccount: "",
   wipAccount: "",
+  vatPayableAccount: "",
 };
 
 function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
@@ -246,6 +248,7 @@ export function mapWarehouseRecord(record: unknown, index = 0): WarehouseRecord 
     salesRevenueAccount: readEntityValue(item.salesRevenueAccount, ["id"]) || toStringValue(item.salesRevenueAccountId) || readEntityLabel(item.salesRevenueAccount),
     salesReturnAccount: readEntityValue(item.salesReturnAccount, ["id"]) || toStringValue(item.salesReturnAccountId) || readEntityLabel(item.salesReturnAccount),
     wipAccount: readEntityValue(item.wipAccount, ["id"]) || toStringValue(item.wipAccountId) || readEntityLabel(item.wipAccount),
+    vatPayableAccount: readEntityValue(item.vatPayableAccount, ["id"]) || toStringValue(item.vatPayableAccountId) || readEntityLabel(item.vatPayableAccount),
   };
 }
 
@@ -285,6 +288,7 @@ export function mapWarehouseToFormData(record: unknown): WarehouseFormData {
     salesRevenueAccount: item.salesRevenueAccount,
     salesReturnAccount: item.salesReturnAccount,
     wipAccount: item.wipAccount,
+    vatPayableAccount: item.vatPayableAccount,
   };
 }
 
@@ -328,6 +332,8 @@ export function buildWarehousePayload(formData: WarehouseFormData): WarehousePay
     salesReturnAccount: toEntityReference(formData.salesReturnAccount),
     wipAccountId: toNullableNumber(formData.wipAccount),
     wipAccount: toEntityReference(formData.wipAccount),
+    vatPayableAccountId: toNullableNumber(formData.vatPayableAccount),
+    vatPayableAccount: toEntityReference(formData.vatPayableAccount),
   });
 }
 

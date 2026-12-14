@@ -7,7 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { DeliveryRecord } from "@/types/sales/delivery";
-import { deleteDelivery, fetchDeliveries } from "@/services/sales/delivery-service";
+import { confirmDelivery, deleteDelivery, fetchDeliveries } from "@/services/sales/delivery-service";
 
 function formatDeliveryNo(deliveryNo: string | undefined, id: number): string {
   if (deliveryNo && deliveryNo.trim() && !/^\d+$/.test(deliveryNo.trim())) {
@@ -152,6 +152,26 @@ export default function DeliveryNotePage() {
     }
   };
 
+  const handlePost = async (record: DeliveryRecord) => {
+    if (!isDraftRecord(record)) {
+      setErrorMessage("Only DRAFT delivery notes can be posted.");
+      return;
+    }
+    const confirmed = window.confirm(
+      `Post delivery ${record.deliveryNo || record.id}? This will update stock balances and post accounting entries.`,
+    );
+    if (!confirmed) return;
+
+    try {
+      setErrorMessage("");
+      await confirmDelivery(record.id);
+      setReloadKey((previous) => previous + 1);
+    } catch (error) {
+      console.error(error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to post delivery.");
+    }
+  };
+
   const filteredData = applyListFilters(data, listFilters);
 
   return (
@@ -219,6 +239,8 @@ export default function DeliveryNotePage() {
           onDelete={canDelete ? handleDelete : undefined}
           canDeleteRow={isDraftRecord}
           onView={(record) => goToView(record.id)}
+          onPost={canEdit ? handlePost : undefined}
+          canPostRow={isDraftRecord}
           onPrint={(record) => window.open(`/print/sales/delivery/${record.id}`, '_blank')}
         />
       )}

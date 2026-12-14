@@ -35,6 +35,7 @@ export interface WarehouseRecord {
   salesRevenueAccount: string;
   salesReturnAccount: string;
   wipAccount: string;
+  vatPayableAccount: string;
 }
 
 export interface WarehouseFormData {
@@ -70,6 +71,7 @@ export interface WarehouseFormData {
   salesRevenueAccount: string;
   salesReturnAccount: string;
   wipAccount: string;
+  vatPayableAccount: string;
 }
 
 export interface WarehousePayload {
@@ -111,6 +113,8 @@ export interface WarehousePayload {
   salesReturnAccount?: { id: number } | string;
   wipAccountId?: number;
   wipAccount?: { id: number } | string;
+  vatPayableAccountId?: number;
+  vatPayableAccount?: { id: number } | string;
 }
 
 export type WarehouseListResponse = InventoryListResponse<WarehouseRecord>;

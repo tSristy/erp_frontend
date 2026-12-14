@@ -285,7 +285,7 @@ export default function WarehouseForm({ mode = "create", id = null }: WarehouseF
               {accountSelect("Sales Revenue Account", formData.salesRevenueAccount, "Select revenue account", (v) => set({ salesRevenueAccount: v }))}
               {accountSelect("Sales Return Account", formData.salesReturnAccount, "Select sales return account", (v) => set({ salesReturnAccount: v }))}
               {accountSelect("WIP Account", formData.wipAccount, "Select WIP account", (v) => set({ wipAccount: v }))}
-              <div />
+              {accountSelect("VAT Payable Account", formData.vatPayableAccount, "Select VAT payable account", (v) => set({ vatPayableAccount: v }))}
               <div className="md:col-span-2">
                 <label className={labelClasses}>Remarks</label>
                 <textarea disabled={isViewMode || saving} rows={4} className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-500" placeholder="Additional warehouse notes" value={formData.remarks} onChange={(e) => set({ remarks: e.target.value })} />
