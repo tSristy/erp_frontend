@@ -25,6 +25,12 @@ export interface ManufacturingOrderFormData {
   productionWarehouseId: string;
   productionWarehouseName?: string;
   productionWarehouseCode?: string;
+  sourceLocationId?: string;
+  sourceLocationCode?: string;
+  sourceLocationName?: string;
+  destinationLocationId?: string;
+  destinationLocationCode?: string;
+  destinationLocationName?: string;
   plannedQuantity: string;
   producedQuantity: string;
   status: ManufacturingOrderStatus;
@@ -54,6 +60,12 @@ export interface ManufacturingOrderRecord {
   productionWarehouseId: string;
   productionWarehouseName: string;
   productionWarehouseCode: string;
+  sourceLocationId?: string;
+  sourceLocationCode?: string;
+  sourceLocationName?: string;
+  destinationLocationId?: string;
+  destinationLocationCode?: string;
+  destinationLocationName?: string;
   plannedQuantity: number | null;
   producedQuantity: number | null;
   status: ManufacturingOrderStatus;
@@ -76,6 +88,8 @@ export const emptyManufacturingOrderFormData: ManufacturingOrderFormData = {
   finishedGoodId: "",
   bomId: "",
   productionWarehouseId: "",
+  sourceLocationId: "",
+  destinationLocationId: "",
   plannedQuantity: "1",
   producedQuantity: "0",
   status: "PLANNED",
@@ -95,6 +109,8 @@ export interface ManufacturingOrderPayload {
   finishedGoodId: number;
   bomId: number;
   productionWarehouseId: number;
+  sourceLocationId?: number | null;
+  destinationLocationId?: number | null;
   plannedQuantity: number;
   producedQuantity: number;
   status: ManufacturingOrderStatus;
@@ -117,6 +133,7 @@ export interface ManufacturingOrderDependencies {
   finishedGoods: InventorySelectOption[];
   boms: ManufacturingBomOption[];
   warehouses: InventorySelectOption[];
+  locations: InventorySelectOption[];
   routings: InventorySelectOption[];
 }
 

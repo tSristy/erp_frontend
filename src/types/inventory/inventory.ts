@@ -37,6 +37,10 @@ export interface InventorySelectOption {
   purchaseOrderId?: string;
   totalAmount?: string | number;
   priceList?: string;
+  binManaged?: boolean;
+  warehouseId?: string;
+  locationType?: string;
+  active?: boolean;
 }
 
 export type InventoryFieldType =
@@ -92,6 +96,8 @@ export interface StockReclassificationDetailFormData {
   id: number;
   sourceProduct: string;
   destinationProduct: string;
+  sourceLocation?: string;
+  destinationLocation?: string;
   sourceQuantity: string;
   destinationQuantity: string;
   unitCost: string;

@@ -522,6 +522,8 @@ export function createStockReclassificationDetail(id: number): StockReclassifica
     id,
     sourceProduct: "",
     destinationProduct: "",
+    sourceLocation: "",
+    destinationLocation: "",
     sourceQuantity: "0",
     destinationQuantity: "0",
     unitCost: "0",

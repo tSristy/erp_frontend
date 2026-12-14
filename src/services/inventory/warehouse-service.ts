@@ -91,6 +91,7 @@ export function mapWarehouseRecord(record: unknown, index = 0): WarehouseRecord 
     location: readEntityLabel(location),
     type: toStringValue(item.type ?? item.warehouseType),
     warehouseCategory: toStringValue(item.warehouseCategory ?? item.category),
+    binManaged: Boolean(item.binManaged ?? item.isBinManaged ?? false),
     active: Boolean(item.active ?? !item.deleted),
   };
 }
@@ -122,6 +123,7 @@ export async function fetchWarehouseOptions(): Promise<InventorySelectOption[]> 
   return result.data.map((warehouse) => ({
     value: String(warehouse.id),
     label: warehouse.name || warehouse.code || String(warehouse.id),
-    meta: warehouse.location || warehouse.code,
+    meta: [warehouse.location || warehouse.code, warehouse.binManaged ? "Bin Managed" : ""].filter(Boolean).join(" · "),
+    binManaged: Boolean(warehouse.binManaged),
   }));
 }

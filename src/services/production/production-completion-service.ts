@@ -181,6 +181,8 @@ export interface ProductionCompletionOptions {
   qcNotes?: string;
   serialNumbers?: string[];
   batchNo?: string;
+  sourceLocationId?: string | number | null;
+  destinationLocationId?: string | number | null;
 }
 
 export async function completeProductionOrder(
@@ -204,12 +206,22 @@ export async function completeProductionOrder(
     ? options.serialNumbers.map((s) => String(s).trim()).filter(Boolean)
     : [];
   const batchNo = (options.batchNo || "").trim() || undefined;
+  const sourceLocationId =
+    options.sourceLocationId && Number(options.sourceLocationId) > 0
+      ? Number(options.sourceLocationId)
+      : undefined;
+  const destinationLocationId =
+    options.destinationLocationId && Number(options.destinationLocationId) > 0
+      ? Number(options.destinationLocationId)
+      : undefined;
 
   const result = await api.post(
     endpoint,
     {
       ...(serialNumbers.length > 0 ? { serialNumbers } : {}),
       ...(batchNo ? { batchNo } : {}),
+      ...(sourceLocationId ? { sourceLocationId } : {}),
+      ...(destinationLocationId ? { destinationLocationId } : {}),
     },
     {
       params: {
@@ -218,6 +230,8 @@ export async function completeProductionOrder(
         ...(inspectorId ? { qcInspectorId: inspectorId } : {}),
         ...(qcNotes ? { qcNotes } : {}),
         ...(batchNo ? { batchNo } : {}),
+        ...(sourceLocationId ? { sourceLocationId } : {}),
+        ...(destinationLocationId ? { destinationLocationId } : {}),
       },
     },
   );

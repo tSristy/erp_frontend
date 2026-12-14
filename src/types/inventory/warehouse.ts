@@ -7,6 +7,7 @@ export interface WarehouseRecord {
   location: string;
   type?: string;
   warehouseCategory?: string;
+  binManaged?: boolean;
   active: boolean;
 }
 
@@ -25,6 +26,7 @@ export interface WarehousePayload {
   shortName?: string;
   type?: string;
   warehouseCategory?: string;
+  binManaged?: boolean;
   active: boolean;
 }
 

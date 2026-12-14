@@ -260,11 +260,22 @@ export async function fetchLocations(params: FetchParams = {}): Promise<Inventor
 
 export async function fetchLocationOptions(): Promise<InventorySelectOption[]> {
   const result = await fetchLocations({ page: 1, limit: 500 });
-  return result.data.map((location) => ({
-    value: String(location.id),
-    label: location.name || location.code || String(location.id),
-    meta: location.code || location.type,
-  }));
+  return result.data
+    .filter((location) => location.active !== false)
+    .sort((a, b) => {
+      const aIsBin = String(a.type || "").toUpperCase() === "BIN" ? 0 : 1;
+      const bIsBin = String(b.type || "").toUpperCase() === "BIN" ? 0 : 1;
+      if (aIsBin !== bIsBin) return aIsBin - bIsBin;
+      return (a.code || a.name).localeCompare(b.code || b.name);
+    })
+    .map((location) => ({
+      value: String(location.id),
+      label: location.name || location.code || String(location.id),
+      meta: [location.code, location.type].filter(Boolean).join(" · "),
+      warehouseId: location.warehouseId ? String(location.warehouseId) : "",
+      locationType: location.type,
+      active: location.active,
+    }));
 }
 
 export async function getLocationById(id: string | number): Promise<LocationFormData> {

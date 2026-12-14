@@ -9,6 +9,7 @@ import { emptyStockReclassificationFormData, inventorySelectOptions, createStock
 import { buildStockReclassificationPayload, completeStockReclassification, createStockReclassification, fetchStockBalance, getStockReclassificationById, updateStockReclassification } from "@/services/inventory/stock-reclassification-service";
 import { fetchProductOptions } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
 
 type ManageMode = "create" | "edit" | "view";
 
@@ -35,6 +36,7 @@ export default function StockReclassificationForm({ mode = "create", id = null }
   const [selectOptions, setSelectOptions] = useState({
     warehouses: [] as InventorySelectOption[],
     products: [] as InventorySelectOption[],
+    locations: [] as InventorySelectOption[],
   });
 
 
@@ -42,9 +44,10 @@ export default function StockReclassificationForm({ mode = "create", id = null }
     let cancelled = false;
 
     async function loadSelectOptions() {
-      const [warehouses, products] = await Promise.allSettled([
+      const [warehouses, products, locations] = await Promise.allSettled([
         fetchWarehouseOptions(),
         fetchProductOptions(),
+        fetchLocationOptions(),
       ]);
 
       if (cancelled) return;
@@ -52,6 +55,7 @@ export default function StockReclassificationForm({ mode = "create", id = null }
       setSelectOptions((previous) => ({
         warehouses: warehouses.status === "fulfilled" ? warehouses.value : previous.warehouses,
         products: products.status === "fulfilled" ? products.value : previous.products,
+        locations: locations.status === "fulfilled" ? locations.value : previous.locations,
       }));
     }
 
@@ -122,8 +126,28 @@ export default function StockReclassificationForm({ mode = "create", id = null }
     },
   ], [selectOptions.warehouses]);
 
+  const isBinManagedWarehouse = useMemo(
+    () => Boolean(selectOptions.warehouses.find((w) => String(w.value) === String(formData.warehouse))?.binManaged),
+    [selectOptions.warehouses, formData.warehouse],
+  );
+  const warehouseLocationOptions = useMemo(() => {
+    if (!formData.warehouse) return selectOptions.locations;
+    return selectOptions.locations.filter(
+      (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.warehouse),
+    );
+  }, [selectOptions.locations, formData.warehouse]);
+
   const updateForm = <K extends keyof StockReclassificationFormData>(key: K, value: StockReclassificationFormData[K]) => {
-    setFormData((previous) => ({ ...previous, [key]: value }));
+    setFormData((previous) => {
+      if (key === "warehouse" && String(previous.warehouse) !== String(value)) {
+        return {
+          ...previous,
+          warehouse: String(value),
+          details: previous.details.map((d) => ({ ...d, sourceLocation: "", destinationLocation: "" })),
+        };
+      }
+      return { ...previous, [key]: value };
+    });
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -137,6 +161,14 @@ export default function StockReclassificationForm({ mode = "create", id = null }
     try {
       setSaving(true);
       setErrorMessage("");
+
+      if (isBinManagedWarehouse) {
+        for (const [idx, detail] of formData.details.entries()) {
+          if (!String(detail.sourceLocation || "").trim()) {
+            throw new Error(`Reclassification Line ${idx + 1}: Source Bin / Location is required because the selected warehouse is bin-managed.`);
+          }
+        }
+      }
 
       const payload = buildStockReclassificationPayload(formData);
       if (isEditMode && id) {
@@ -247,6 +279,8 @@ export default function StockReclassificationForm({ mode = "create", id = null }
             disabled={isViewMode || saving}
             warehouseId={formData.warehouse}
             productOptions={selectOptions.products}
+            locationOptions={warehouseLocationOptions}
+            isBinManaged={isBinManagedWarehouse}
             onChange={(details) => updateForm("details", details)}
           />
         </div>
@@ -487,12 +521,16 @@ function StockReclassificationDetailsSection({
   disabled,
   warehouseId,
   productOptions,
+  locationOptions,
+  isBinManaged,
   onChange,
 }: {
   details: StockReclassificationDetailFormData[];
   disabled: boolean;
   warehouseId?: string | number;
   productOptions: InventorySelectOption[];
+  locationOptions: InventorySelectOption[];
+  isBinManaged: boolean;
   onChange: (details: StockReclassificationDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createStockReclassificationDetail(Date.now())]);
@@ -577,6 +615,20 @@ function StockReclassificationDetailsSection({
               options={productOptions}
               disabled={disabled}
               onChange={(value) => updateDetail(index, { destinationProduct: value })}
+            />
+            <SmallSelect
+              label={isBinManaged ? "Source Bin / Location *" : "Source Bin / Location"}
+              value={detail.sourceLocation || ""}
+              options={locationOptions}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { sourceLocation: value })}
+            />
+            <SmallSelect
+              label="Dest Bin / Location"
+              value={detail.destinationLocation || ""}
+              options={locationOptions}
+              disabled={disabled}
+              onChange={(value) => updateDetail(index, { destinationLocation: value })}
             />
             <SmallInput
               label="Source Qty"

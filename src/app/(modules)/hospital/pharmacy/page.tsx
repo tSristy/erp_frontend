@@ -1,8 +1,11 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { AlertTriangle, ArrowLeft, Pill, Plus, ShieldAlert } from "lucide-react";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import {
   createFormularyItem,
   dispenseMedicine,
@@ -26,6 +29,8 @@ export default function HospitalPharmacyPage() {
   const [prescriptions, setPrescriptions] = useState<HmsPrescriptionRecord[]>([]);
   const [patients, setPatients] = useState<HmsPatientRecord[]>([]);
   const [alerts, setAlerts] = useState<HmsPharmacyAlerts | null>(null);
+  const [warehouses, setWarehouses] = useState<InventorySelectOption[]>([]);
+  const [locations, setLocations] = useState<InventorySelectOption[]>([]);
   const [tab, setTab] = useState<"dispense" | "formulary" | "alerts">("dispense");
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -34,6 +39,7 @@ export default function HospitalPharmacyPage() {
     prescriptionId: "",
     patientId: "",
     formularyItemId: "",
+    locationId: "",
     quantity: "10",
   });
 
@@ -45,6 +51,7 @@ export default function HospitalPharmacyPage() {
     dosageForm: "TABLET",
     erpProductId: "",
     erpWarehouseId: "",
+    erpLocationId: "",
     unitPrice: "10",
     reorderLevel: "20",
     nearExpiryDays: "60",
@@ -72,14 +79,24 @@ export default function HospitalPharmacyPage() {
 
   useEffect(() => {
     let cancelled = false;
-    Promise.all([fetchFormulary(), fetchDispenses(), fetchPrescriptions(), fetchPatients(false), fetchPharmacyAlerts()])
-      .then(([f, d, rx, pts, al]) => {
+    Promise.all([
+      fetchFormulary(),
+      fetchDispenses(),
+      fetchPrescriptions(),
+      fetchPatients(false),
+      fetchPharmacyAlerts(),
+      fetchWarehouseOptions().catch(() => []),
+      fetchLocationOptions().catch(() => []),
+    ])
+      .then(([f, d, rx, pts, al, whs, locs]) => {
         if (cancelled) return;
         setFormulary(f);
         setDispenses(d);
         setPrescriptions(rx);
         setPatients(pts);
         setAlerts(al);
+        setWarehouses(whs);
+        setLocations(locs);
       })
       .catch((err) => {
         if (!cancelled) setError(err instanceof Error ? err.message : "Failed to load pharmacy.");
@@ -92,15 +109,54 @@ export default function HospitalPharmacyPage() {
   const patientMap = new Map(patients.map((p) => [p.id, p]));
   const formularyMap = new Map(formulary.map((f) => [f.id, f]));
 
+  const selectedDispenseDrug = useMemo(
+    () => formulary.find((f) => String(f.id) === String(dispForm.formularyItemId)),
+    [formulary, dispForm.formularyItemId],
+  );
+  const dispWarehouseId = selectedDispenseDrug?.erpWarehouseId ? String(selectedDispenseDrug.erpWarehouseId) : "";
+  const isDispBinManaged = useMemo(
+    () => Boolean(dispWarehouseId && warehouses.find((w) => String(w.value) === dispWarehouseId)?.binManaged),
+    [warehouses, dispWarehouseId],
+  );
+  const dispLocationOptions = useMemo(
+    () =>
+      dispWarehouseId
+        ? locations.filter((l) => !l.warehouseId || String(l.warehouseId) === dispWarehouseId)
+        : [],
+    [locations, dispWarehouseId],
+  );
+
+  const isDrugFormBinManaged = useMemo(
+    () =>
+      Boolean(
+        drugForm.erpWarehouseId &&
+          warehouses.find((w) => String(w.value) === String(drugForm.erpWarehouseId))?.binManaged,
+      ),
+    [warehouses, drugForm.erpWarehouseId],
+  );
+  const drugFormLocationOptions = useMemo(
+    () =>
+      drugForm.erpWarehouseId
+        ? locations.filter((l) => !l.warehouseId || String(l.warehouseId) === String(drugForm.erpWarehouseId))
+        : [],
+    [locations, drugForm.erpWarehouseId],
+  );
+
   const handleDispense = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    const effectiveLocId = dispForm.locationId || (selectedDispenseDrug?.erpLocationId ? String(selectedDispenseDrug.erpLocationId) : "");
+    if (isDispBinManaged && !effectiveLocId) {
+      setError("Bin / Location is required to dispense from this bin-managed ERP warehouse.");
+      return;
+    }
     try {
       const rec = await dispenseMedicine({
         prescriptionId: dispForm.prescriptionId ? Number(dispForm.prescriptionId) : null,
         patientId: dispForm.patientId ? Number(dispForm.patientId) : null,
         formularyItemId: Number(dispForm.formularyItemId),
+        locationId: effectiveLocId ? Number(effectiveLocId) : null,
         quantity: Number(dispForm.quantity),
       });
       setNotice(
@@ -116,6 +172,10 @@ export default function HospitalPharmacyPage() {
     e.preventDefault();
     setError(null);
     setNotice(null);
+    if (isDrugFormBinManaged && !drugForm.erpLocationId) {
+      setError("Default Bin / Location is required for a bin-managed ERP warehouse.");
+      return;
+    }
     try {
       await createFormularyItem({
         drugCode: drugForm.drugCode.trim(),
@@ -125,6 +185,7 @@ export default function HospitalPharmacyPage() {
         dosageForm: drugForm.dosageForm,
         erpProductId: drugForm.erpProductId ? Number(drugForm.erpProductId) : null,
         erpWarehouseId: drugForm.erpWarehouseId ? Number(drugForm.erpWarehouseId) : null,
+        erpLocationId: drugForm.erpLocationId ? Number(drugForm.erpLocationId) : null,
         unitPrice: Number(drugForm.unitPrice) || 0,
         reorderLevel: Number(drugForm.reorderLevel) || 10,
         nearExpiryDays: Number(drugForm.nearExpiryDays) || 60,
@@ -138,6 +199,7 @@ export default function HospitalPharmacyPage() {
         dosageForm: "TABLET",
         erpProductId: "",
         erpWarehouseId: "",
+        erpLocationId: "",
         unitPrice: "10",
         reorderLevel: "20",
         nearExpiryDays: "60",
@@ -192,7 +254,7 @@ export default function HospitalPharmacyPage() {
 
       {tab === "dispense" && (
         <div className="space-y-6">
-          <form onSubmit={handleDispense} className="bg-bg-card border border-border-dim rounded-2xl p-5 grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
+          <form onSubmit={handleDispense} className="bg-bg-card border border-border-dim rounded-2xl p-5 grid grid-cols-1 md:grid-cols-6 gap-3 items-end">
             <div>
               <label className="text-[11px] font-bold uppercase text-text-secondary">Active Prescription</label>
               <select
@@ -238,13 +300,40 @@ export default function HospitalPharmacyPage() {
               <select
                 required
                 value={dispForm.formularyItemId}
-                onChange={(e) => setDispForm({ ...dispForm, formularyItemId: e.target.value })}
+                onChange={(e) => {
+                  const nextId = e.target.value;
+                  const matched = formulary.find((f) => String(f.id) === nextId);
+                  setDispForm({
+                    ...dispForm,
+                    formularyItemId: nextId,
+                    locationId: matched?.erpLocationId ? String(matched.erpLocationId) : "",
+                  });
+                }}
                 className="w-full mt-1 rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm"
               >
                 <option value="">-- Select Drug --</option>
                 {formulary.map((f) => (
                   <option key={f.id} value={f.id}>
                     {f.drugCode} · {f.genericName} {f.strength || ""}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[11px] font-bold uppercase text-text-secondary">
+                Bin / Location {isDispBinManaged ? "*" : ""}
+              </label>
+              <select
+                required={isDispBinManaged}
+                disabled={!dispWarehouseId}
+                value={dispForm.locationId}
+                onChange={(e) => setDispForm({ ...dispForm, locationId: e.target.value })}
+                className="w-full mt-1 rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm disabled:opacity-60"
+              >
+                <option value="">-- Select Bin --</option>
+                {dispLocationOptions.map((loc) => (
+                  <option key={loc.value} value={loc.value}>
+                    {loc.label}
                   </option>
                 ))}
               </select>
@@ -330,7 +419,32 @@ export default function HospitalPharmacyPage() {
               <input placeholder="Brand Name (e.g. Napa)" value={drugForm.brandName} onChange={(e) => setDrugForm({ ...drugForm, brandName: e.target.value })} className="rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm" />
               <input placeholder="Strength (e.g. 500mg)" value={drugForm.strength} onChange={(e) => setDrugForm({ ...drugForm, strength: e.target.value })} className="rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm" />
               <input type="number" placeholder="ERP Product ID (optional)" value={drugForm.erpProductId} onChange={(e) => setDrugForm({ ...drugForm, erpProductId: e.target.value })} className="rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm" />
-              <input type="number" placeholder="ERP Warehouse ID (optional)" value={drugForm.erpWarehouseId} onChange={(e) => setDrugForm({ ...drugForm, erpWarehouseId: e.target.value })} className="rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm" />
+              <select
+                value={drugForm.erpWarehouseId}
+                onChange={(e) => setDrugForm({ ...drugForm, erpWarehouseId: e.target.value, erpLocationId: "" })}
+                className="rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm"
+              >
+                <option value="">ERP Warehouse (optional)</option>
+                {warehouses.map((w) => (
+                  <option key={w.value} value={w.value}>
+                    {w.label}
+                  </option>
+                ))}
+              </select>
+              <select
+                required={isDrugFormBinManaged}
+                disabled={!drugForm.erpWarehouseId}
+                value={drugForm.erpLocationId}
+                onChange={(e) => setDrugForm({ ...drugForm, erpLocationId: e.target.value })}
+                className="rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm disabled:opacity-60"
+              >
+                <option value="">Default Bin / Location {isDrugFormBinManaged ? "*" : "(optional)"}</option>
+                {drugFormLocationOptions.map((loc) => (
+                  <option key={loc.value} value={loc.value}>
+                    {loc.label}
+                  </option>
+                ))}
+              </select>
               <input type="number" placeholder="Unit Price" value={drugForm.unitPrice} onChange={(e) => setDrugForm({ ...drugForm, unitPrice: e.target.value })} className="rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm" />
               <input type="number" placeholder="Reorder Level" value={drugForm.reorderLevel} onChange={(e) => setDrugForm({ ...drugForm, reorderLevel: e.target.value })} className="rounded-lg border border-border-dim bg-bg-surface px-3 py-2 text-sm" />
             </div>

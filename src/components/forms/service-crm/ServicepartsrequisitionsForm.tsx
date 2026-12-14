@@ -35,6 +35,8 @@ import {
   getProductById,
 } from "@/services/inventory/product-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import {
   calculateTechnicianStockBalances,
@@ -130,7 +132,10 @@ export default function ServicepartsrequisitionsForm({
     { value: string; label: string }[]
   >([]);
   const [warehouseOptions, setWarehouseOptions] = useState<
-    { value: string; label: string }[]
+    InventorySelectOption[]
+  >([]);
+  const [locationOptions, setLocationOptions] = useState<
+    InventorySelectOption[]
   >([]);
   const [serviceOrderOptions, setServiceRequestOptions] = useState<
     { value: string; label: string }[]
@@ -191,6 +196,7 @@ export default function ServicepartsrequisitionsForm({
     Promise.all([
       fetchProductOptions(),
       fetchWarehouseOptions(),
+      fetchLocationOptions().catch(() => []),
       fetchServiceOrderOptions(),
       fetchEmployeeOptions(),
       fetchServiceOrders().catch(() => []),
@@ -200,6 +206,7 @@ export default function ServicepartsrequisitionsForm({
         ([
           products,
           warehouses,
+          locations,
           requests,
           employees,
           orders,
@@ -208,6 +215,7 @@ export default function ServicepartsrequisitionsForm({
           if (!cancelled) {
             setProductOptions(products);
             setWarehouseOptions(warehouses);
+            setLocationOptions(locations);
             setServiceRequestOptions(requests);
             setEmployeeOptions(employees);
             setServiceOrdersList(orders);
@@ -302,6 +310,7 @@ export default function ServicepartsrequisitionsForm({
                     productId: detail.productId ? String(detail.productId) : "",
                     variantId: detail.variantId ? String(detail.variantId) : "",
                     variantSku: detail.variantSku || "",
+                    locationId: detail.locationId ? String(detail.locationId) : "",
                     quantityRequested: detail.quantityRequested ?? 1,
                     quantityIssued: detail.quantityIssued ?? 0,
                   };
@@ -361,6 +370,10 @@ export default function ServicepartsrequisitionsForm({
         ...previous,
         [name]: value,
       };
+      // When warehouse changes, clear line bin / location selections
+      if (name === "warehouseId" && value !== previous.warehouseId) {
+        next.details = previous.details.map((d) => ({ ...d, locationId: "" }));
+      }
       // When Service Order changes, auto-populate assigned technician if not already chosen
       if (name === "serviceOrderId" && value) {
         const matchedOrder = serviceOrdersList.find(
@@ -373,6 +386,20 @@ export default function ServicepartsrequisitionsForm({
       return next;
     });
   };
+
+  const isBinManagedWarehouse = useMemo(() => {
+    if (!formData.warehouseId) return false;
+    return Boolean(
+      warehouseOptions.find((w) => String(w.value) === String(formData.warehouseId))?.binManaged,
+    );
+  }, [warehouseOptions, formData.warehouseId]);
+
+  const filteredLocationOptions = useMemo(() => {
+    if (!formData.warehouseId) return [];
+    return locationOptions.filter(
+      (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.warehouseId),
+    );
+  }, [locationOptions, formData.warehouseId]);
 
   // Technician's current in-hand kit items
   const selectedTechInHandItems = useMemo(() => {
@@ -434,6 +461,7 @@ export default function ServicepartsrequisitionsForm({
             productId: String(item.productId),
             variantId: item.variantId ? String(item.variantId) : "",
             variantSku: "",
+            locationId: filteredLocationOptions.length === 1 ? filteredLocationOptions[0].value : "",
             quantityRequested: 1,
             quantityIssued: issueImmediately ? 1 : 0,
           },
@@ -451,6 +479,7 @@ export default function ServicepartsrequisitionsForm({
           productId: "",
           variantId: "",
           variantSku: "",
+          locationId: filteredLocationOptions.length === 1 ? filteredLocationOptions[0].value : "",
           quantityRequested: 1,
           quantityIssued: previous.status === "ISSUED" ? 1 : 0,
         },
@@ -546,6 +575,16 @@ export default function ServicepartsrequisitionsForm({
       return;
     }
 
+    if (isBinManagedWarehouse && formData.status !== "CANCELLED") {
+      const missingBinIdx = formData.details.findIndex(
+        (d) => d.productId && !d.locationId,
+      );
+      if (missingBinIdx >= 0) {
+        setError(`Row ${missingBinIdx + 1}: Bin / Location is required for this bin-managed warehouse.`);
+        return;
+      }
+    }
+
     setIsSubmitting(true);
     setError("");
 
@@ -562,6 +601,7 @@ export default function ServicepartsrequisitionsForm({
           productId: detail.productId ? Number(detail.productId) : null,
           variantId: detail.variantId ? Number(detail.variantId) : null,
           variantSku: detail.variantSku || null,
+          locationId: detail.locationId ? Number(detail.locationId) : null,
         })),
       };
 
@@ -757,6 +797,9 @@ export default function ServicepartsrequisitionsForm({
                             Variant
                           </th>
                           <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                            Bin / Location {isBinManagedWarehouse && <span className="text-red-500">*</span>}
+                          </th>
+                          <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                             Qty Requested
                           </th>
                           <th className="px-4 py-3 text-[11px] font-bold uppercase tracking-wider text-slate-500">
@@ -872,6 +915,30 @@ export default function ServicepartsrequisitionsForm({
                                     —
                                   </span>
                                 )}
+                              </td>
+
+                              <td className="px-4 py-3 min-w-[170px]">
+                                <SearchableSelect
+                                  placeholder="Select Bin..."
+                                  options={filteredLocationOptions}
+                                  value={row.locationId ? String(row.locationId) : ""}
+                                  onChange={(event) =>
+                                    handleDetailChange(
+                                      index,
+                                      "locationId",
+                                      event.target.value,
+                                    )
+                                  }
+                                  disabled={loadingOptions || lockRowIdentity || !formData.warehouseId}
+                                  className={inputClasses}
+                                >
+                                  <option value="">Select Bin...</option>
+                                  {filteredLocationOptions.map((loc) => (
+                                    <option key={loc.value} value={loc.value}>
+                                      {loc.label}
+                                    </option>
+                                  ))}
+                                </SearchableSelect>
                               </td>
 
                               <td className="px-4 py-3 min-w-[120px]">

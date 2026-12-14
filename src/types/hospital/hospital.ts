@@ -236,6 +236,7 @@ export interface HmsFormularyItemRecord {
   dosageForm: string;
   erpProductId?: number | null;
   erpWarehouseId?: number | null;
+  erpLocationId?: number | null;
   unitPrice: number;
   controlledSubstance: boolean;
   reorderLevel: number;
@@ -251,6 +252,7 @@ export interface HmsDispenseRecord {
   formularyItemId: number;
   erpProductId?: number | null;
   erpWarehouseId?: number | null;
+  erpLocationId?: number | null;
   erpBatchId?: number | null;
   batchNo?: string;
   expiryDate?: string;

@@ -12,6 +12,8 @@ import {
   getProductionCompletionOrderById,
 } from "@/services/production/production-completion-service";
 import { fetchQualityInspectionDependencies } from "@/services/production/quality-control-service";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
 
 type ProductionFormProps = {
   id?: string | null;
@@ -33,6 +35,10 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
   const router = useRouter();
   const [order, setOrder] = useState<ManufacturingOrderRecord | null>(null);
   const [inspectors, setInspectors] = useState<InventorySelectOption[]>([]);
+  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [locationOptions, setLocationOptions] = useState<InventorySelectOption[]>([]);
+  const [sourceLocationId, setSourceLocationId] = useState("");
+  const [destinationLocationId, setDestinationLocationId] = useState("");
   const [producedQty, setProducedQty] = useState("");
   const [rejectedQty, setRejectedQty] = useState("0");
   const [batchNo, setBatchNo] = useState("");
@@ -58,18 +64,24 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
           throw new Error("Manufacturing Order ID is required for Production Completion.");
         }
 
-        const [result, qcDeps] = await Promise.all([
+        const [result, qcDeps, whOpts, locOpts] = await Promise.all([
           getProductionCompletionOrderById(id),
           fetchQualityInspectionDependencies().catch(() => ({
             manufacturingOrders: [],
             inspectors: [],
           })),
+          fetchWarehouseOptions().catch(() => []),
+          fetchLocationOptions().catch(() => []),
         ]);
 
         if (cancelled) return;
 
         setOrder(result);
         setInspectors(qcDeps.inspectors);
+        setWarehouseOptions(whOpts);
+        setLocationOptions(locOpts);
+        setSourceLocationId(result.sourceLocationId || "");
+        setDestinationLocationId(result.destinationLocationId || result.sourceLocationId || "");
         setProducedQty(
           result.qcPassedQuantity && result.qcPassedQuantity > 0
             ? String(result.qcPassedQuantity)
@@ -142,6 +154,20 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
     setSerialNumbersText(generated.join("\n"));
   };
 
+  const isBinManagedWarehouse = useMemo(() => {
+    if (!order?.productionWarehouseId) return false;
+    return Boolean(
+      warehouseOptions.find((w) => String(w.value) === String(order.productionWarehouseId))?.binManaged,
+    );
+  }, [warehouseOptions, order?.productionWarehouseId]);
+
+  const filteredLocations = useMemo(() => {
+    if (!order?.productionWarehouseId) return [];
+    return locationOptions.filter(
+      (loc) => !loc.warehouseId || String(loc.warehouseId) === String(order.productionWarehouseId),
+    );
+  }, [locationOptions, order?.productionWarehouseId]);
+
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
@@ -150,6 +176,15 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
     try {
       setSaving(true);
       setErrorMessage("");
+
+      if (isBinManagedWarehouse) {
+        if (!sourceLocationId) {
+          throw new Error("Raw Material Bin / Location is required for bin-managed production warehouse.");
+        }
+        if (!destinationLocationId) {
+          throw new Error("Finished Goods Bin / Location is required for bin-managed production warehouse.");
+        }
+      }
 
       if (order.isSerialManaged) {
         if (parsedSerials.length !== expectedSerialCount) {
@@ -173,6 +208,8 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
         qcNotes,
         serialNumbers: parsedSerials,
         batchNo: batchNo.trim() || undefined,
+        sourceLocationId: sourceLocationId || null,
+        destinationLocationId: destinationLocationId || null,
       });
 
       router.push("/manufacturing/production");
@@ -340,6 +377,46 @@ export default function ProductionForm({ id = null }: ProductionFormProps) {
                 disabled={saving}
                 onChange={setRejectedQty}
               />
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
+                  Raw Material Bin / Location {isBinManagedWarehouse && <span className="text-red-500">*</span>}
+                </label>
+                <select
+                  disabled={saving}
+                  required={isBinManagedWarehouse}
+                  value={sourceLocationId}
+                  onChange={(e) => setSourceLocationId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:bg-slate-50"
+                >
+                  <option value="">Select Bin / Location...</option>
+                  {filteredLocations.map((loc) => (
+                    <option key={loc.value} value={loc.value}>
+                      {loc.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold uppercase text-slate-500">
+                  Finished Goods Bin / Location {isBinManagedWarehouse && <span className="text-red-500">*</span>}
+                </label>
+                <select
+                  disabled={saving}
+                  required={isBinManagedWarehouse}
+                  value={destinationLocationId}
+                  onChange={(e) => setDestinationLocationId(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm outline-none focus:border-indigo-600 focus:ring-1 focus:ring-indigo-600 disabled:bg-slate-50"
+                >
+                  <option value="">Select Bin / Location...</option>
+                  {filteredLocations.map((loc) => (
+                    <option key={loc.value} value={loc.value}>
+                      {loc.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="mt-8 border-t border-slate-100 pt-6">

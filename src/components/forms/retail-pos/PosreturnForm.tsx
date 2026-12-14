@@ -6,6 +6,9 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CreditCard, PackageCheck, Plus, RotateCcw, Save, Trash2, Undo2, UserRound, Warehouse } from "lucide-react";
 import { calculateLineVat } from "@/utils/vat-calculator";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
 import type { RetailReturnDependencies, RetailTransactionDetailFormData, RetailTransactionFormData, RetailTransactionPaymentFormData } from "@/types/retail-pos/retail-transaction";
 import { WALK_IN_CUSTOMER, createRetailPayment, createRetailReturn, createRetailReturnFromSale, emptyRetailReturnFormData, fetchRetailReturnDependencies, getRetailReturnById, getRetailSaleReferenceById, hydrateRetailReturnFromReference, retailPaymentModeOptions, updateRetailReturn } from "@/services/retail-pos/retail-transaction-service";
 
@@ -84,6 +87,8 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
   const [dependencies, setDependencies] = useState<RetailReturnDependencies>(
     emptyDependencies,
   );
+  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [locationOptions, setLocationOptions] = useState<InventorySelectOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadingReference, setLoadingReference] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -102,13 +107,17 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
           ? Promise.resolve(cloneEmptyFormData())
           : getRetailReturnById(id || "");
 
-        const [loadedDependencies, loadedRecord] = await Promise.all([
+        const [loadedDependencies, loadedRecord, whOpts, locOpts] = await Promise.all([
           dependenciesPromise,
           recordPromise,
+          fetchWarehouseOptions().catch(() => []),
+          fetchLocationOptions().catch(() => []),
         ]);
 
         if (cancelled) return;
         setDependencies(loadedDependencies);
+        setWarehouseOptions(whOpts);
+        setLocationOptions(locOpts);
 
         let hydratedRecord = loadedRecord;
         if (mode !== "create" && loadedRecord.referenceTransactionId) {
@@ -276,6 +285,14 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
 
       if (returnDateError) {
         setErrorMessage(returnDateError);
+        return;
+      }
+
+      const isBinManagedWh = Boolean(
+        warehouseOptions.find((w) => String(w.value) === String(formData.warehouse))?.binManaged,
+      );
+      if (isBinManagedWh && !formData.location) {
+        setErrorMessage("Return Bin / Location is required for this bin-managed warehouse.");
         return;
       }
 
@@ -485,6 +502,36 @@ export default function PosreturnForm({ mode, id }: PosreturnFormProps) {
                   .filter(Boolean)
                   .join(" · ") || "Warehouse reference unavailable"}
               </p>
+              {formData.warehouse && (
+                <div className="mt-3">
+                  <label className="mb-1 block text-[11px] font-bold uppercase text-slate-500">
+                    Return Bin / Location
+                    {warehouseOptions.find((w) => String(w.value) === String(formData.warehouse))?.binManaged && (
+                      <span className="ml-1 text-red-500">*</span>
+                    )}
+                  </label>
+                  <select
+                    disabled={isViewMode}
+                    value={formData.location || ""}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, location: e.target.value }))
+                    }
+                    className="w-full rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 outline-none focus:border-red-500 disabled:bg-slate-100"
+                  >
+                    <option value="">Select Return Bin / Location...</option>
+                    {locationOptions
+                      .filter(
+                        (loc) =>
+                          !loc.warehouseId || String(loc.warehouseId) === String(formData.warehouse),
+                      )
+                      .map((loc) => (
+                        <option key={loc.value} value={loc.value}>
+                          {loc.label}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+              )}
             </div>
           </div>
         </section>

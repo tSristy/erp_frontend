@@ -311,7 +311,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         colSpan: "full",
         placeholder: "Leave empty to auto-generate (e.g. INV-00001)",
       },
-      { key: "invoiceDate", label: "Invoice Date", type: "date" },
+      { key: "invoiceDate", label: "Invoice Date", type: "date", required: true },
       { key: "dueDate", label: "Due Date", type: "date" },
       {
         key: "status",
@@ -1185,6 +1185,11 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       setErrorMessage("");
       setSuccessMessage("");
 
+      if (!String(formData.invoiceDate ?? "").trim()) {
+        setErrorMessage("Invoice Date is required.");
+        return;
+      }
+
       const creditMemoValidationError = validateCreditMemo(
         formData,
         selectOptions.inboundReturnDeliveries,
@@ -1667,6 +1672,7 @@ function SalesField({
     <div className={wrapperClass}>
       <label className="mb-1 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
         {field.label}
+        {field.required && <span className="ml-0.5 text-red-500">*</span>}
       </label>
 
       {field.type === "select" ? (
@@ -1718,6 +1724,7 @@ function SalesField({
       ) : (
         <input
           type={field.type}
+          required={Boolean(field.required)}
           disabled={disabled}
           value={String(value ?? "")}
           onChange={(event) =>

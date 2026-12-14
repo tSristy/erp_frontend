@@ -62,6 +62,9 @@ export interface RetailTransactionFormData {
   warehouse: string;
   warehouseName?: string;
   warehouseCode?: string;
+  location?: string;
+  locationName?: string;
+  locationCode?: string;
   status: RetailTransactionStatus;
   transactionType: RetailTransactionType;
   subTotal: number;
@@ -120,6 +123,7 @@ export interface RetailCustomerOption extends InventorySelectOption {
 
 export interface RetailWarehouseOption extends InventorySelectOption {
   code?: string;
+  binManaged?: boolean;
   disabled?: boolean;
 }
 
@@ -127,6 +131,7 @@ export interface RetailSalesDependencies {
   products: RetailProductOption[];
   customers: RetailCustomerOption[];
   warehouses: RetailWarehouseOption[];
+  locations?: InventorySelectOption[];
 }
 
 export interface RetailReferenceSaleOption extends InventorySelectOption {
@@ -210,6 +215,8 @@ export interface RetailTransactionPayload {
   walkInCustomerPhone?: string;
   warehouse: { id: number };
   warehouseId: number;
+  location?: { id: number };
+  locationId?: number;
   subTotal?: number;
   vatTotal?: number;
   discountTotal?: number;

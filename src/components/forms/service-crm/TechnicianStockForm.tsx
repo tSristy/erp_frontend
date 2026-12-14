@@ -15,6 +15,8 @@ import {
 import SearchableSelect from "@/components/ui/SearchableSelect";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { fetchProductOptions, getProductById } from "@/services/inventory/product-service";
 import { fetchStockBalance } from "@/services/inventory/stock-transfer-service";
 import {
@@ -90,6 +92,8 @@ export default function TechnicianStockForm() {
     technicianId: initialTechId,
     mainWarehouseId: "",
     fieldWarehouseId: "",
+    mainLocationId: "",
+    fieldLocationId: "",
     remarks: "",
     lines: [
       {
@@ -103,7 +107,8 @@ export default function TechnicianStockForm() {
   });
 
   const [employeeOptions, setEmployeeOptions] = useState<SelectOption[]>([]);
-  const [warehouseOptions, setWarehouseOptions] = useState<SelectOption[]>([]);
+  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [locationOptions, setLocationOptions] = useState<InventorySelectOption[]>([]);
   const [productOptions, setProductOptions] = useState<SelectOption[]>([]);
   const [variantsMap, setVariantsMap] = useState<Record<string, SelectOption[]>>({});
   const [techBalances, setTechBalances] = useState<TechnicianStockBalanceItem[]>([]);
@@ -134,9 +139,10 @@ export default function TechnicianStockForm() {
     async function init() {
       try {
         setLoading(true);
-        const [employees, warehouses, products] = await Promise.all([
+        const [employees, warehouses, locations, products] = await Promise.all([
           fetchEmployeeOptions().catch(() => []),
           fetchWarehouseOptions().catch(() => []),
+          fetchLocationOptions().catch(() => []),
           fetchProductOptions().catch(() => []),
         ]);
 
@@ -144,6 +150,7 @@ export default function TechnicianStockForm() {
 
         setEmployeeOptions(employees);
         setWarehouseOptions(warehouses);
+        setLocationOptions(locations);
         setProductOptions(products);
 
         const detectedFieldWh = detectFieldTechnicianWarehouseId(warehouses);
@@ -268,9 +275,51 @@ export default function TechnicianStockForm() {
     });
   };
 
+  const isMainBinManaged = useMemo(
+    () =>
+      Boolean(
+        warehouseOptions.find((w) => String(w.value) === String(formData.mainWarehouseId))?.binManaged,
+      ),
+    [warehouseOptions, formData.mainWarehouseId],
+  );
+  const isFieldBinManaged = useMemo(
+    () =>
+      Boolean(
+        warehouseOptions.find((w) => String(w.value) === String(formData.fieldWarehouseId))?.binManaged,
+      ),
+    [warehouseOptions, formData.fieldWarehouseId],
+  );
+  const mainLocationOptions = useMemo(
+    () =>
+      locationOptions.filter(
+        (loc) =>
+          formData.mainWarehouseId &&
+          (!loc.warehouseId || String(loc.warehouseId) === String(formData.mainWarehouseId)),
+      ),
+    [locationOptions, formData.mainWarehouseId],
+  );
+  const fieldLocationOptions = useMemo(
+    () =>
+      locationOptions.filter(
+        (loc) =>
+          formData.fieldWarehouseId &&
+          (!loc.warehouseId || String(loc.warehouseId) === String(formData.fieldWarehouseId)),
+      ),
+    [locationOptions, formData.fieldWarehouseId],
+  );
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError("");
+
+    if (isMainBinManaged && !formData.mainLocationId) {
+      setError("Main Store Bin / Location is required for this bin-managed warehouse.");
+      return;
+    }
+    if (isFieldBinManaged && !formData.fieldLocationId) {
+      setError("Field Technician Bin / Location is required for this bin-managed warehouse.");
+      return;
+    }
 
     try {
       setSubmitting(true);
@@ -462,6 +511,7 @@ export default function TechnicianStockForm() {
                       setFormData((prev) => ({
                         ...prev,
                         mainWarehouseId: e.target.value,
+                        mainLocationId: "",
                       }))
                     }
                     className={inputClasses}
@@ -490,12 +540,67 @@ export default function TechnicianStockForm() {
                       setFormData((prev) => ({
                         ...prev,
                         fieldWarehouseId: e.target.value,
+                        fieldLocationId: "",
                       }))
                     }
                     className={inputClasses}
                   >
                     <option value="">Select Field Technician Warehouse...</option>
                     {warehouseOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </SearchableSelect>
+                </div>
+
+                <div>
+                  <label className={labelClasses}>
+                    Main Store Bin / Location {isMainBinManaged && <span className="text-red-500">*</span>}
+                  </label>
+                  <SearchableSelect
+                    required={isMainBinManaged}
+                    disabled={!formData.mainWarehouseId}
+                    placeholder="Select Main Store Bin..."
+                    options={mainLocationOptions}
+                    value={formData.mainLocationId || ""}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        mainLocationId: e.target.value,
+                      }))
+                    }
+                    className={inputClasses}
+                  >
+                    <option value="">Select Main Store Bin...</option>
+                    {mainLocationOptions.map((opt) => (
+                      <option key={opt.value} value={opt.value}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </SearchableSelect>
+                </div>
+
+                <div>
+                  <label className={labelClasses}>
+                    Field Warehouse Bin / Location {isFieldBinManaged && <span className="text-red-500">*</span>}
+                  </label>
+                  <SearchableSelect
+                    required={isFieldBinManaged}
+                    disabled={!formData.fieldWarehouseId}
+                    placeholder="Select Field Warehouse Bin..."
+                    options={fieldLocationOptions}
+                    value={formData.fieldLocationId || ""}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        fieldLocationId: e.target.value,
+                      }))
+                    }
+                    className={inputClasses}
+                  >
+                    <option value="">Select Field Warehouse Bin...</option>
+                    {fieldLocationOptions.map((opt) => (
                       <option key={opt.value} value={opt.value}>
                         {opt.label}
                       </option>

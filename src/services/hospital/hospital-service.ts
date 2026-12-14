@@ -408,6 +408,7 @@ export async function dispenseMedicine(
     formularyItemId: number;
     quantity: number;
     batchId?: number | null;
+    locationId?: number | null;
   },
   idempotencyKey?: string
 ): Promise<HmsDispenseRecord> {

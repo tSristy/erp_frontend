@@ -2,11 +2,14 @@
 
 import React, { useEffect, useState, useMemo } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowLeft, Plus, Minus, Send, Trash2, CreditCard, User, Users, Award } from "lucide-react";
+import { ArrowLeft, Plus, Minus, Send, Trash2, CreditCard, User, Users, Award, MapPin } from "lucide-react";
 import { restaurantSelectOptions, emptyRestaurantFormData } from "@/services/restaurant-pos/restaurant-service";
 import { extractProductPrice } from "@/services/inventory/product-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
+import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { fetchPaymentReceipts } from "@/services/finance/payment-receipt-service";
 import { getLoyaltyProfileByCustomerId } from "@/services/sales-crm/loyalty-service";
 import { fetchRestaurantSessionStatus } from "@/services/restaurant-pos/restaurant-session-service";
@@ -35,6 +38,9 @@ function TerminalContent() {
   const [products, setProducts] = useState<any[]>([]);
   const [waiters, setWaiters] = useState<HrSelectOption[]>([]);
   const [customers, setCustomers] = useState<{ value: string; label: string }[]>([]);
+  const [warehouses, setWarehouses] = useState<InventorySelectOption[]>([]);
+  const [locations, setLocations] = useState<InventorySelectOption[]>([]);
+  const [selectedLocationId, setSelectedLocationId] = useState<string>("");
   const [customerLoyalty, setCustomerLoyalty] = useState<LoyaltyProfileRecord | null>(null);
   const [advanceReceipts, setAdvanceReceipts] = useState<any[]>([]);
   const [sessionStatus, setSessionStatus] = useState<RestaurantPosSessionStatus | null>(null);
@@ -79,6 +85,17 @@ function TerminalContent() {
         }
 
         try {
+          const [whList, locList] = await Promise.all([
+            fetchWarehouseOptions().catch(() => []),
+            fetchLocationOptions().catch(() => []),
+          ]);
+          setWarehouses(whList);
+          setLocations(locList);
+        } catch (e) {
+          console.error("Failed to load warehouses/locations", e);
+        }
+
+        try {
           const whIdForSession = searchParams.get("warehouseId") || (typeof window !== "undefined" ? localStorage.getItem("restaurant_pos_outlet") : null);
           const sess = await fetchRestaurantSessionStatus(whIdForSession);
           setSessionStatus(sess);
@@ -90,6 +107,9 @@ function TerminalContent() {
           const ordRes = await api.get(`/api/v1/pos/restaurant/orders/${orderId}`);
           if (ordRes.success && ordRes.data) {
             setOrder(ordRes.data);
+            if (ordRes.data.locationId) {
+              setSelectedLocationId(String(ordRes.data.locationId));
+            }
           } else {
             router.push("/restaurant-pos/tables");
           }
@@ -104,6 +124,9 @@ function TerminalContent() {
               );
               if (active) {
                 setOrder(active);
+                if (active.locationId) {
+                  setSelectedLocationId(String(active.locationId));
+                }
                 loadedExisting = true;
               }
             }
@@ -270,8 +293,37 @@ function TerminalContent() {
     });
   };
 
+  const activeWarehouseId = searchParams.get("warehouseId") || order?.warehouse || "";
+  const isOutletBinManaged = useMemo(
+    () =>
+      Boolean(
+        activeWarehouseId &&
+          warehouses.find((w) => String(w.value) === String(activeWarehouseId))?.binManaged,
+      ),
+    [warehouses, activeWarehouseId],
+  );
+  const outletLocations = useMemo(
+    () =>
+      activeWarehouseId
+        ? locations.filter(
+            (loc) => !loc.warehouseId || String(loc.warehouseId) === String(activeWarehouseId),
+          )
+        : [],
+    [locations, activeWarehouseId],
+  );
+
+  useEffect(() => {
+    if (!selectedLocationId && outletLocations.length > 0) {
+      setSelectedLocationId(outletLocations[0].value);
+    }
+  }, [outletLocations, selectedLocationId]);
+
   const prepareOrderPayload = (sourceOrder: RestaurantOrderFormData, defaultDetailStatus: string) => {
     const whId = searchParams.get("warehouseId") || sourceOrder.warehouse;
+    const locId =
+      selectedLocationId ||
+      sourceOrder.location ||
+      (outletLocations.length > 0 ? outletLocations[0].value : "");
     const now = new Date();
     const pad = (n: number) => String(n).padStart(2, "0");
     const localDateTimeStr = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}T${pad(now.getHours())}:${pad(now.getMinutes())}:${pad(now.getSeconds())}`;
@@ -293,6 +345,8 @@ function TerminalContent() {
       totalAmount: sourceOrder.totalAmount || 0,
       warehouseId: whId ? Number(whId) : null,
       warehouse: whId ? { id: Number(whId) } : null,
+      locationId: locId && !isNaN(Number(locId)) ? Number(locId) : null,
+      location: locId && !isNaN(Number(locId)) ? { id: Number(locId) } : null,
       customerId: custId,
       customer: custId ? { id: custId } : null,
       walkInCustomerName: sourceOrder.walkInCustomerName || null,
@@ -542,6 +596,28 @@ function TerminalContent() {
                 <span>{customerLoyalty?.loyaltyTier || "BRONZE"}</span>
                 <span className="text-amber-400">·</span>
                 <span>{customerLoyalty?.currentPointsBalance ?? 0} pts</span>
+              </div>
+            )}
+
+            {/* Bin / Location Picker */}
+            {(outletLocations.length > 0 || isOutletBinManaged) && (
+              <div className="flex items-center gap-1.5 rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-700 border border-slate-200/60 shadow-sm">
+                <MapPin size={13} className="text-indigo-600 shrink-0" />
+                <span className="text-slate-500 text-[11px] font-bold uppercase">
+                  Bin{isOutletBinManaged ? " *" : ""}:
+                </span>
+                <select
+                  value={selectedLocationId}
+                  onChange={(e) => setSelectedLocationId(e.target.value)}
+                  className="bg-transparent font-bold text-slate-800 outline-none text-xs cursor-pointer max-w-[130px] truncate"
+                >
+                  <option value="">Select Bin</option>
+                  {outletLocations.map((loc) => (
+                    <option key={loc.value} value={loc.value}>
+                      {loc.label}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
 

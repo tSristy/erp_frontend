@@ -1,6 +1,7 @@
 import { api } from "@/utils/api.service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
 import type {
   DeliveryDetailFormData,
   DeliveryFormData,
@@ -296,6 +297,7 @@ export function createDeliveryDetail(id: number): DeliveryDetailFormData {
     invoicedQuantity: 0,
     unitCost: 0,
     batch: "",
+    location: "",
     serialNumbers: [],
   };
 }
@@ -397,6 +399,7 @@ function mapDeliveryDetailToFormData(record: unknown, index = 0): DeliveryDetail
     item.variantSku ?? (variant && typeof variant === "object" ? (variant as UnknownRecord).sku : ""),
   );
   const batch = item.batch ?? item.batchId;
+  const location = item.location ?? item.locationId;
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -417,6 +420,7 @@ function mapDeliveryDetailToFormData(record: unknown, index = 0): DeliveryDetail
     invoicedQuantity: toNumberValue(item.invoicedQuantity ?? item.invoicedQty),
     unitCost: toNumberValue(item.unitCost ?? item.unitPrice ?? item.cost),
     batch: readEntityValue(batch, ["id"]),
+    location: readEntityValue(location, ["id"]),
     serialNumbers: uniqueSerialNumbers(Array.isArray(item.serialNumbers) ? item.serialNumbers.map(String) : []),
   };
 }
@@ -452,6 +456,7 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
       const variantId = toNullableNumber(detail.variantId || detail.variant);
       const variantReference = toEntityReference(variantId);
       const batchReference = toEntityReference(detail.batch);
+      const locationReference = toEntityReference(detail.location);
       const quantity = toNullableNumber(detail.quantity);
       const unitCost = toNullableNumber(detail.unitCost);
       const serialNumbers = uniqueSerialNumbers(detail.serialNumbers);
@@ -468,6 +473,8 @@ export function buildDeliveryPayload(formData: DeliveryFormData): DeliveryPayloa
         variantId: variantId,
         batch: batchReference,
         batchId: batchReference?.id,
+        location: locationReference,
+        locationId: locationReference?.id,
         quantity,
         qty: quantity,
         deliveredQty: quantity,
@@ -685,15 +692,17 @@ async function fetchBatchOptions(): Promise<DeliverySelectOption[]> {
 export async function fetchDeliveryDependencyOptions(): Promise<{
   customers: DeliverySelectOption[];
   warehouses: DeliverySelectOption[];
+  locations: DeliverySelectOption[];
   products: DeliverySelectOption[];
   salesOrders: DeliverySelectOption[];
   returnSalesOrders: DeliverySelectOption[];
   salesOrderDetails: DeliverySelectOption[];
   batches: DeliverySelectOption[];
 }> {
-  const [customers, warehouses, products, salesOrderDependencies, batches] = await Promise.all([
+  const [customers, warehouses, locations, products, salesOrderDependencies, batches] = await Promise.all([
     fetchBusinessPartnerOptions(),
     fetchWarehouseOptions(),
+    fetchLocationOptions(),
     fetchDeliveryProductOptions(),
     fetchSalesOrderDependencyOptions(),
     fetchBatchOptions(),
@@ -702,6 +711,7 @@ export async function fetchDeliveryDependencyOptions(): Promise<{
   return {
     customers,
     warehouses,
+    locations,
     products,
     salesOrders: salesOrderDependencies.salesOrders,
     returnSalesOrders: salesOrderDependencies.returnSalesOrders,

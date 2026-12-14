@@ -31,6 +31,16 @@ interface WarehouseLookup {
   id: number;
   code: string;
   name: string;
+  binManaged: boolean;
+}
+
+interface LocationLookup {
+  id: number;
+  code: string;
+  name: string;
+  type: string;
+  warehouseId: string;
+  active: boolean;
 }
 
 interface AccountLookup {
@@ -43,6 +53,8 @@ interface OpeningStockRow {
   rowKey: string;
   warehouseId: string;
   warehouseCode: string;
+  locationId: string;
+  locationCode: string;
   productId: string;
   productSku: string;
   quantity: string;
@@ -59,6 +71,8 @@ interface OpeningStockHistoryRecord {
   transactionDate: string;
   warehouseCode?: string;
   warehouseName?: string;
+  locationCode?: string;
+  locationName?: string;
   productSku?: string;
   productName?: string;
   batchNo?: string;
@@ -75,6 +89,8 @@ function createEmptyStockRow(defaultWarehouseId = ""): OpeningStockRow {
     rowKey: `os-row-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     warehouseId: defaultWarehouseId,
     warehouseCode: "",
+    locationId: "",
+    locationCode: "",
     productId: "",
     productSku: "",
     quantity: "",
@@ -127,6 +143,7 @@ export default function OpeningInventoryBalancePage() {
   ]);
 
   const [warehouses, setWarehouses] = useState<WarehouseLookup[]>([]);
+  const [locations, setLocations] = useState<LocationLookup[]>([]);
   const [products, setProducts] = useState<ProductLookup[]>([]);
   const [accounts, setAccounts] = useState<AccountLookup[]>([]);
   const [history, setHistory] = useState<OpeningStockHistoryRecord[]>([]);
@@ -159,8 +176,9 @@ export default function OpeningInventoryBalancePage() {
     async function init() {
       try {
         setLoadingLookups(true);
-        const [whRes, prodRes, accRes] = await Promise.all([
+        const [whRes, locRes, prodRes, accRes] = await Promise.all([
           api.get("/api/v1/inventory/warehouses").catch(() => ({ success: false, data: [] })),
+          api.get("/api/v1/inventory/locations").catch(() => ({ success: false, data: [] })),
           api.get("/api/v1/inventory/products").catch(() => ({ success: false, data: [] })),
           api.get("/api/v1/finance/accounts").catch(() => ({ success: false, data: [] })),
         ]);
@@ -172,7 +190,23 @@ export default function OpeningInventoryBalancePage() {
             id: Number(w.id),
             code: String(w.code || ""),
             name: String(w.name || w.code || `Warehouse #${w.id}`),
+            binManaged: Boolean(w.binManaged ?? w.isBinManaged ?? false),
           }));
+
+        const mappedLoc: LocationLookup[] = extractArray(locRes)
+          .filter((l) => l && l.id !== undefined && l.active !== false)
+          .map((l) => {
+            const whObj = l.warehouse && typeof l.warehouse === "object" ? (l.warehouse as Record<string, unknown>) : null;
+            const whId = l.warehouseId ?? whObj?.id ?? "";
+            return {
+              id: Number(l.id),
+              code: String(l.code || ""),
+              name: String(l.name || l.code || `Location #${l.id}`),
+              type: String(l.type || ""),
+              warehouseId: whId ? String(whId) : "",
+              active: l.active !== false,
+            };
+          });
 
         const mappedProd: ProductLookup[] = extractArray(prodRes)
           .filter((p) => p && p.id !== undefined)
@@ -194,6 +228,7 @@ export default function OpeningInventoryBalancePage() {
           }));
 
         setWarehouses(mappedWh);
+        setLocations(mappedLoc);
         setProducts(mappedProd);
         setAccounts(mappedAcc);
 
@@ -255,6 +290,14 @@ export default function OpeningInventoryBalancePage() {
         if (patch.warehouseId !== undefined) {
           const wh = warehouses.find((w) => String(w.id) === patch.warehouseId);
           updated.warehouseCode = wh?.code || "";
+          if (r.warehouseId !== patch.warehouseId) {
+            updated.locationId = "";
+            updated.locationCode = "";
+          }
+        }
+        if (patch.locationId !== undefined) {
+          const loc = locations.find((l) => String(l.id) === patch.locationId);
+          updated.locationCode = loc?.code || "";
         }
         if (patch.productId !== undefined) {
           const prod = products.find((p) => String(p.id) === patch.productId);
@@ -279,17 +322,19 @@ export default function OpeningInventoryBalancePage() {
 
   const handleDownloadSampleCsv = () => {
     const whCode = warehouses[0]?.code || "WH-0001";
+    const locCode =
+      locations.find((l) => !warehouses[0] || l.warehouseId === String(warehouses[0].id))?.code || "L01";
     const p1 = products[0]?.sku || "PRD-0001";
     const p2 = products[1]?.sku || p1;
     const p3 = products[2]?.sku || p1;
     const p4 = products[3]?.sku || p2;
 
     const csvContent = [
-      "asOfDate,warehouseCode,productSku,quantity,unitCost,batchNo,manufactureDate,expiryDate,serialNumbers",
-      `${asOfDate},${whCode},${p1},100,45.50,,,,`,
-      `${asOfDate},${whCode},${p2},50,120.00,BATCH-2026-A,2026-01-01,2027-01-01,`,
-      `${asOfDate},${whCode},${p3},3,8500.00,,,,SN-1001|SN-1002|SN-1003`,
-      `${asOfDate},${whCode},${p4},2,15000.00,LOT-99,2026-01-01,2028-01-01,SN-9001|SN-9002`,
+      "asOfDate,warehouseCode,locationCode,productSku,quantity,unitCost,batchNo,manufactureDate,expiryDate,serialNumbers",
+      `${asOfDate},${whCode},${locCode},${p1},100,45.50,,,,`,
+      `${asOfDate},${whCode},${locCode},${p2},50,120.00,BATCH-2026-A,2026-01-01,2027-01-01,`,
+      `${asOfDate},${whCode},${locCode},${p3},3,8500.00,,,,SN-1001|SN-1002|SN-1003`,
+      `${asOfDate},${whCode},${locCode},${p4},2,15000.00,LOT-99,2026-01-01,2028-01-01,SN-9001|SN-9002`,
     ].join("\n");
 
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
@@ -323,6 +368,7 @@ export default function OpeningInventoryBalancePage() {
       const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().replace(/[^a-z0-9]/g, ""));
       const idxDate = headers.findIndex((h) => h.includes("asofdate") || h === "date");
       const idxWh = headers.findIndex((h) => h.includes("warehouse"));
+      const idxLoc = headers.findIndex((h) => h.includes("location") || h.includes("bin"));
       const idxProd = headers.findIndex((h) => h.includes("product") || h.includes("sku") || h.includes("item"));
       const idxQty = headers.findIndex((h) => h.includes("qty") || h.includes("quantity"));
       const idxCost = headers.findIndex((h) => h.includes("cost") || h.includes("price") || h.includes("rate"));
@@ -343,6 +389,7 @@ export default function OpeningInventoryBalancePage() {
         }
 
         const rawWh = idxWh >= 0 ? cols[idxWh] || "" : "";
+        const rawLoc = idxLoc >= 0 ? cols[idxLoc] || "" : "";
         const rawSku = idxProd >= 0 ? cols[idxProd] || "" : "";
         const rawQty = idxQty >= 0 ? cols[idxQty] || "" : "1";
         const rawCost = idxCost >= 0 ? cols[idxCost] || "0" : "0";
@@ -366,10 +413,22 @@ export default function OpeningInventoryBalancePage() {
             String(p.id) === rawSku,
         );
 
+        const matchedLoc = rawLoc
+          ? locations.find(
+              (l) =>
+                (!matchedWh || !l.warehouseId || l.warehouseId === String(matchedWh.id)) &&
+                (l.code.toLowerCase() === rawLoc.toLowerCase() ||
+                  l.name.toLowerCase() === rawLoc.toLowerCase() ||
+                  String(l.id) === rawLoc),
+            )
+          : undefined;
+
         parsedRows.push({
           rowKey: `csv-os-${i}-${Date.now()}`,
           warehouseId: matchedWh ? String(matchedWh.id) : "",
           warehouseCode: matchedWh ? matchedWh.code : rawWh,
+          locationId: matchedLoc ? String(matchedLoc.id) : "",
+          locationCode: matchedLoc ? matchedLoc.code : rawLoc,
           productId: matchedProd ? String(matchedProd.id) : "",
           productSku: matchedProd ? matchedProd.sku : rawSku,
           quantity: rawQty,
@@ -410,6 +469,8 @@ export default function OpeningInventoryBalancePage() {
       .map((r) => ({
         warehouseId: r.warehouseId ? Number(r.warehouseId) : null,
         warehouseCode: r.warehouseCode.trim() || null,
+        locationId: r.locationId ? Number(r.locationId) : null,
+        locationCode: r.locationCode.trim() || null,
         productId: r.productId ? Number(r.productId) : null,
         productSku: r.productSku.trim() || null,
         quantity: parseFloat(r.quantity || "0") || 0,
@@ -426,6 +487,21 @@ export default function OpeningInventoryBalancePage() {
         "Please enter at least one row with a Warehouse, Product, and Quantity greater than 0.",
       );
       return;
+    }
+
+    for (let i = 0; i < validLines.length; i++) {
+      const line = validLines[i];
+      const wh = warehouses.find(
+        (w) =>
+          (line.warehouseId && w.id === line.warehouseId) ||
+          (line.warehouseCode && w.code.toLowerCase() === line.warehouseCode.toLowerCase()),
+      );
+      if (wh?.binManaged && !line.locationId && !line.locationCode) {
+        setErrorBanner(
+          `Row ${i + 1}: Bin / Location is required because warehouse "${wh.name}" is bin-managed.`,
+        );
+        return;
+      }
     }
 
     try {
@@ -630,6 +706,7 @@ export default function OpeningInventoryBalancePage() {
               <tr className="border-b border-slate-200 bg-slate-50/60 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="px-3 py-3 w-10">#</th>
                 <th className="px-3 py-3 min-w-[175px]">Warehouse *</th>
+                <th className="px-3 py-3 min-w-[165px]">Bin / Location</th>
                 <th className="px-3 py-3 min-w-[250px]">Product *</th>
                 <th className="px-3 py-3 w-28 text-right">Quantity *</th>
                 <th className="px-3 py-3 w-32 text-right">Unit Cost *</th>
@@ -645,6 +722,10 @@ export default function OpeningInventoryBalancePage() {
             </thead>
             <tbody className="divide-y divide-slate-100">
               {rows.map((row, idx) => {
+                const selectedWh = warehouses.find((w) => String(w.id) === row.warehouseId);
+                const rowLocations = locations.filter(
+                  (l) => !row.warehouseId || !l.warehouseId || l.warehouseId === row.warehouseId,
+                );
                 const selectedProd = products.find((p) => String(p.id) === row.productId);
                 const qtyNum = parseFloat(row.quantity || "0") || 0;
                 const costNum = parseFloat(row.unitCost || "0") || 0;
@@ -665,6 +746,39 @@ export default function OpeningInventoryBalancePage() {
                         {warehouses.map((w) => (
                           <option key={w.id} value={w.id}>
                             {w.code ? `${w.code} — ${w.name}` : w.name}
+                          </option>
+                        ))}
+                      </select>
+                      {selectedWh?.binManaged && (
+                        <div className="mt-1">
+                          <span className="inline-flex items-center rounded bg-blue-50 px-1.5 py-0.5 text-[10px] font-bold text-blue-700 border border-blue-200">
+                            Bin Required
+                          </span>
+                        </div>
+                      )}
+                    </td>
+
+                    <td className="px-3 py-2.5">
+                      <select
+                        value={row.locationId}
+                        onChange={(e) => updateRow(row.rowKey, { locationId: e.target.value })}
+                        className={`w-full rounded-lg border px-2.5 py-1.5 text-xs font-medium focus:border-accent-blue focus:outline-hidden ${
+                          selectedWh?.binManaged && !row.locationId && !row.locationCode
+                            ? "border-blue-300 bg-blue-50/40 text-slate-900"
+                            : "border-slate-200 bg-white text-slate-900"
+                        }`}
+                      >
+                        <option value="">
+                          {row.locationCode
+                            ? `Code: ${row.locationCode}`
+                            : selectedWh?.binManaged
+                              ? "Select Bin *..."
+                              : "Optional Bin..."}
+                        </option>
+                        {rowLocations.map((l) => (
+                          <option key={l.id} value={l.id}>
+                            {l.code ? `${l.code} — ${l.name}` : l.name}
+                            {l.type ? ` (${l.type})` : ""}
                           </option>
                         ))}
                       </select>
@@ -888,6 +1002,7 @@ export default function OpeningInventoryBalancePage() {
               <tr className="border-b border-slate-200 bg-slate-50/70 text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 <th className="px-4 py-3">Date</th>
                 <th className="px-4 py-3">Warehouse</th>
+                <th className="px-4 py-3">Bin / Location</th>
                 <th className="px-4 py-3">Product</th>
                 <th className="px-4 py-3">Batch No</th>
                 <th className="px-4 py-3">Expiry</th>
@@ -899,7 +1014,7 @@ export default function OpeningInventoryBalancePage() {
             <tbody className="divide-y divide-slate-100">
               {history.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={9} className="px-4 py-8 text-center text-slate-400">
                     No opening inventory balance entries uploaded yet.
                   </td>
                 </tr>
@@ -913,6 +1028,11 @@ export default function OpeningInventoryBalancePage() {
                       {item.warehouseCode
                         ? `${item.warehouseCode} — ${item.warehouseName || ""}`
                         : item.warehouseName || "—"}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">
+                      {item.locationCode
+                        ? `${item.locationCode}${item.locationName ? ` — ${item.locationName}` : ""}`
+                        : item.locationName || "—"}
                     </td>
                     <td className="px-4 py-3 font-semibold text-slate-900">
                       {item.productSku

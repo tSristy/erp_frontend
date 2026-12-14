@@ -20,6 +20,7 @@ type DeliveryNoteFormProps = {
 type SelectOptionsState = {
   customers: DeliverySelectOption[];
   warehouses: DeliverySelectOption[];
+  locations: DeliverySelectOption[];
   products: DeliverySelectOption[];
   salesOrders: DeliverySelectOption[];
   returnSalesOrders: DeliverySelectOption[];
@@ -224,6 +225,7 @@ async function hydrateInboundReturnDelivery(
 const emptySelectOptions: SelectOptionsState = {
   customers: [],
   warehouses: [],
+  locations: [],
   products: [],
   salesOrders: [],
   returnSalesOrders: [],
@@ -344,13 +346,27 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
     selectOptions.warehouses,
   ]);
 
+  const selectedWarehouseOption = useMemo(
+    () => selectOptions.warehouses.find((w) => String(w.value) === String(formData.warehouse)),
+    [selectOptions.warehouses, formData.warehouse],
+  );
+  const isBinManagedWarehouse = Boolean(selectedWarehouseOption?.binManaged);
+  const warehouseLocationOptions = useMemo(() => {
+    if (!formData.warehouse) return selectOptions.locations;
+    return selectOptions.locations.filter(
+      (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.warehouse),
+    );
+  }, [selectOptions.locations, formData.warehouse]);
+
   const detailFields = useMemo<DeliveryFieldConfig[]>(() => {
+    const locationLabel = isBinManagedWarehouse ? "Bin / Location *" : "Bin / Location";
     if (isInboundReturn) {
       return [
         { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products, readOnly: true },
         { key: "sourceQuantity", label: "Return Order Quantity", type: "number", readOnly: true },
         { key: "quantity", label: "Received Quantity", type: "number" },
         { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
+        { key: "location", label: locationLabel, type: "select", searchable: true, options: warehouseLocationOptions, required: isBinManagedWarehouse },
         { key: "batch", label: "Batch", type: "select", searchable: true, options: selectOptions.batches },
       ];
     }
@@ -363,9 +379,10 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       { key: "quantity", label: "Delivery Qty", type: "number" },
       { key: "invoicedQuantity", label: "Invoiced Quantity", type: "number", readOnly: true },
       { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
+      { key: "location", label: locationLabel, type: "select", searchable: true, options: warehouseLocationOptions, required: isBinManagedWarehouse },
       { key: "batch", label: "Batch", type: "select", searchable: true, options: selectOptions.batches },
     ];
-  }, [isInboundReturn, selectOptions.batches, selectOptions.products]);
+  }, [isInboundReturn, isBinManagedWarehouse, selectOptions.batches, selectOptions.products, warehouseLocationOptions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -540,6 +557,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
           invoicedQuantity,
           unitCost,
           batch: "",
+          location: "",
           serialNumbers: [],
         };
       });
@@ -606,6 +624,15 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         customer: "",
         warehouse: "",
         details: [createDeliveryDetail(Date.now())],
+      }));
+      return;
+    }
+
+    if (key === "warehouse") {
+      setFormData((previous) => ({
+        ...previous,
+        warehouse: String(value ?? ""),
+        details: previous.details.map((d) => ({ ...d, location: "" })),
       }));
       return;
     }
@@ -751,6 +778,18 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       if (serialValidationError) {
         setErrorMessage(serialValidationError);
         return;
+      }
+
+      if (isBinManagedWarehouse) {
+        for (const [index, detail] of normalizedFormData.details.entries()) {
+          if (!detail.product || Number(detail.quantity ?? 0) <= 0) continue;
+          if (!String(detail.location || "").trim()) {
+            setErrorMessage(
+              `Line #${index + 1}: Bin / Location is required because the selected warehouse is bin-managed.`,
+            );
+            return;
+          }
+        }
       }
 
       const payload = buildDeliveryPayload(normalizedFormData);

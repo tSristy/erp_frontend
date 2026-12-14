@@ -139,6 +139,8 @@ export async function createTechnicianStockMovement(
   const isIssue = formData.movementType === "KIT_ISSUE";
   const sourceWarehouse = isIssue ? formData.mainWarehouseId : formData.fieldWarehouseId;
   const destinationWarehouse = isIssue ? formData.fieldWarehouseId : formData.mainWarehouseId;
+  const sourceLocation = isIssue ? (formData.mainLocationId || "") : (formData.fieldLocationId || "");
+  const destinationLocation = isIssue ? (formData.fieldLocationId || "") : (formData.mainLocationId || "");
   const prefix = isIssue ? "TK-ISS" : "TK-RET";
   const movementNo = `${prefix}-${Date.now().toString().slice(-6)}`;
 
@@ -155,8 +157,8 @@ export async function createTechnicianStockMovement(
       return {
         id: index + 1,
         product: String(line.productId),
-        sourceLocation: "",
-        destinationLocation: "",
+        sourceLocation,
+        destinationLocation,
         quantity: String(qty),
         unitCost: String(cost),
         lineTotal: (qty * cost).toFixed(2),

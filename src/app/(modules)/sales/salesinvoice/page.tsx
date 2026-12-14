@@ -165,9 +165,12 @@ export default function InvoicePage() {
     }
   }
 
+  const isDraftRecord = (item?: SalesInvoiceRecord) =>
+    String(item?.status || "DRAFT").toUpperCase() === "DRAFT";
+
   async function handlePost(item: SalesInvoiceRecord) {
-    if (item.status === "POSTED") {
-      alert("Invoice is already posted.");
+    if (!isDraftRecord(item)) {
+      alert("Only DRAFT invoices can be posted.");
       return;
     }
     if (confirm(`Are you sure you want to post invoice ${item.invoiceNo}? This action cannot be undone.`)) {
@@ -248,6 +251,7 @@ export default function InvoicePage() {
           onPrint={(record) => window.open(`/print/sales/invoice/${record.id}`, '_blank')}
           onMushak={(record) => window.open(`/print/sales/mushak-6-3/${record.id}`, '_blank')}
           onPost={handlePost}
+          canPostRow={isDraftRecord}
         />
       )}
     </div>

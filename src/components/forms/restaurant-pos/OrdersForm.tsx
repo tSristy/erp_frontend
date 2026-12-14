@@ -20,6 +20,8 @@ import {
 } from "@/services/restaurant-pos/restaurant-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { fetchRestaurantTables } from "@/services/restaurant-pos/restaurant-table-service";
 import { fetchEmployeeOptions } from "@/services/hr/employee-service";
 import { extractProductPrice } from "@/services/inventory/product-service";
@@ -67,7 +69,8 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
 
   const [customerOptions, setCustomerOptions] = useState<{ value: string; label: string }[]>([]);
   const [customerLoyalty, setCustomerLoyalty] = useState<LoyaltyProfileRecord | null>(null);
-  const [warehouseOptions, setWarehouseOptions] = useState<{ value: string; label: string }[]>([]);
+  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [locationOptions, setLocationOptions] = useState<InventorySelectOption[]>([]);
   const [tableOptions, setTableOptions] = useState<{ value: string; label: string }[]>([]);
   const [waiterOptions, setWaiterOptions] = useState<{ value: string; label: string }[]>([]);
   const [rawProducts, setRawProducts] = useState<any[]>([]);
@@ -78,15 +81,18 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
 
     const loadOptions = async () => {
       try {
-        const [custs, whs, emps, tbls, prodsRes] = await Promise.all([
+        const [custs, whs, locs, emps, tbls, prodsRes] = await Promise.all([
           fetchBusinessPartnerOptions("CUSTOMER").catch(() => []),
           fetchWarehouseOptions().catch(() => []),
+          fetchLocationOptions().catch(() => []),
           fetchEmployeeOptions().catch(() => []),
           fetchRestaurantTables().catch(() => []),
           api.get("/api/v1/inventory/products").catch(() => ({ success: false, data: [] })),
         ]);
 
         if (cancelled) return;
+
+        setLocationOptions(locs);
 
         const walkInOption = { value: "", label: "Walk-in Customer (Default)" };
         if (Array.isArray(custs) && custs.length > 0) {
@@ -96,7 +102,7 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
         }
 
         if (Array.isArray(whs) && whs.length > 0) {
-          setWarehouseOptions(whs.map((w) => ({ value: String(w.value), label: w.label })));
+          setWarehouseOptions(whs);
         } else {
           setWarehouseOptions(restaurantSelectOptions.warehouses);
         }
@@ -166,6 +172,7 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
             walkInCustomerName: d.walkInCustomerName || "",
             walkInCustomerPhone: d.walkInCustomerPhone || "",
             warehouse: d.warehouseId ? String(d.warehouseId) : d.warehouse?.id ? String(d.warehouse.id) : "",
+            location: d.locationId ? String(d.locationId) : d.location?.id ? String(d.location.id) : "",
             tableNumber: d.tableNumber || "",
             waiterId: d.waiterId ? String(d.waiterId) : "",
             waiterName: d.waiterName || "",
@@ -322,6 +329,26 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
     return list;
   }, [productOptions, formData.details]);
 
+  const isBinManagedWarehouse = useMemo(() => {
+    if (!formData.warehouse) return false;
+    return Boolean(
+      warehouseOptions.find((w) => String(w.value) === String(formData.warehouse))?.binManaged,
+    );
+  }, [warehouseOptions, formData.warehouse]);
+
+  const currentLocationOptions = useMemo(() => {
+    const filtered = formData.warehouse
+      ? locationOptions.filter(
+          (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.warehouse),
+        )
+      : [];
+    const list = filtered.map((loc) => ({ value: String(loc.value), label: loc.label }));
+    if (formData.location && !list.some((l) => String(l.value) === String(formData.location))) {
+      list.unshift({ value: String(formData.location), label: `Bin #${formData.location}` });
+    }
+    return list;
+  }, [locationOptions, formData.warehouse, formData.location]);
+
   const headerFields: RestaurantFieldConfig[] = useMemo(
     () => [
       { key: "orderNo", label: "Order No", type: "text" },
@@ -332,10 +359,17 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
       { key: "walkInCustomerName", label: "Walk-in Customer Name", type: "text", placeholder: "Name (for walk-in advance)" },
       { key: "walkInCustomerPhone", label: "Customer Mobile No.", type: "text", placeholder: "Mobile number" },
       { key: "warehouse", label: "Kitchen/Warehouse", type: "select", searchable: true, options: currentWarehouseOptions },
+      {
+        key: "location",
+        label: isBinManagedWarehouse ? "Bin / Location *" : "Bin / Location",
+        type: "select",
+        searchable: true,
+        options: currentLocationOptions,
+      },
       { key: "tableNumber", label: "Table Number", type: "select", searchable: true, options: currentTableOptions },
       { key: "waiterId", label: "Waiter", type: "select", searchable: true, options: currentWaiterOptions },
     ],
-    [currentCustomerOptions, currentWarehouseOptions, currentTableOptions, currentWaiterOptions]
+    [currentCustomerOptions, currentWarehouseOptions, currentLocationOptions, isBinManagedWarehouse, currentTableOptions, currentWaiterOptions]
   );
 
   const preOrderField: RestaurantFieldConfig = {
@@ -374,7 +408,11 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
     key: K,
     value: RestaurantOrderFormData[K]
   ) => {
-    setFormData((prev) => ({ ...prev, [key]: value }));
+    setFormData((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === "warehouse" && value !== prev.warehouse ? { location: "" } : {}),
+    }));
   };
 
   const updateDetail = <K extends keyof RestaurantOrderDetailFormData>(
@@ -485,7 +523,14 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
 
       const custId = formData.customer && !isNaN(Number(formData.customer)) ? Number(formData.customer) : null;
       const whId = formData.warehouse && !isNaN(Number(formData.warehouse)) ? Number(formData.warehouse) : null;
+      const locId = formData.location && !isNaN(Number(formData.location)) ? Number(formData.location) : null;
       const wId = formData.waiterId && !isNaN(Number(formData.waiterId)) ? Number(formData.waiterId) : null;
+
+      if (isBinManagedWarehouse && !locId) {
+        setError("Bin / Location is required for this bin-managed Kitchen/Warehouse.");
+        setSaving(false);
+        return;
+      }
 
       const loyaltyPaid = formData.payments
         .filter((p) => p.paymentMode === "LOYALTY_POINTS")
@@ -519,6 +564,8 @@ export default function OrdersForm({ mode: propMode, id: propId }: OrdersFormPro
         walkInCustomerPhone: formData.walkInCustomerPhone || null,
         warehouseId: whId,
         warehouse: whId ? { id: whId } : null,
+        locationId: locId,
+        location: locId ? { id: locId } : null,
         waiterId: wId,
         eventDateTime: formData.eventDateTime || null,
         totalAmount: Number(formData.totalAmount || 0),

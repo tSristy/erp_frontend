@@ -127,8 +127,45 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
     },
   ], [selectOptions.warehouses]);
 
+  const isSourceBinManaged = useMemo(
+    () => Boolean(selectOptions.warehouses.find((w) => String(w.value) === String(formData.sourceWarehouse))?.binManaged),
+    [selectOptions.warehouses, formData.sourceWarehouse],
+  );
+  const isDestBinManaged = useMemo(
+    () => Boolean(selectOptions.warehouses.find((w) => String(w.value) === String(formData.destinationWarehouse))?.binManaged),
+    [selectOptions.warehouses, formData.destinationWarehouse],
+  );
+  const sourceLocationOptions = useMemo(() => {
+    if (!formData.sourceWarehouse) return selectOptions.locations;
+    return selectOptions.locations.filter(
+      (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.sourceWarehouse),
+    );
+  }, [selectOptions.locations, formData.sourceWarehouse]);
+  const destinationLocationOptions = useMemo(() => {
+    if (!formData.destinationWarehouse) return selectOptions.locations;
+    return selectOptions.locations.filter(
+      (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.destinationWarehouse),
+    );
+  }, [selectOptions.locations, formData.destinationWarehouse]);
+
   const updateForm = <K extends keyof StockTransferFormData>(key: K, value: StockTransferFormData[K]) => {
-    setFormData((previous) => ({ ...previous, [key]: value }));
+    setFormData((previous) => {
+      if (key === "sourceWarehouse" && String(previous.sourceWarehouse) !== String(value)) {
+        return {
+          ...previous,
+          sourceWarehouse: String(value),
+          details: previous.details.map((d) => ({ ...d, sourceLocation: "" })),
+        };
+      }
+      if (key === "destinationWarehouse" && String(previous.destinationWarehouse) !== String(value)) {
+        return {
+          ...previous,
+          destinationWarehouse: String(value),
+          details: previous.details.map((d) => ({ ...d, destinationLocation: "" })),
+        };
+      }
+      return { ...previous, [key]: value };
+    });
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -142,6 +179,15 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
     try {
       setSaving(true);
       setErrorMessage("");
+
+      for (const [idx, detail] of formData.details.entries()) {
+        if (isSourceBinManaged && !String(detail.sourceLocation || "").trim()) {
+          throw new Error(`Transfer Line ${idx + 1}: Source Bin / Location is required because the source warehouse is bin-managed.`);
+        }
+        if (isDestBinManaged && !String(detail.destinationLocation || "").trim()) {
+          throw new Error(`Transfer Line ${idx + 1}: Destination Bin / Location is required because the destination warehouse is bin-managed.`);
+        }
+      }
 
       const payload = buildStockTransferPayload(formData);
       if (isEditMode && id) {
@@ -252,7 +298,10 @@ export default function StockTransferForm({ mode = "create", id = null }: StockT
             disabled={isViewMode || saving}
             warehouseId={formData.sourceWarehouse}
             productOptions={selectOptions.products}
-            locationOptions={selectOptions.locations}
+            sourceLocationOptions={sourceLocationOptions}
+            destinationLocationOptions={destinationLocationOptions}
+            isSourceBinManaged={isSourceBinManaged}
+            isDestBinManaged={isDestBinManaged}
             onChange={(details) => updateForm("details", details)}
           />
         </div>
@@ -501,14 +550,20 @@ function StockTransferDetailsSection({
   disabled,
   warehouseId,
   productOptions,
-  locationOptions,
+  sourceLocationOptions,
+  destinationLocationOptions,
+  isSourceBinManaged,
+  isDestBinManaged,
   onChange,
 }: {
   details: StockTransferDetailFormData[];
   disabled: boolean;
   warehouseId?: string | number;
   productOptions: InventorySelectOption[];
-  locationOptions: InventorySelectOption[];
+  sourceLocationOptions: InventorySelectOption[];
+  destinationLocationOptions: InventorySelectOption[];
+  isSourceBinManaged: boolean;
+  isDestBinManaged: boolean;
   onChange: (details: StockTransferDetailFormData[]) => void;
 }) {
   const addDetail = () => onChange([...details, createStockTransferDetail(Date.now())]);
@@ -588,16 +643,16 @@ function StockTransferDetailsSection({
               onChange={(value) => handleProductChange(index, value)}
             />
             <SmallSelect
-              label="Source Location"
+              label={isSourceBinManaged ? "Source Bin / Location *" : "Source Bin / Location"}
               value={detail.sourceLocation}
-              options={locationOptions}
+              options={sourceLocationOptions}
               disabled={disabled}
               onChange={(value) => updateDetail(index, { sourceLocation: value })}
             />
             <SmallSelect
-              label="Destination Location"
+              label={isDestBinManaged ? "Destination Bin / Location *" : "Destination Bin / Location"}
               value={detail.destinationLocation}
-              options={locationOptions}
+              options={destinationLocationOptions}
               disabled={disabled}
               onChange={(value) => updateDetail(index, { destinationLocation: value })}
             />

@@ -202,6 +202,7 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
       const d = (detail || {}) as UnknownRecord;
       const product = d.product;
       const variant = d.variant;
+      const location = d.location && typeof d.location === "object" ? (d.location as UnknownRecord) : undefined;
       const batch = d.batch && typeof d.batch === "object" ? (d.batch as UnknownRecord) : undefined;
       return {
         id: detailIndex + 1,
@@ -211,6 +212,7 @@ export function mapGoodsReceiptToFormData(record: unknown): GoodsReceiptFormData
         productName: readEntityLabel(product ?? d.productName ?? d.productId),
         quantity: toStringValue(d.quantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
+        locationId: readEntityValue(location ?? d.locationId, ["id"]),
         batchId: readEntityValue(batch ?? d.batchId, ["id"]),
         batchNo: toStringValue(d.batchNo ?? batch?.batchNo),
         manufactureDate: toDateInputValue(d.manufactureDate ?? batch?.manufactureDate),
@@ -238,6 +240,8 @@ export function buildGoodsReceiptPayload(formData: GoodsReceiptFormData): GoodsR
       variant: toEntityReference(detail.variant || detail.variantId),
       quantity: toNullableNumber(detail.quantity),
       unitCost: toNullableNumber(detail.unitCost),
+      locationId: toNullableNumber(detail.locationId),
+      location: toEntityReference(detail.locationId),
       batchId: toNullableNumber(detail.batchId),
       batch: toEntityReference(detail.batchId),
       batchNo: toNullableString(detail.batchNo),

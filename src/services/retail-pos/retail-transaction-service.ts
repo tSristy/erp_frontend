@@ -3,6 +3,7 @@ import { calculateLineVat } from "@/utils/vat-calculator";
 import { fetchProducts } from "@/services/inventory/product-service";
 import { fetchBusinessPartners } from "@/services/inventory/business-partner-service";
 import { fetchWarehouses } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
 import type {
   RetailCustomerOption,
   RetailDiscountFormData,
@@ -85,6 +86,7 @@ export const emptyRetailSalesFormData: RetailTransactionFormData = {
   walkInCustomerName: "Walk-in Customer",
   walkInCustomerPhone: "",
   warehouse: "",
+  location: "",
   status: "COMPLETED",
   transactionType: "SALES",
   subTotal: 0,
@@ -106,6 +108,7 @@ export const emptyRetailReturnFormData: RetailTransactionFormData = {
   walkInCustomerName: "",
   walkInCustomerPhone: "",
   warehouse: "",
+  location: "",
   status: "COMPLETED",
   transactionType: "RETURN",
   subTotal: 0,
@@ -799,6 +802,9 @@ export function mapRetailTransactionToFormData(record: unknown): RetailTransacti
     warehouse: readEntityValue(warehouse ?? item.warehouseId, ["id"]),
     warehouseName: readEntityLabel(warehouse),
     warehouseCode: readEntityValue(warehouse, ["code"]),
+    location: readEntityValue(item.location ?? item.locationId, ["id"]),
+    locationName: readEntityLabel(item.location, toStringValue(item.locationName)),
+    locationCode: readEntityValue(item.location, ["code"]) || toStringValue(item.locationCode),
     status: toStringValue(item.status, "COMPLETED"),
     transactionType,
     subTotal: finalSubtotal,
@@ -994,6 +1000,8 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
       : toOptionalString(formData.customerName || formData.walkInCustomerName) || walkInName;
   const resolvedCustomerPhone = toOptionalString(formData.walkInCustomerPhone);
 
+  const locationId = toOptionalNumber(formData.location);
+
   return cleanPayload({
     id: toOptionalNumber(formData.id),
     type: "SALES",
@@ -1010,6 +1018,8 @@ export function buildRetailSalesPayload(formData: RetailTransactionFormData): Re
     walkInCustomerPhone: resolvedCustomerPhone,
     warehouse: { id: warehouseId },
     warehouseId,
+    location: locationId ? { id: locationId } : undefined,
+    locationId,
     subTotal: totals.subtotal,
     vatTotal: totals.vatTotal,
     discountTotal: totals.globalDiscount,
@@ -1106,6 +1116,9 @@ export function createRetailReturnFromSale(
     warehouse: sale.warehouse,
     warehouseName: sale.warehouseName,
     warehouseCode: sale.warehouseCode,
+    location: sale.location || "",
+    locationName: sale.locationName,
+    locationCode: sale.locationCode,
     details,
     payments: [
       {
@@ -1177,6 +1190,9 @@ export function hydrateRetailReturnFromReference(
     customerCode: returnData.customerCode || saleData.customerCode,
     warehouseName: returnData.warehouseName || saleData.warehouseName,
     warehouseCode: returnData.warehouseCode || saleData.warehouseCode,
+    location: returnData.location || saleData.location || "",
+    locationName: returnData.locationName || saleData.locationName,
+    locationCode: returnData.locationCode || saleData.locationCode,
     details,
   };
 }
@@ -1360,6 +1376,8 @@ export function buildRetailReturnPayload(
         : undefined,
     warehouse: { id: warehouseId },
     warehouseId,
+    location: toOptionalNumber(formData.location) ? { id: toOptionalNumber(formData.location)! } : undefined,
+    locationId: toOptionalNumber(formData.location),
     subTotal: totalAmount,
     discountTotal: 0,
     grandTotal: totalAmount,
@@ -1400,6 +1418,7 @@ function mapRetailWarehouses(warehouses: Awaited<ReturnType<typeof fetchWarehous
     value: String(warehouse.id),
     label: warehouse.name || warehouse.code || String(warehouse.id),
     code: warehouse.code,
+    binManaged: warehouse.binManaged,
     meta: [warehouse.code, warehouse.location].filter(Boolean).join(" · "),
     disabled: !warehouse.active,
   }));
@@ -1418,9 +1437,10 @@ async function fetchRetailTransactionLookups() {
 }
 
 export async function fetchRetailSalesDependencies(): Promise<RetailSalesDependencies> {
-  const [productsResult, lookups] = await Promise.all([
+  const [productsResult, lookups, locations] = await Promise.all([
     fetchProducts({ page: 1, limit: 500 }),
     fetchRetailTransactionLookups(),
+    fetchLocationOptions().catch(() => []),
   ]);
 
   const products: RetailProductOption[] = productsResult.data.map((product) => {
@@ -1454,7 +1474,7 @@ export async function fetchRetailSalesDependencies(): Promise<RetailSalesDepende
     };
   });
 
-  return { products, ...lookups };
+  return { products, ...lookups, locations };
 }
 
 export async function fetchRetailReturnDependencies(): Promise<RetailReturnDependencies> {

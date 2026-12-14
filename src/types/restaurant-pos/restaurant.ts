@@ -36,6 +36,7 @@ export interface RestaurantOrderFormData {
   walkInCustomerName?: string;
   walkInCustomerPhone?: string;
   warehouse: string;
+  location?: string;
   status: RestaurantOrderStatus;
   orderType: RestaurantOrderType;
   type: RestaurantTransactionType;

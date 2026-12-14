@@ -10,6 +10,8 @@ export interface StockReclassificationRecord {
 export interface StockReclassificationPayloadDetail {
   sourceProduct?: { id: number };
   destinationProduct?: { id: number };
+  sourceLocation?: { id: number };
+  destinationLocation?: { id: number };
   sourceQuantity?: number;
   destinationQuantity?: number;
   unitCost?: number;

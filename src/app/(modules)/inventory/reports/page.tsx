@@ -41,6 +41,7 @@ export default function InventoryReportsPage() {
   const [filters, setFilters] = useState<ReportFilter>({});
   const [companies, setCompanies] = useState<any[]>([]);
   const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [locations, setLocations] = useState<any[]>([]);
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
@@ -69,6 +70,11 @@ export default function InventoryReportsPage() {
     api.get("/api/v1/inventory/warehouses").then(res => {
       if (res.success) {
         setWarehouses(res.data || []);
+      }
+    });
+    api.get("/api/v1/inventory/locations").then(res => {
+      if (res.success) {
+        setLocations(res.data?.content || res.data || []);
       }
     });
   }, []);
@@ -235,11 +241,31 @@ export default function InventoryReportsPage() {
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Warehouse</label>
             <select
               className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
-              onChange={(e) => handleFilterChange('warehouseId', e.target.value)}
+              onChange={(e) => {
+                handleFilterChange('warehouseId', e.target.value);
+                handleFilterChange('locationId', undefined);
+              }}
               value={filters.warehouseId || ""}
             >
               <option value="">All Warehouses</option>
               {warehouses.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+            </select>
+          </div>
+          <div className="flex-1 min-w-[180px]">
+            <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Bin / Location</label>
+            <select
+              className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+              onChange={(e) => handleFilterChange('locationId', e.target.value)}
+              value={filters.locationId || ""}
+            >
+              <option value="">All Bins / Locations</option>
+              {locations
+                .filter(l => !filters.warehouseId || String(l.warehouseId ?? l.warehouse?.id ?? "") === String(filters.warehouseId))
+                .map(l => (
+                  <option key={l.id} value={l.id}>
+                    {l.code ? `${l.code} — ${l.name}` : l.name}
+                  </option>
+                ))}
             </select>
           </div>
           <div className="flex-1 min-w-[150px]">

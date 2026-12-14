@@ -65,6 +65,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
   const [finishedGoodOptions, setFinishedGoodOptions] = useState<InventorySelectOption[]>([]);
   const [bomOptions, setBomOptions] = useState<ManufacturingBomOption[]>([]);
   const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [locationOptions, setLocationOptions] = useState<InventorySelectOption[]>([]);
   const [routingOptions, setRoutingOptions] = useState<InventorySelectOption[]>([]);
   const [loading, setLoading] = useState(true);
   const isLockedNonPlanned =
@@ -109,6 +110,7 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
         setFinishedGoodOptions(dependencies.finishedGoods);
         setBomOptions(dependencies.boms);
         setWarehouseOptions(dependencies.warehouses);
+        setLocationOptions(dependencies.locations || []);
         setRoutingOptions(dependencies.routings || []);
         setFormData(order);
       } catch (error) {
@@ -185,6 +187,41 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
     ],
   );
 
+  const selectedWarehouseOption = useMemo(
+    () => warehouseOptions.find((w) => String(w.value) === String(formData.productionWarehouseId)),
+    [warehouseOptions, formData.productionWarehouseId],
+  );
+  const isBinManagedWarehouse = Boolean(selectedWarehouseOption?.binManaged);
+
+  const filteredLocationOptions = useMemo(() => {
+    if (!formData.productionWarehouseId) return [];
+    return locationOptions.filter(
+      (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.productionWarehouseId),
+    );
+  }, [locationOptions, formData.productionWarehouseId]);
+
+  const displayedSourceLocations = useMemo(
+    () =>
+      includeSelectedOption(
+        filteredLocationOptions,
+        formData.sourceLocationId || "",
+        formData.sourceLocationName || formData.sourceLocationCode || `Location #${formData.sourceLocationId}`,
+        formData.sourceLocationCode,
+      ),
+    [filteredLocationOptions, formData.sourceLocationId, formData.sourceLocationName, formData.sourceLocationCode],
+  );
+
+  const displayedDestinationLocations = useMemo(
+    () =>
+      includeSelectedOption(
+        filteredLocationOptions,
+        formData.destinationLocationId || "",
+        formData.destinationLocationName || formData.destinationLocationCode || `Location #${formData.destinationLocationId}`,
+        formData.destinationLocationCode,
+      ),
+    [filteredLocationOptions, formData.destinationLocationId, formData.destinationLocationName, formData.destinationLocationCode],
+  );
+
   const updateForm = <K extends keyof ManufacturingOrderFormData>(
     key: K,
     value: ManufacturingOrderFormData[K],
@@ -247,6 +284,15 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
         throw new Error(
           "The selected BOM belongs to a different Finished Good. Select the matching Finished Good or BOM.",
         );
+      }
+
+      if (isBinManagedWarehouse) {
+        if (!formData.sourceLocationId) {
+          throw new Error("Raw Material Bin / Location is required for bin-managed production warehouse.");
+        }
+        if (!formData.destinationLocationId) {
+          throw new Error("Finished Goods Bin / Location is required for bin-managed production warehouse.");
+        }
       }
 
       const payload = buildManufacturingOrderPayload(formData);
@@ -419,7 +465,32 @@ export default function OrdersForm({ mode = "create", id = null }: OrdersFormPro
                 searchable
                 options={displayedWarehouses}
                 required
-                onChange={(value) => updateForm("productionWarehouseId", value)}
+                onChange={(value) =>
+                  setFormData((previous) => ({
+                    ...previous,
+                    productionWarehouseId: value,
+                    sourceLocationId: "",
+                    destinationLocationId: "",
+                  }))
+                }
+              />
+
+              <SelectField
+                label="Raw Material Bin / Location"
+                value={formData.sourceLocationId || ""}
+                searchable
+                options={displayedSourceLocations}
+                required={isBinManagedWarehouse}
+                onChange={(value) => updateForm("sourceLocationId", value)}
+              />
+
+              <SelectField
+                label="Finished Goods Bin / Location"
+                value={formData.destinationLocationId || ""}
+                searchable
+                options={displayedDestinationLocations}
+                required={isBinManagedWarehouse}
+                onChange={(value) => updateForm("destinationLocationId", value)}
               />
 
               <Field

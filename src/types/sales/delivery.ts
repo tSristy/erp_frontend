@@ -14,6 +14,9 @@ export interface DeliverySelectOption {
   batchTracked?: boolean;
   orderType?: string;
   status?: string;
+  binManaged?: boolean;
+  warehouseId?: string;
+  locationType?: string;
 }
 
 export interface DeliveryFieldConfig {
@@ -63,6 +66,7 @@ export interface DeliveryDetailFormData {
   invoicedQuantity: number;
   unitCost: number;
   batch: string;
+  location: string;
   serialNumbers: string[];
 }
 
@@ -95,6 +99,8 @@ export interface DeliveryDetailPayload {
   variantId?: number;
   batch?: DeliveryEntityReference;
   batchId?: number;
+  location?: DeliveryEntityReference;
+  locationId?: number;
   quantity?: number;
   qty?: number;
   deliveredQty?: number;

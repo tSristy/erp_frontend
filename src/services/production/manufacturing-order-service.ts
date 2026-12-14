@@ -18,6 +18,7 @@ import type {
   ManufacturingQcStatus,
 } from "@/types/production/manufacturing-order";
 import { fetchRoutingOptions } from "@/services/production/routing-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
 
 const BASE_PATH = "/api/v1/production/manufacturing-orders";
 const MASTER_DATA_LIMIT = 500;
@@ -59,6 +60,8 @@ export function createEmptyManufacturingOrderFormData(): ManufacturingOrderFormD
     finishedGoodId: "",
     bomId: "",
     productionWarehouseId: "",
+    sourceLocationId: "",
+    destinationLocationId: "",
     plannedQuantity: "1",
     producedQuantity: "0",
     status: "PLANNED",
@@ -310,6 +313,16 @@ export function mapManufacturingOrderRecord(record: unknown): ManufacturingOrder
     productionWarehouseCode:
       readEntityCode(warehouse) ||
       toStringValue(item.productionWarehouseCode ?? item.warehouseCode),
+    sourceLocationId: readEntityValue(item.sourceLocation ?? item.sourceLocationId, ["id"]),
+    sourceLocationCode:
+      readEntityCode(item.sourceLocation) || toStringValue(item.sourceLocationCode),
+    sourceLocationName:
+      readEntityLabel(item.sourceLocation, toStringValue(item.sourceLocationName)),
+    destinationLocationId: readEntityValue(item.destinationLocation ?? item.destinationLocationId, ["id"]),
+    destinationLocationCode:
+      readEntityCode(item.destinationLocation) || toStringValue(item.destinationLocationCode),
+    destinationLocationName:
+      readEntityLabel(item.destinationLocation, toStringValue(item.destinationLocationName)),
     plannedQuantity:
       plannedQuantity === null || plannedQuantity === undefined
         ? null
@@ -376,6 +389,12 @@ export function mapManufacturingOrderToFormData(record: unknown): ManufacturingO
     productionWarehouseId: mapped.productionWarehouseId,
     productionWarehouseName: mapped.productionWarehouseName,
     productionWarehouseCode: mapped.productionWarehouseCode,
+    sourceLocationId: mapped.sourceLocationId || "",
+    sourceLocationCode: mapped.sourceLocationCode || "",
+    sourceLocationName: mapped.sourceLocationName || "",
+    destinationLocationId: mapped.destinationLocationId || "",
+    destinationLocationCode: mapped.destinationLocationCode || "",
+    destinationLocationName: mapped.destinationLocationName || "",
     plannedQuantity: toStringValue(mapped.plannedQuantity, "1"),
     producedQuantity: toStringValue(mapped.producedQuantity, "0"),
     status: mapped.status,
@@ -408,6 +427,14 @@ export function buildManufacturingOrderPayload(
   );
   const routingId = formData.routingId ? Number(formData.routingId) : undefined;
   const qcInspectorId = formData.qcInspectorId ? Number(formData.qcInspectorId) : null;
+  const sourceLocationId =
+    formData.sourceLocationId && Number(formData.sourceLocationId) > 0
+      ? Number(formData.sourceLocationId)
+      : null;
+  const destinationLocationId =
+    formData.destinationLocationId && Number(formData.destinationLocationId) > 0
+      ? Number(formData.destinationLocationId)
+      : null;
 
   return {
     orderNo,
@@ -415,6 +442,8 @@ export function buildManufacturingOrderPayload(
     finishedGoodId,
     bomId,
     productionWarehouseId,
+    sourceLocationId,
+    destinationLocationId,
     plannedQuantity,
     producedQuantity,
     status: normalizeStatus(formData.status),
@@ -604,10 +633,11 @@ export async function deleteManufacturingOrder(id: string | number) {
 }
 
 export async function fetchManufacturingOrderDependencies(): Promise<ManufacturingOrderDependencies> {
-  const [finishedGoods, bomResult, warehouses, routings] = await Promise.all([
+  const [finishedGoods, bomResult, warehouses, locations, routings] = await Promise.all([
     fetchFinishedGoodOptions(),
     fetchBillOfMaterials({ page: 1, limit: MASTER_DATA_LIMIT }),
     fetchWarehouseOptions(),
+    fetchLocationOptions().catch(() => []),
     fetchRoutingOptions(),
   ]);
 
@@ -627,5 +657,5 @@ export async function fetchManufacturingOrderDependencies(): Promise<Manufacturi
     finishedGoodSku: bom.finishedGoodSku,
   }));
 
-  return { finishedGoods, boms, warehouses, routings };
+  return { finishedGoods, boms, warehouses, locations, routings };
 }

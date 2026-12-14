@@ -34,6 +34,8 @@ export interface TechnicianStockMovementFormData {
   technicianId: string;
   mainWarehouseId: string;
   fieldWarehouseId: string;
+  mainLocationId?: string;
+  fieldLocationId?: string;
   remarks: string;
   lines: {
     id: string | number;

@@ -161,6 +161,8 @@ export function mapStockReclassificationToFormData(record: unknown): StockReclas
         id: detailIndex + 1,
         sourceProduct: readEntityValue(sourceProduct ?? d.sourceProductId ?? d.fromProductId, ["id"]),
         destinationProduct: readEntityValue(destinationProduct ?? d.destinationProductId ?? d.toProductId ?? d.targetProductId, ["id"]),
+        sourceLocation: readEntityValue(d.sourceLocation ?? d.sourceLocationId, ["id"]),
+        destinationLocation: readEntityValue(d.destinationLocation ?? d.destinationLocationId, ["id"]),
         sourceQuantity: toStringValue(d.sourceQuantity ?? d.fromQuantity, "0"),
         destinationQuantity: toStringValue(d.destinationQuantity ?? d.toQuantity, "0"),
         unitCost: toStringValue(d.unitCost ?? d.cost, "0"),
@@ -179,6 +181,8 @@ export function buildStockReclassificationPayload(formData: StockReclassificatio
     details: formData.details.map((detail) => cleanPayload({
       sourceProduct: toEntityReference(detail.sourceProduct),
       destinationProduct: toEntityReference(detail.destinationProduct),
+      sourceLocation: toEntityReference(detail.sourceLocation),
+      destinationLocation: toEntityReference(detail.destinationLocation || detail.sourceLocation),
       sourceQuantity: toNullableNumber(detail.sourceQuantity),
       destinationQuantity: toNullableNumber(detail.destinationQuantity),
       unitCost: toNullableNumber(detail.unitCost),

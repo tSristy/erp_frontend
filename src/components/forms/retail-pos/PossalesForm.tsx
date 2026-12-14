@@ -54,6 +54,7 @@ const emptyDependencies: RetailSalesDependencies = {
   products: [],
   customers: [],
   warehouses: [],
+  locations: [],
 };
 
 function cloneEmptyFormData(): RetailTransactionFormData {
@@ -722,6 +723,12 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
         }
       }
 
+      const selectedWh = dependencies.warehouses.find((w) => String(w.value) === String(formData.warehouse));
+      if (selectedWh?.binManaged && !formData.location) {
+        setErrorMessage("Bin / Location is required for this bin-managed warehouse.");
+        return;
+      }
+
       const dataToSave: RetailTransactionFormData = {
         ...formData,
         status: targetStatus,
@@ -939,7 +946,11 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                   disabled={isViewMode}
                   onChange={(event) => {
                     const newWarehouse = event.target.value;
-                    updateForm("warehouse", newWarehouse);
+                    setFormData((prev) => ({
+                      ...prev,
+                      warehouse: newWarehouse,
+                      location: "",
+                    }));
                     void loadStockSerials(newWarehouse);
                   }}
                   className="field-input"
@@ -950,6 +961,34 @@ export default function PossalesForm({ mode, id }: PossalesFormProps) {
                       {option.label}{option.meta ? ` — ${option.meta}` : ""}
                     </option>
                   ))}
+                </SearchableSelect>
+              </div>
+            </Field>
+
+            <Field
+              label="Bin / Location"
+              required={Boolean(
+                dependencies.warehouses.find((w) => String(w.value) === String(formData.warehouse))?.binManaged,
+              )}
+            >
+              <div className="relative">
+                <SearchableSelect
+                  value={formData.location || ""}
+                  disabled={isViewMode || !formData.warehouse}
+                  onChange={(event) => updateForm("location", event.target.value)}
+                  className="field-input"
+                >
+                  <option value="">Select Bin / Location...</option>
+                  {(dependencies.locations || [])
+                    .filter(
+                      (loc) =>
+                        !loc.warehouseId || String(loc.warehouseId) === String(formData.warehouse),
+                    )
+                    .map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
                 </SearchableSelect>
               </div>
             </Field>

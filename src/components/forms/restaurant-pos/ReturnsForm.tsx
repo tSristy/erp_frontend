@@ -21,6 +21,8 @@ import {
 } from "@/services/restaurant-pos/restaurant-service";
 import { fetchBusinessPartnerOptions } from "@/services/inventory/business-partner-service";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
+import type { InventorySelectOption } from "@/types/inventory/inventory";
 import { api } from "@/utils/api.service";
 import { calculateLineVat } from "@/utils/vat-calculator";
 
@@ -54,6 +56,7 @@ interface RefOrderRecord {
   walkInCustomerPhone?: string;
   warehouseId?: number | null;
   warehouseName?: string;
+  locationId?: number | null;
   totalAmount?: number;
   details: RefOrderItem[];
 }
@@ -94,6 +97,8 @@ interface RawOrderResponse {
   warehouseId?: number | null;
   warehouseName?: string;
   warehouse?: { id?: number; name?: string } | null;
+  locationId?: number | null;
+  location?: { id?: number; name?: string } | null;
   totalAmount?: number | string;
   details?: RawOrderDetail[];
   payments?: RawPayment[];
@@ -157,6 +162,7 @@ function normalizeRefOrder(raw: RawOrderResponse): RefOrderRecord {
     walkInCustomerPhone: raw.walkInCustomerPhone || "",
     warehouseId: raw.warehouseId ?? raw.warehouse?.id ?? null,
     warehouseName: raw.warehouseName || raw.warehouse?.name || "",
+    locationId: raw.locationId ?? raw.location?.id ?? null,
     totalAmount: Number(raw.totalAmount || 0),
     details,
   };
@@ -181,7 +187,8 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
   const [error, setError] = useState<string | null>(null);
 
   const [customerOptions, setCustomerOptions] = useState<{ value: string; label: string }[]>([]);
-  const [warehouseOptions, setWarehouseOptions] = useState<{ value: string; label: string }[]>([]);
+  const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [locationOptions, setLocationOptions] = useState<InventorySelectOption[]>([]);
   const [refOrders, setRefOrders] = useState<RefOrderRecord[]>([]);
   const [selectedRefOrder, setSelectedRefOrder] = useState<RefOrderRecord | null>(null);
 
@@ -194,13 +201,16 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
         const ordersRequest: Promise<OrderApiResult<RawOrderResponse[]>> = api
           .get("/api/v1/pos/restaurant/orders")
           .catch(() => ({ success: false, data: [] }));
-        const [custs, whs, ordersRes] = await Promise.all([
+        const [custs, whs, locs, ordersRes] = await Promise.all([
           fetchBusinessPartnerOptions("CUSTOMER").catch(() => []),
           fetchWarehouseOptions().catch(() => []),
+          fetchLocationOptions().catch(() => []),
           ordersRequest,
         ]);
 
         if (cancelled) return;
+
+        setLocationOptions(locs);
 
         const walkInOption = { value: "", label: "Walk-in Customer (Default)" };
         if (Array.isArray(custs) && custs.length > 0) {
@@ -213,7 +223,7 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
         }
 
         if (Array.isArray(whs) && whs.length > 0) {
-          setWarehouseOptions(whs.map((w) => ({ value: String(w.value), label: w.label })));
+          setWarehouseOptions(whs);
         } else {
           setWarehouseOptions(restaurantSelectOptions.warehouses);
         }
@@ -283,6 +293,7 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
             walkInCustomerName: d.walkInCustomerName || "",
             walkInCustomerPhone: d.walkInCustomerPhone || "",
             warehouse: d.warehouseId ? String(d.warehouseId) : "",
+            location: d.locationId ? String(d.locationId) : "",
             totalAmount: Number(d.totalAmount || 0),
             details:
               Array.isArray(d.details) && d.details.length > 0
@@ -410,6 +421,26 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
     return list;
   }, [warehouseOptions, formData.warehouse, selectedRefOrder]);
 
+  const isBinManagedWarehouse = useMemo(() => {
+    if (!formData.warehouse) return false;
+    return Boolean(
+      warehouseOptions.find((w) => String(w.value) === String(formData.warehouse))?.binManaged,
+    );
+  }, [warehouseOptions, formData.warehouse]);
+
+  const currentLocationOptions = useMemo(() => {
+    const filtered = formData.warehouse
+      ? locationOptions.filter(
+          (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.warehouse),
+        )
+      : [];
+    const list = filtered.map((loc) => ({ value: String(loc.value), label: loc.label }));
+    if (formData.location && !list.some((l) => String(l.value) === String(formData.location))) {
+      list.unshift({ value: String(formData.location), label: `Bin #${formData.location}` });
+    }
+    return list;
+  }, [locationOptions, formData.warehouse, formData.location]);
+
   // Refunded Items dropdown options populated from the selected Reference Order's items
   const referenceItemOptions = useMemo(() => {
     if (!selectedRefOrder || !Array.isArray(selectedRefOrder.details)) {
@@ -468,6 +499,13 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
         searchable: true,
         options: currentWarehouseOptions,
       },
+      {
+        key: "location",
+        label: isBinManagedWarehouse ? "Return Bin / Location *" : "Return Bin / Location",
+        type: "select",
+        searchable: true,
+        options: currentLocationOptions,
+      },
       { key: "status", label: "Status", type: "select", options: statusOptions }
     );
 
@@ -476,6 +514,8 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
     referenceOrderOptions,
     currentCustomerOptions,
     currentWarehouseOptions,
+    currentLocationOptions,
+    isBinManagedWarehouse,
     isWalkInCustomer,
   ]);
 
@@ -575,6 +615,7 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
           ? ""
           : resolvedOrder.walkInCustomerPhone || "",
         warehouse: resolvedOrder.warehouseId ? String(resolvedOrder.warehouseId) : "",
+        location: resolvedOrder.locationId ? String(resolvedOrder.locationId) : "",
         details: mappedDetails,
         totalAmount,
         payments: [
@@ -612,7 +653,11 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
       }
     }
 
-    setFormData((prev) => ({ ...prev, [key]: value }));
+    setFormData((prev) => ({
+      ...prev,
+      [key]: value,
+      ...(key === "warehouse" && String(value || "") !== String(prev.warehouse || "") ? { location: "" } : {}),
+    }));
   };
 
   const updateDetail = (detailId: number, key: string, value: string | number) => {
@@ -799,6 +844,17 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
         formData.warehouse && !isNaN(Number(formData.warehouse))
           ? Number(formData.warehouse)
           : null;
+      const locId =
+        formData.location && !isNaN(Number(formData.location))
+          ? Number(formData.location)
+          : null;
+
+      if (isBinManagedWarehouse && !locId) {
+        setError("Return Bin / Location is required for this bin-managed Kitchen/Warehouse.");
+        setSaving(false);
+        return;
+      }
+
       const refOrderId =
         formData.referenceOrderId && !isNaN(Number(formData.referenceOrderId))
           ? Number(formData.referenceOrderId)
@@ -820,6 +876,8 @@ function ReturnsFormContent({ mode: propMode, id: propId }: ReturnsFormProps = {
         walkInCustomerPhone: custId ? null : formData.walkInCustomerPhone || null,
         warehouseId: whId,
         warehouse: whId ? { id: whId } : null,
+        locationId: locId,
+        location: locId ? { id: locId } : null,
         totalAmount: Number(formData.totalAmount || 0),
         details: formData.details
           .filter((d) => Boolean(d.product) && Number(d.quantity) > 0)

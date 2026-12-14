@@ -16,6 +16,7 @@ import { fetchProductOptions, getProductById } from "@/services/inventory/produc
 import { fetchPurchaseOrderOptions, getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
 import { resolveNetGrnUnitCostFromPo } from "@/utils/purchase-costs";
 import { fetchWarehouseOptions } from "@/services/inventory/warehouse-service";
+import { fetchLocationOptions } from "@/services/organizations/location-service";
 
 type GoodsReceiptFormProps = {
   mode: "create" | "edit" | "view";
@@ -59,6 +60,7 @@ function createEmptyDetail(id = Date.now()): GoodsReceiptDetailFormData {
     productName: "",
     quantity: "0",
     unitCost: "0",
+    locationId: "",
     batchNo: "",
     manufactureDate: "",
     expiryDate: "",
@@ -90,7 +92,20 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
   const [poOptions, setPoOptions] = useState<InventorySelectOption[]>([]);
   const [vendorOptions, setVendorOptions] = useState<InventorySelectOption[]>([]);
   const [warehouseOptions, setWarehouseOptions] = useState<InventorySelectOption[]>([]);
+  const [locationOptions, setLocationOptions] = useState<InventorySelectOption[]>([]);
   const [productOptions, setProductOptions] = useState<InventorySelectOption[]>([]);
+
+  const selectedWarehouseOption = useMemo(
+    () => warehouseOptions.find((w) => String(w.value) === String(formData.warehouseId)),
+    [warehouseOptions, formData.warehouseId],
+  );
+  const isBinManagedWarehouse = Boolean(selectedWarehouseOption?.binManaged);
+  const filteredLocationOptions = useMemo(() => {
+    if (!formData.warehouseId) return locationOptions;
+    return locationOptions.filter(
+      (loc) => !loc.warehouseId || String(loc.warehouseId) === String(formData.warehouseId),
+    );
+  }, [locationOptions, formData.warehouseId]);
 
   const pageTitle = useMemo(() => {
     if (isViewMode) return "View Goods Receipt";
@@ -166,10 +181,11 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     let cancelled = false;
 
     async function loadSelectOptions() {
-      const [purchaseOrders, vendors, warehouses, products, batchesRes] = await Promise.allSettled([
+      const [purchaseOrders, vendors, warehouses, locations, products, batchesRes] = await Promise.allSettled([
         fetchPurchaseOrderOptions({ receivableOnly: mode === "create" }),
         fetchBusinessPartnerOptions(),
         fetchWarehouseOptions(),
+        fetchLocationOptions(),
         fetchProductOptions(),
         fetchBatches({ page: 1, limit: 500 }),
       ]);
@@ -179,6 +195,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
       if (purchaseOrders.status === "fulfilled") setPoOptions(purchaseOrders.value);
       if (vendors.status === "fulfilled") setVendorOptions(vendors.value);
       if (warehouses.status === "fulfilled") setWarehouseOptions(warehouses.value);
+      if (locations.status === "fulfilled") setLocationOptions(locations.value);
       if (products.status === "fulfilled") setProductOptions(products.value);
       if (batchesRes.status === "fulfilled") setBatchesList(batchesRes.value.data);
     }
@@ -202,7 +219,16 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
     field: K,
     value: GoodsReceiptFormData[K],
   ) => {
-    setFormData((previous) => ({ ...previous, [field]: value }));
+    setFormData((previous) => {
+      if (field === "warehouseId" && String(previous.warehouseId) !== String(value)) {
+        return {
+          ...previous,
+          warehouseId: String(value),
+          details: previous.details.map((d) => ({ ...d, locationId: "" })),
+        };
+      }
+      return { ...previous, [field]: value };
+    });
   };
 
   const handlePoChange = async (poId: string) => {
@@ -263,6 +289,7 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
             productName: "",
             quantity: remainingQty.toString(),
             unitCost: netUnitCost > 0 ? netUnitCost.toFixed(2) : detail.unitPrice || "0",
+            locationId: "",
             batchNo: "",
             manufactureDate: "",
             expiryDate: "",
@@ -376,6 +403,12 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
           productMeta?.name ||
           productOptions.find((p) => p.value === String(row.productId))?.label ||
           `Line ${i + 1}`;
+
+        if (isBinManagedWarehouse && !String(row.locationId || "").trim()) {
+          throw new Error(
+            `Bin / Location is required for "${productLabel}" (Line ${i + 1}) because the selected warehouse is bin-managed.`,
+          );
+        }
 
         if (isBatchEnabled) {
           if (!trimmedBatchNo) {
@@ -787,6 +820,16 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
                           value={row.quantity}
                           disabled={isViewMode || saving}
                           onChange={(value) => handleDetailChange(index, "quantity", value)}
+                        />
+
+                        <SelectField
+                          label={isBinManagedWarehouse ? "Bin / Location *" : "Bin / Location"}
+                          value={row.locationId || ""}
+                          searchable
+                          options={filteredLocationOptions}
+                          disabled={isViewMode || saving || !formData.warehouseId}
+                          placeholder={formData.warehouseId ? "Select Bin / Location" : "Select warehouse first"}
+                          onChange={(value) => handleDetailChange(index, "locationId", value)}
                         />
 
                         <div>

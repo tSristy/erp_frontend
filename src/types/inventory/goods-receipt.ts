@@ -6,6 +6,7 @@ export interface GoodsReceiptDetailFormData {
   productName: string;
   quantity: string;
   unitCost: string;
+  locationId?: string;
   batchId?: string;
   batchNo: string;
   manufactureDate: string;
@@ -46,6 +47,8 @@ export interface GoodsReceiptPayloadDetail {
   variant?: { id: number };
   quantity?: number;
   unitCost?: number;
+  locationId?: number;
+  location?: { id: number };
   batchId?: number;
   batch?: { id: number };
   batchNo?: string;
