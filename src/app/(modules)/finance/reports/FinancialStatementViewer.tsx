@@ -1,20 +1,17 @@
 import React from "react";
 import { FinancialStatementRowDto } from "@/services/finance/financial-statement-service";
 import { FileText } from "lucide-react";
+import { formatReportMoney } from "@/utils/finance/report-money";
 
 interface FinancialStatementViewerProps {
   data: FinancialStatementRowDto[];
   loading: boolean;
   error?: string | null;
+  currencyCode?: string;
 }
 
-export default function FinancialStatementViewer({ data, loading, error }: FinancialStatementViewerProps) {
-  const formatAmount = (amount: number) => {
-    return new Intl.NumberFormat('en-US', {
-      minimumFractionDigits: 2,
-      maximumFractionDigits: 2,
-    }).format(amount);
-  };
+export default function FinancialStatementViewer({ data, loading, error, currencyCode = "" }: FinancialStatementViewerProps) {
+  const formatAmount = (amount: number) => formatReportMoney(amount, currencyCode);
 
   if (error) {
     return (

@@ -1,14 +1,15 @@
 import React from 'react';
 import { LedgerRowDto } from '@/services/finance/report-service';
-import { formatCurrency } from '@/utils/formatters';
+import { formatReportMoney } from '@/utils/finance/report-money';
 
 interface LedgerTableProps {
   data: LedgerRowDto[];
   loading: boolean;
   title: string;
+  currencyCode?: string;
 }
 
-export function LedgerTable({ data, loading, title }: LedgerTableProps) {
+export function LedgerTable({ data, loading, title, currencyCode = "" }: LedgerTableProps) {
   return (
     <div className="rounded-md border border-gray-200 bg-white shadow-sm overflow-hidden">
       <div className="bg-gray-50 px-4 py-3 border-b border-gray-200 font-semibold text-gray-700">
@@ -44,10 +45,10 @@ export function LedgerTable({ data, loading, title }: LedgerTableProps) {
                       {row.reference ? row.reference.replace(/-null$/i, '') : '—'}
                     </td>
                     <td className="px-4 py-3 text-slate-600">{row.description}</td>
-                    <td className="px-4 py-3 text-right text-emerald-600/90">{formatCurrency(row.debit)}</td>
-                    <td className="px-4 py-3 text-right text-rose-600/90">{formatCurrency(row.credit)}</td>
+                    <td className="px-4 py-3 text-right text-emerald-600/90">{formatReportMoney(row.debit, currencyCode)}</td>
+                    <td className="px-4 py-3 text-right text-rose-600/90">{formatReportMoney(row.credit, currencyCode)}</td>
                     <td className={`px-4 py-3 text-right font-semibold ${row.balance < 0 ? 'text-rose-600' : 'text-slate-900'}`}>
-                      {formatCurrency(row.balance)}
+                      {formatReportMoney(row.balance, currencyCode)}
                     </td>
                   </tr>
                 );
