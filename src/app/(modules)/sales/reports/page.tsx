@@ -114,6 +114,7 @@ function formatSalesHeaderLabel(key: string) {
 
 export default function SalesReportsPage() {
   const [reportTabs, setReportTabs] = useState<any[]>([]);
+  const [menusLoaded, setMenusLoaded] = useState(false);
   const [activeTab, setActiveTab] = useState("");
   const [data, setData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
@@ -169,12 +170,14 @@ export default function SalesReportsPage() {
         setActiveTab((current) =>
           tabs.some((t: any) => t.id === current) ? current : tabs[0]?.id || "",
         );
+        setMenusLoaded(true);
       })
       .catch((error) => {
         console.error("Failed to load sales report menus:", error);
         if (!cancelled) {
           setReportTabs([]);
           setActiveTab("");
+          setMenusLoaded(true);
         }
       });
 
@@ -334,7 +337,16 @@ export default function SalesReportsPage() {
 
   const activeReportObj = reportTabs.find(t => t.id === activeTab) || reportTabs[0];
   const ActiveIcon = activeReportObj?.icon || Icons.FileText;
-  if (!activeReportObj) return <div className="p-10">Loading reports...</div>;
+  if (!menusLoaded) return <div className="p-10 text-sm text-slate-500">Loading reports...</div>;
+  if (!activeReportObj) {
+    return (
+      <div className="p-10">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm font-medium text-amber-800">
+          No sales reports are available for your assigned permissions. Assign <code>SALES_REPORT_READ</code> to your role to access Sales Reports.
+        </div>
+      </div>
+    );
+  }
 
   // Client-side pagination
   const paginatedData = data.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
