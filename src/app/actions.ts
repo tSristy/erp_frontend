@@ -213,6 +213,18 @@ function normalizeRecords(data: unknown): unknown[] {
   return [];
 }
 
+function readCompanyIdFromJwt(accessToken: string): number | undefined {
+  try {
+    const parts = accessToken.split(".");
+    if (parts.length < 2) return undefined;
+    const payloadJson = Buffer.from(parts[1], "base64url").toString("utf8");
+    const payload = JSON.parse(payloadJson) as UnknownRecord;
+    return toPositiveInteger(payload?.companyId);
+  } catch {
+    return undefined;
+  }
+}
+
 async function resolveCurrentCompanyId({
   accessToken,
   companyCode,
@@ -226,6 +238,9 @@ async function resolveCurrentCompanyId({
 }): Promise<number | undefined> {
   const contextCompanyId = readCompanyIdFromContext(contextData);
   if (contextCompanyId) return contextCompanyId;
+
+  const jwtCompanyId = readCompanyIdFromJwt(accessToken);
+  if (jwtCompanyId) return jwtCompanyId;
 
   try {
     const companyResponse = await api.get("/api/v1/organization/companies", {

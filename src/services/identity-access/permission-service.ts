@@ -261,9 +261,15 @@ export async function deletePermission(id: string | number) {
 }
 
 export async function fetchPermissionModuleOptions(): Promise<IamSelectOption[]> {
-  const result = await api.get(MODULES_PATH, {
-    params: { page: 0, size: 1000, limit: 1000, search: "" },
+  let result = await api.get(`${MODULES_PATH}/search`, {
+    params: { page: 0, size: 1000, query: "" },
   });
+
+  if (!result.success) {
+    result = await api.get(MODULES_PATH, {
+      params: { page: 0, size: 1000, limit: 1000, search: "" },
+    });
+  }
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch modules"));

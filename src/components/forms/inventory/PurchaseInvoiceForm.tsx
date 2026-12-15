@@ -786,6 +786,18 @@ function PurchaseInvoiceManageForm({ id, pageTitle: initialPageTitle, isViewMode
             </button>
           )}
 
+          {id && normalizedStatus === "PAID" && (
+            <button
+              type="button"
+              onClick={() => router.push("/finance/payment-voucher")}
+              className="flex items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2 text-xs font-bold uppercase text-amber-700 transition-all hover:bg-amber-600 hover:text-white hover:cursor-pointer"
+              title="Reverse the linked Payment Voucher first to reopen this invoice for cancellation"
+            >
+              <XCircle size={15} />
+              Reverse Voucher First
+            </button>
+          )}
+
           {!isViewMode && (
             <button
               type="submit"

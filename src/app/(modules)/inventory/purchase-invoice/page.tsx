@@ -150,13 +150,23 @@ export default function PurchaseInvoicePage() {
 
         if (normalizedStatus === "PAID") {
           return (
-            <span
-              className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600"
-              title="Reverse the linked Payment Voucher first to reopen and cancel this invoice"
-            >
-              <CheckCircle2 size={13} />
-              Paid
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600">
+                <CheckCircle2 size={13} />
+                Paid
+              </span>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  router.push("/finance/payment-voucher");
+                }}
+                className="inline-flex items-center gap-1 rounded-lg border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-bold uppercase tracking-tight text-amber-700 transition-all hover:bg-amber-600 hover:text-white hover:cursor-pointer"
+                title="This invoice is PAID. Reverse its Payment Voucher first to reopen and reverse this invoice."
+              >
+                Reverse Voucher First
+              </button>
+            </div>
           );
         }
 
@@ -297,6 +307,17 @@ export default function PurchaseInvoicePage() {
           onDelete={handleDelete}
           canDeleteRow={isDraftRecord}
           showDeleteIcon
+          extraActions={[
+            {
+              label: "Cancel & Reverse",
+              icon: <XCircle size={14} className="text-red-600" />,
+              onClick: (item) => {
+                void handleCancel(item);
+              },
+              show: (item) => String(item.status || "").toUpperCase() === "POSTED",
+              className: "text-red-600 hover:bg-red-50",
+            },
+          ]}
         />
       )}
     </div>

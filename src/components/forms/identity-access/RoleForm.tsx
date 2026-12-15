@@ -56,6 +56,7 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
 
   const [formData, setFormData] = useState<RoleFormData>(emptyRoleFormData);
   const [permissions, setPermissions] = useState<PermissionData[]>([]);
+  const [permissionSearch, setPermissionSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -153,6 +154,11 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
     }
   };
 
+  const isSuperAdminRole = useMemo(() => {
+    const normalized = formData.code.trim().toUpperCase().replace(/_/g, "-").replace(/\s+/g, "-");
+    return normalized === "SUPER-ADMIN" || normalized === "SUPERADMIN";
+  }, [formData.code]);
+
   const togglePermission = (code: string) => {
     if (isViewMode || saving) return;
 
@@ -164,7 +170,33 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
     }));
   };
 
-  const groupedPermissions = permissions.reduce((groups, permission) => {
+  const toggleModulePermissions = (modulePermissions: PermissionData[], selectAll: boolean) => {
+    if (isViewMode || saving) return;
+    const moduleCodes = modulePermissions.map((p) => p.code);
+    setFormData((current) => {
+      const next = new Set(current.permissions);
+      if (selectAll) {
+        moduleCodes.forEach((c) => next.add(c));
+      } else {
+        moduleCodes.forEach((c) => next.delete(c));
+      }
+      return { ...current, permissions: Array.from(next) };
+    });
+  };
+
+  const filteredPermissions = useMemo(() => {
+    const q = permissionSearch.trim().toLowerCase();
+    if (!q) return permissions;
+    return permissions.filter((p) =>
+      (p.code || "").toLowerCase().includes(q) ||
+      (p.name || "").toLowerCase().includes(q) ||
+      (p.moduleCode || "").toLowerCase().includes(q) ||
+      (p.actionType || "").toLowerCase().includes(q) ||
+      (p.actionPath || "").toLowerCase().includes(q),
+    );
+  }, [permissions, permissionSearch]);
+
+  const groupedPermissions = filteredPermissions.reduce((groups, permission) => {
     const moduleCode = permission.moduleCode || "GLOBAL";
     if (!groups[moduleCode]) groups[moduleCode] = [];
     groups[moduleCode].push(permission);
@@ -278,26 +310,72 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
           </div>
 
           <div className="rounded-2xl border border-slate-100 bg-white p-8 shadow-sm shadow-slate-100/50">
-            <div className="mb-8 flex items-center gap-2 border-b border-slate-50 pb-4">
-              <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
-                <ShieldCheck size={18} />
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-slate-50 pb-4">
+              <div className="flex items-center gap-2">
+                <div className="rounded-lg bg-blue-50 p-2 text-accent-blue">
+                  <ShieldCheck size={18} />
+                </div>
+                <div>
+                  <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                    Permissions Configuration
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    {formData.permissions.length} of {permissions.length} permissions assigned
+                  </p>
+                </div>
               </div>
-              <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
-                Permissions Configuration
-              </h3>
+
+              {!isSuperAdminRole && permissions.length > 0 && (
+                <input
+                  type="text"
+                  value={permissionSearch}
+                  onChange={(e) => setPermissionSearch(e.target.value)}
+                  placeholder="Filter by module, action, code, or API path..."
+                  className="w-full max-w-xs rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs text-slate-800 outline-none placeholder:text-slate-400 focus:border-accent-blue"
+                />
+              )}
             </div>
 
-            {permissions.length === 0 ? (
+            {isSuperAdminRole ? (
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4 text-sm font-medium text-emerald-800">
+                <strong>Super Admin</strong> automatically has unrestricted access to all modules, menus, companies, and API actions. No permissions need to be assigned to this role.
+              </div>
+            ) : permissions.length === 0 ? (
               <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-8 text-center text-sm text-slate-500">
                 No permissions returned by the backend.
               </div>
+            ) : Object.keys(groupedPermissions).length === 0 ? (
+              <div className="rounded-xl border border-slate-100 bg-slate-50/60 px-4 py-8 text-center text-sm text-slate-500">
+                No permissions match &ldquo;{permissionSearch}&rdquo;.
+              </div>
             ) : (
               <div className="space-y-8">
-                {Object.entries(groupedPermissions).map(([moduleCode, modulePermissions]) => (
+                {Object.entries(groupedPermissions)
+                  .sort(([a], [b]) => a.localeCompare(b))
+                  .map(([moduleCode, modulePermissions]) => {
+                    const selectedInModule = modulePermissions.filter((p) =>
+                      formData.permissions.includes(p.code),
+                    ).length;
+                    const allSelected = selectedInModule === modulePermissions.length;
+                    return (
                   <div key={moduleCode}>
-                    <h4 className="mb-4 border-b border-slate-100 pb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-                      {moduleCode === "null" || !moduleCode ? "GLOBAL" : moduleCode}
-                    </h4>
+                    <div className="mb-4 flex items-center justify-between border-b border-slate-100 pb-2">
+                      <h4 className="text-xs font-bold uppercase tracking-wider text-slate-600">
+                        {moduleCode === "null" || !moduleCode ? "GLOBAL" : moduleCode}{" "}
+                        <span className="font-normal text-slate-400">
+                          ({selectedInModule}/{modulePermissions.length})
+                        </span>
+                      </h4>
+                      {!isViewMode && (
+                        <button
+                          type="button"
+                          onClick={() => toggleModulePermissions(modulePermissions, !allSelected)}
+                          className="text-[11px] font-semibold text-accent-blue hover:underline hover:cursor-pointer"
+                        >
+                          {allSelected ? "Clear module" : "Select all"}
+                        </button>
+                      )}
+                    </div>
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
                       {modulePermissions.map((permission) => {
                         const isSelected = formData.permissions.includes(permission.code);
@@ -317,20 +395,27 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
                               onChange={() => togglePermission(permission.code)}
                               className="mt-1 h-4 w-4 rounded border-slate-300 text-accent-blue"
                             />
-                            <div>
-                              <p
-                                className={`text-xs font-bold ${
-                                  isSelected ? "text-accent-blue" : "text-slate-700"
-                                }`}
-                              >
-                                {permission.name || permission.code}
-                              </p>
-                              <p className="mt-0.5 text-[10px] font-medium text-slate-400">
+                            <div className="min-w-0 flex-1">
+                              <div className="flex items-center gap-1.5">
+                                <p
+                                  className={`truncate text-xs font-bold ${
+                                    isSelected ? "text-accent-blue" : "text-slate-700"
+                                  }`}
+                                >
+                                  {permission.name || permission.code}
+                                </p>
+                                {permission.actionType && (
+                                  <span className="shrink-0 rounded bg-slate-200/70 px-1.5 py-0.5 text-[9px] font-bold uppercase text-slate-600">
+                                    {permission.actionType}
+                                  </span>
+                                )}
+                              </div>
+                              <p className="mt-0.5 truncate font-mono text-[10px] font-medium text-slate-400">
                                 {permission.code}
                               </p>
-                              {permission.description && (
-                                <p className="mt-1 text-[10px] leading-snug text-slate-500">
-                                  {permission.description}
+                              {permission.actionPath && (
+                                <p className="mt-0.5 truncate font-mono text-[10px] text-slate-400" title={permission.actionPath}>
+                                  {permission.actionPath}
                                 </p>
                               )}
                             </div>
@@ -339,7 +424,8 @@ export default function RoleForm({ mode = "create", id = null }: RoleFormProps) 
                       })}
                     </div>
                   </div>
-                ))}
+                    );
+                  })}
               </div>
             )}
           </div>

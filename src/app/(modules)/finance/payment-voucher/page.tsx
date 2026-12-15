@@ -284,6 +284,17 @@ export default function PaymentVoucherPage() {
           canDeleteRow={isDraftRecord}
           showDeleteIcon
           onView={(item) => goToManage("view", item)}
+          extraActions={[
+            {
+              label: "Cancel & Reverse",
+              icon: <XCircle size={14} className="text-red-600" />,
+              onClick: (item) => {
+                void handleCancel(item);
+              },
+              show: (item) => String(item.status || "").toUpperCase() === "POSTED",
+              className: "text-red-600 hover:bg-red-50",
+            },
+          ]}
           onPrint={(item) => window.open(`/print/finance/payment-voucher/${item.id}`, '_blank')}
         />
       )}
