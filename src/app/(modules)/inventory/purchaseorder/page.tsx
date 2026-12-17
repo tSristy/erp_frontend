@@ -1,4 +1,7 @@
 "use client";
+import DocumentQuantityCell from "@/components/transactions/DocumentQuantityCell";
+import CsvExportButton from "@/components/transactions/CsvExportButton";
+import { downloadDocumentLinesCsv } from "@/utils/transactions/csv-export";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,6 +18,7 @@ import {
   submitPurchaseOrderToWorkflow,
   uploadPurchaseOrdersWithGrnFile,
 } from "@/services/inventory/purchase-order-service";
+import { getPurchaseOrderById } from "@/services/inventory/purchase-order-service";
 
 function getBadgeVariant(value: string | number | boolean | undefined) {
   const normalized = String(value ?? "").toLowerCase();
@@ -135,6 +139,7 @@ export default function PurchaseOrderPage() {
         key: "warehouse",
         render: (record) => <span className="text-slate-500">{formatValue(record.warehouse)}</span>,
       },
+      { header: "Total Qty", key: "totalDocumentQty", render: (row) => <DocumentQuantityCell id={row.id} getDocument={getPurchaseOrderById} quantityField="orderedQty" /> },
       {
         header: "Status",
         key: "status",
@@ -295,6 +300,14 @@ export default function PurchaseOrderPage() {
       )}
 
       <ListToolbar
+        actions={<CsvExportButton onExport={() => downloadDocumentLinesCsv<PurchaseOrderRecord>({
+          filename: "purchase_orders_details.csv",
+          fetchPage: (page, limit) => fetchPurchaseOrders({ page, limit, search: searchTerm }),
+          fetchDetail: getPurchaseOrderById,
+          quantityField: "orderedQty",
+          getDocumentInfo: (r) => ({ number: r.poNo, date: r.poDate, party: r.vendor, warehouse: r.warehouse, reference: r.orderType, status: r.status, amount: r.totalAmount }),
+          matches: (r) => applyListFilters([r], listFilters).length > 0,
+        })} />}
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);

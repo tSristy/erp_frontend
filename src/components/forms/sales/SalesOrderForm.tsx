@@ -1,4 +1,5 @@
 "use client";
+import DocumentQuantitySummary from "@/components/transactions/DocumentQuantitySummary";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -1129,6 +1130,7 @@ export default function SalesOrderForm({ mode = "create", id = null }: SalesOrde
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Document Summary</h3>
             </div>
             <div className="space-y-3 text-xs leading-relaxed text-slate-500">
+              <DocumentQuantitySummary details={formData.details.filter(isMeaningfulSalesOrderDetail)} quantityField="quantity" variant="sidebar" />
               <div className="flex items-center justify-between rounded-xl border border-blue-100 bg-blue-50/40 p-4">
                 <span className="font-bold uppercase text-slate-500">Price List</span>
                 <span className="font-bold text-accent-blue">{getPriceListDisplayLabel(selectedCustomerPriceList)}</span>

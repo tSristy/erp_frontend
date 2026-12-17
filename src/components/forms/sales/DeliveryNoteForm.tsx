@@ -1,4 +1,5 @@
 "use client";
+import DocumentQuantitySummary from "@/components/transactions/DocumentQuantitySummary";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -1005,6 +1006,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
             </div>
 
             <div className="space-y-3">
+              <DocumentQuantitySummary details={formData.details} quantityField="quantity" variant="sidebar" />
               <SummaryRow label="Status" value={formData.status} />
               <SummaryRow label="Delivery Type" value={formData.deliveryType} />
               <SummaryRow label={isInboundReturn ? "Return Sales Order" : "Sales Order"} value={formData.salesOrder || "—"} />

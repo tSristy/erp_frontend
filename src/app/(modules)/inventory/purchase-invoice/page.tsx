@@ -1,4 +1,7 @@
 "use client";
+import DocumentQuantityCell from "@/components/transactions/DocumentQuantityCell";
+import CsvExportButton from "@/components/transactions/CsvExportButton";
+import { downloadDocumentLinesCsv } from "@/utils/transactions/csv-export";
 
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -13,6 +16,7 @@ import {
   postPurchaseInvoice,
   updatePurchaseInvoiceStatus,
 } from "@/services/inventory/purchase-invoice-service";
+import { getPurchaseInvoiceById } from "@/services/inventory/purchase-invoice-service";
 
 export default function PurchaseInvoicePage() {
   const router = useRouter();
@@ -87,6 +91,7 @@ export default function PurchaseInvoicePage() {
     { header: "Invoice No", key: "invoiceNo", render: (item) => <span className="font-mono text-[13px] font-semibold text-slate-700">{item.invoiceNo}</span> },
     { header: "Date", key: "invoiceDate", className: "text-slate-500 font-semibold" },
     { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor || "—"}</span> },
+    { header: "Total Qty", key: "totalDocumentQty", render: (row) => <DocumentQuantityCell id={row.id} getDocument={getPurchaseInvoiceById} quantityField="quantity" /> },
     { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
     { header: "GRN No", key: "grnNo", render: (item) => <span className="font-semibold text-slate-900">{item.grnNo || "—"}</span> },
     { header: "PO NO", key: "poNo", render: (item) => <span className="font-semibold text-slate-900">{item.poNo || "—"}</span> },
@@ -277,6 +282,14 @@ export default function PurchaseInvoicePage() {
       )}
 
       <ListToolbar
+        actions={<CsvExportButton onExport={() => downloadDocumentLinesCsv<PurchaseInvoiceRecord>({
+          filename: "purchase_invoices_details.csv",
+          fetchPage: (page, limit) => fetchPurchaseInvoices({ page, limit, search: searchTerm }),
+          fetchDetail: getPurchaseInvoiceById,
+          quantityField: "quantity",
+          getDocumentInfo: (r) => ({ number: r.invoiceNo, date: r.invoiceDate, party: r.vendor, reference: r.poNo || r.grnNo, status: r.status, amount: r.totalAmount }),
+          
+        })} />}
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);

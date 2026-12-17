@@ -1,4 +1,7 @@
 "use client";
+import DocumentQuantityCell from "@/components/transactions/DocumentQuantityCell";
+import CsvExportButton from "@/components/transactions/CsvExportButton";
+import { downloadDocumentLinesCsv } from "@/utils/transactions/csv-export";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -15,6 +18,7 @@ import {
   submitSalesOrderToWorkflow,
   uploadSalesOrdersFile,
 } from "@/services/sales/sales-order-service";
+import { getSalesOrder } from "@/services/sales/sales-order-service";
 
 function formatOrderNo(orderNo: string | undefined, id: number): string {
   if (orderNo && orderNo.trim() && !/^\d+$/.test(orderNo.trim())) {
@@ -139,6 +143,7 @@ export default function OrderPage() {
         key: "warehouse",
         render: (record) => <span className="text-slate-600">{formatValue(record.warehouse)}</span>,
       },
+      { header: "Total Qty", key: "totalDocumentQty", render: (row) => <DocumentQuantityCell id={row.id} getDocument={getSalesOrder} quantityField="quantity" /> },
       {
         header: "Status",
         key: "status",
@@ -321,6 +326,14 @@ export default function OrderPage() {
       )}
 
       <ListToolbar
+        actions={<CsvExportButton onExport={() => downloadDocumentLinesCsv<SalesOrderRecord>({
+          filename: "sales_orders_details.csv",
+          fetchPage: (page, limit) => fetchSalesOrders({ page, limit, search: searchTerm }),
+          fetchDetail: getSalesOrder,
+          quantityField: "quantity",
+          getDocumentInfo: (r) => ({ number: r.orderNo, date: r.orderDate, party: r.customer, warehouse: r.warehouse, reference: r.referenceOrder, status: r.status, amount: r.totalAmount }),
+          matches: (r) => applyListFilters([r], listFilters).length > 0,
+        })} />}
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);

@@ -1,4 +1,7 @@
 "use client";
+import DocumentQuantityCell from "@/components/transactions/DocumentQuantityCell";
+import CsvExportButton from "@/components/transactions/CsvExportButton";
+import { downloadDocumentLinesCsv } from "@/utils/transactions/csv-export";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,6 +11,7 @@ import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { DeliveryRecord } from "@/types/sales/delivery";
 import { confirmDelivery, createDeliveryReturn, deleteDelivery, fetchDeliveries } from "@/services/sales/delivery-service";
+import { getDelivery } from "@/services/sales/delivery-service";
 
 function formatDeliveryNo(deliveryNo: string | undefined, id: number): string {
   if (deliveryNo && deliveryNo.trim() && !/^\d+$/.test(deliveryNo.trim())) {
@@ -48,6 +52,7 @@ const columns: Column<DeliveryRecord>[] = [
     key: "deliveryType",
     render: (record) => <span className="text-slate-500">{formatValue(record.deliveryType)}</span>,
   },
+  { header: "Total Qty", key: "totalDocumentQty", render: (row) => <DocumentQuantityCell id={row.id} getDocument={getDelivery} quantityField="quantity" /> },
   {
     header: "Status",
     key: "status",
@@ -230,6 +235,14 @@ export default function DeliveryNotePage() {
       )}
 
       <ListToolbar
+        actions={<CsvExportButton onExport={() => downloadDocumentLinesCsv<DeliveryRecord>({
+          filename: "delivery_notes_details.csv",
+          fetchPage: (page, limit) => fetchDeliveries({ page, limit, search: searchTerm }),
+          fetchDetail: getDelivery,
+          quantityField: "quantity",
+          getDocumentInfo: (r) => ({ number: r.deliveryNo, date: r.deliveryDate, party: r.customer, warehouse: r.warehouse, reference: r.salesOrder, status: r.status }),
+          matches: (r) => applyListFilters([r], listFilters).length > 0,
+        })} />}
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);

@@ -1,4 +1,6 @@
 "use client";
+import CsvExportButton from "@/components/transactions/CsvExportButton";
+import { downloadProductsCsv } from "@/utils/transactions/csv-export";
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -209,6 +211,11 @@ export default function ProductPage() {
       </div>
 
       <ListToolbar
+        actions={<CsvExportButton onExport={() => downloadProductsCsv({
+          filename: "products_details.csv",
+          fetchPage: (page, limit) => fetchProducts({ page, limit, search: debouncedSearchTerm }),
+          matches: (r) => applyListFilters([r as unknown as ProductRecord], listFilters).length > 0,
+        })} />}
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);

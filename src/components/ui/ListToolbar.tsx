@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type ReactNode } from "react";
 import { Filter, Search, X } from "lucide-react";
 
 export type ListFilterValues = Record<string, string>;
@@ -10,6 +10,10 @@ type ListToolbarProps<T> = {
   searchValue: string;
   onSearchChange: (value: string) => void;
   searchPlaceholder?: string;
+  /** Right-aligned actions, e.g. CSV download. */
+  actions?: ReactNode;
+  /** Additional inline filter, e.g. Purchase Order number. */
+  extraFilters?: ReactNode;
 } & (
   | {
       records?: T[];
@@ -179,6 +183,8 @@ export default function ListToolbar<T>({
   searchValue,
   onSearchChange,
   searchPlaceholder = "Search...",
+  actions,
+  extraFilters,
   records = [],
   filterLabels = [],
   filterOptions = {},
@@ -195,6 +201,7 @@ export default function ListToolbar<T>({
   }, [filterLabels, records]);
 
   const hasActiveFilters = Object.values(filterValues).some(Boolean);
+  const inlineLayout = Boolean(actions || extraFilters);
 
   const updateFilter = (label: string, value: string) => {
     onFilterChange?.({
@@ -208,8 +215,14 @@ export default function ListToolbar<T>({
   };
 
   return (
-    <div className="mb-8 flex flex-col gap-3 lg:flex-row lg:items-center">
-      <div className="relative w-full max-w-lg lg:flex-none">
+    <div className={inlineLayout
+      ? "mb-6 flex w-full flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50/60 p-3 shadow-sm xl:flex-nowrap"
+      : "mb-8 flex flex-col gap-3 lg:flex-row lg:items-center"
+    }>
+      <div className={inlineLayout
+        ? "relative min-w-[180px] flex-[1_1_240px] xl:min-w-[160px]"
+        : "relative w-full max-w-lg lg:flex-none"
+      }>
         <Search
           className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400"
           size={18}
@@ -219,12 +232,12 @@ export default function ListToolbar<T>({
           value={searchValue}
           onChange={(event) => onSearchChange(event.target.value)}
           placeholder={searchPlaceholder}
-          className="w-full rounded-xl border border-slate-200 bg-white py-2.5 pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
+          className={`w-full rounded-xl border border-slate-200 bg-white pl-12 pr-4 text-sm shadow-sm outline-none transition-all focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 ${inlineLayout ? "h-10" : "py-2.5"}`}
         />
       </div>
 
       {onFilterChange && filterLabels.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2">
+        <div className={inlineLayout ? "flex shrink-0 flex-wrap items-center gap-2" : "flex flex-wrap items-center gap-2"}>
           <div className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500">
             <Filter size={17} />
           </div>
@@ -234,7 +247,10 @@ export default function ListToolbar<T>({
               key={label}
               value={filterValues[label] || ""}
               onChange={(event) => updateFilter(label, event.target.value)}
-              className="h-10 min-w-[138px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 outline-none transition-all hover:border-slate-300 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
+              className={inlineLayout
+                ? "h-10 w-[132px] shrink-0 truncate rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 outline-none transition-all hover:border-slate-300 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5 2xl:w-[150px]"
+                : "h-10 min-w-[138px] rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 outline-none transition-all hover:border-slate-300 focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
+              }
               aria-label={`Filter by ${label}`}
             >
               <option value="">All {label === "Module" ? "Modules" : label}</option>
@@ -257,6 +273,13 @@ export default function ListToolbar<T>({
             </button>
           )}
         </div>
+      )}
+
+      {extraFilters && (
+        <div className="min-w-0 shrink-0">{extraFilters}</div>
+      )}
+      {actions && (
+        <div className="ml-auto flex shrink-0 items-center justify-end">{actions}</div>
       )}
     </div>
   );

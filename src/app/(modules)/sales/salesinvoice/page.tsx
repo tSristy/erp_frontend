@@ -1,4 +1,7 @@
 "use client";
+import DocumentQuantityCell from "@/components/transactions/DocumentQuantityCell";
+import CsvExportButton from "@/components/transactions/CsvExportButton";
+import { downloadDocumentLinesCsv } from "@/utils/transactions/csv-export";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,6 +11,7 @@ import { DataTable, type Column } from "@/components/ui/DataTable";
 import ListToolbar, { applyListFilters, type ListFilterValues } from "@/components/ui/ListToolbar";
 import type { SalesInvoiceRecord } from "@/types/sales/sales-invoice";
 import { createSalesInvoiceCreditMemo, deleteSalesInvoice, fetchSalesInvoices, formatInvoiceNo, postSalesInvoice } from "@/services/sales/sales-invoice-service";
+import { getSalesInvoice } from "@/services/sales/sales-invoice-service";
 
 const columns: Column<SalesInvoiceRecord>[] = [
   {
@@ -65,6 +69,7 @@ const columns: Column<SalesInvoiceRecord>[] = [
     key: "invoiceType",
     render: (record) => <span className="text-slate-500">{formatValue(record.invoiceType)}</span>,
   },
+  { header: "Total Qty", key: "totalDocumentQty", render: (row) => <DocumentQuantityCell id={row.id} getDocument={getSalesInvoice} quantityField="quantity" /> },
   {
     header: "Status",
     key: "status",
@@ -242,6 +247,14 @@ export default function InvoicePage() {
       )}
 
       <ListToolbar
+        actions={<CsvExportButton onExport={() => downloadDocumentLinesCsv<SalesInvoiceRecord>({
+          filename: "sales_invoices_details.csv",
+          fetchPage: (page, limit) => fetchSalesInvoices({ page, limit, search: searchTerm }),
+          fetchDetail: getSalesInvoice,
+          quantityField: "quantity",
+          getDocumentInfo: (r) => ({ number: r.invoiceNo, date: r.invoiceDate, party: r.customer, warehouse: r.warehouse, reference: r.deliveryNote, status: r.status, amount: r.totalAmount }),
+          matches: (r) => applyListFilters([r], listFilters).length > 0,
+        })} />}
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);

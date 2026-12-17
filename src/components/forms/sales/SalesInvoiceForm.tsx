@@ -1,4 +1,5 @@
 "use client";
+import DocumentQuantitySummary from "@/components/transactions/DocumentQuantitySummary";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -1453,6 +1454,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">
+
             <SalesDetailSection
               title={isCreditMemo ? "Credit Memo Lines" : "Invoice Lines"}
               description={
@@ -1474,6 +1476,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           <aside className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm h-fit">
             <h2 className="mb-6 text-sm font-bold uppercase text-slate-800">Document Summary</h2>
             <div className="space-y-4 text-sm">
+              <DocumentQuantitySummary details={formData.details} quantityField="quantity" variant="sidebar" />
               <SummaryRow label="Price List" value={getPriceListDisplayLabel(selectedCustomerPriceList)} />
               <SummaryRow label="Type" value={String(formData.invoiceType || "—")} />
               <SummaryRow label="Status" value={String(formData.status || "—")} />

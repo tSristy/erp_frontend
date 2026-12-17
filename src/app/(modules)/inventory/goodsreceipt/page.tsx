@@ -1,6 +1,9 @@
 "use client";
+import DocumentQuantityCell from "@/components/transactions/DocumentQuantityCell";
+import CsvExportButton from "@/components/transactions/CsvExportButton";
+import { downloadDocumentLinesCsv, fetchAllPages } from "@/utils/transactions/csv-export";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Plus, RotateCcw, Send } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -8,7 +11,16 @@ import ListToolbar from "@/components/ui/ListToolbar";
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import type { GoodsReceiptRecord } from "@/types/inventory/goods-receipt";
 import { createGoodsReceiptReturn, deleteGoodsReceipt, fetchGoodsReceipts, postGoodsReceipt } from "@/services/inventory/goods-receipt-service";
+import { getGoodsReceiptById } from "@/services/inventory/goods-receipt-service";
 import { fetchPurchaseOrders } from "@/services/inventory/purchase-order-service";
+
+function matchesGrnPoFilter(record: GoodsReceiptRecord, filter: string, poNumberById: Record<string, string>): boolean {
+  const normalized = filter.trim().toLowerCase();
+  if (!normalized) return true;
+  const poNumber = record.purchaseOrderNo ||
+    (record.purchaseOrderId ? poNumberById[String(record.purchaseOrderId)] : "") || "";
+  return poNumber.toLowerCase().includes(normalized);
+}
 
 export default function GoodsReceiptListPage() {
   const router = useRouter();
@@ -19,6 +31,13 @@ export default function GoodsReceiptListPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [searchTerm, setSearchTerm] = useState("");
+  const [poFilter, setPoFilter] = useState("");
+  const [appliedPoFilter, setAppliedPoFilter] = useState("");
+  const loadVersion = useRef(0);
+  useEffect(() => {
+    const timer = window.setTimeout(() => { setAppliedPoFilter(poFilter); setCurrentPage(1); }, 350);
+    return () => window.clearTimeout(timer);
+  }, [poFilter]);
   const [currentPage, setCurrentPage] = useState(1);
   const [totalItems, setTotalItems] = useState(0);
   const itemsPerPage = 10;
@@ -102,6 +121,7 @@ export default function GoodsReceiptListPage() {
     },
     { header: "Date", key: "grnDate", className: "text-slate-500 font-semibold" },
     { header: "Vendor", key: "vendor", render: (item) => <span className="font-semibold text-slate-900">{item.vendor || "—"}</span> },
+    { header: "Total Qty", key: "totalDocumentQty", render: (row) => <DocumentQuantityCell id={row.id} getDocument={getGoodsReceiptById} quantityField="quantity" /> },
     { header: "Amount", key: "totalAmount", render: (item) => <span className="text-slate-500 font-semibold">{Number(item.totalAmount || 0).toLocaleString()}</span> },
     { header: "Status", key: "status", render: (item) => <Badge variant={item.status === 'POSTED' ? "success" : "neutral"}>{item.status}</Badge> },
     {
@@ -141,57 +161,56 @@ export default function GoodsReceiptListPage() {
     },
   ];
 
-  const loadRecords = async (cancelled = false) => {
+  const loadRecords = async () => {
+    const version = ++loadVersion.current;
     try {
       setLoading(true);
-      const [result, poResult] = await Promise.allSettled([
-        fetchGoodsReceipts({
-          page: currentPage,
-          limit: itemsPerPage,
-          search: searchTerm,
-        }),
-        fetchPurchaseOrders({ page: 1, limit: 500 }),
-      ]);
-
-      if (!cancelled) {
-        if (poResult.status === "fulfilled") {
-          const map: Record<string, string> = {};
-          for (const po of poResult.value.data) {
-            if (po.id && po.poNo) {
-              map[String(po.id)] = String(po.poNo);
-            }
-          }
-          setPoNumberById(map);
-        }
-
-        if (result.status === "fulfilled") {
-          setData(result.value.data);
-          setTotalItems(result.value.total);
-        } else {
-          setData([]);
-          setTotalItems(0);
-        }
+      setErrorMessage("");
+      let purchaseOrders: Awaited<ReturnType<typeof fetchPurchaseOrders>>["data"] = [];
+      try {
+        purchaseOrders = appliedPoFilter.trim()
+          ? await fetchAllPages((page, limit) => fetchPurchaseOrders({ page, limit }))
+          : (await fetchPurchaseOrders({ page: 1, limit: 500 })).data;
+      } catch (error) {
+        // A user with GRN read access may not have PO master read access.
+        // Preserve the GRN list, but never silently return incomplete PO-filter results.
+        if (appliedPoFilter.trim()) throw new Error("Cannot verify PO numbers: purchase-order lookup failed. " + (error instanceof Error ? error.message : ""));
+      }
+      if (version !== loadVersion.current) return;
+      const poMap: Record<string, string> = {};
+      for (const po of purchaseOrders) if (po.id && po.poNo) poMap[String(po.id)] = String(po.poNo);
+      setPoNumberById(poMap);
+      if (appliedPoFilter.trim()) {
+        // PO number may not be indexed by the GRN backend search endpoint. Scan ALL
+        // server pages and filter by the resolved PO document number, never the 10 visible rows.
+        const allReceipts = await fetchAllPages((page, limit) =>
+          fetchGoodsReceipts({ page, limit, search: searchTerm }),
+        );
+        if (version !== loadVersion.current) return;
+        const matched = allReceipts.filter((record) => matchesGrnPoFilter(record, appliedPoFilter, poMap));
+        setTotalItems(matched.length);
+        setData(matched.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage));
+      } else {
+        const result = await fetchGoodsReceipts({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+        if (version !== loadVersion.current) return;
+        setData(result.data);
+        setTotalItems(result.total);
       }
     } catch (error) {
-      console.error(error);
-      if (!cancelled) {
-        setData([]);
-        setTotalItems(0);
-      }
+      if (version !== loadVersion.current) return;
+      console.error("Failed to filter goods receipts:", error);
+      setData([]);
+      setTotalItems(0);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load goods receipts.");
     } finally {
-      if (!cancelled) {
-        setLoading(false);
-      }
+      if (version === loadVersion.current) setLoading(false);
     }
   };
 
   useEffect(() => {
-    let cancelled = false;
-    loadRecords(cancelled);
-    return () => {
-      cancelled = true;
-    };
-  }, [currentPage, searchTerm]);
+    void loadRecords();
+    return () => { loadVersion.current += 1; };
+  }, [currentPage, searchTerm, appliedPoFilter]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: GoodsReceiptRecord) => {
     if (mode === "create") {
@@ -254,6 +273,41 @@ export default function GoodsReceiptListPage() {
       )}
 
       <ListToolbar
+        extraFilters={
+          <label className="relative block w-[250px] max-w-full" title="Filter Goods Receipts by Purchase Order Number">
+            <span className="sr-only">Filter by Purchase Order Number</span>
+            <input
+              type="search"
+              list="grn-purchase-order-options"
+              value={poFilter}
+              onChange={(event) => setPoFilter(event.target.value)}
+              placeholder="Filter by PO number..."
+              className="h-10 w-full rounded-xl border border-slate-200 bg-white pl-3 pr-9 text-xs font-medium text-slate-700 outline-none transition-colors focus:border-accent-blue focus:ring-4 focus:ring-accent-blue/5"
+            />
+            {poFilter && (
+              <button
+                type="button"
+                onClick={() => setPoFilter("")}
+                title="Clear PO number filter"
+                aria-label="Clear PO number filter"
+                className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              >
+                &times;
+              </button>
+            )}
+            <datalist id="grn-purchase-order-options">
+              {Object.values(poNumberById).map((number) => <option key={number} value={number} />)}
+            </datalist>
+          </label>
+        }
+        actions={<CsvExportButton onExport={() => downloadDocumentLinesCsv<GoodsReceiptRecord>({
+          filename: "goods_receipts_details.csv",
+          fetchPage: (page, limit) => fetchGoodsReceipts({ page, limit, search: searchTerm }),
+          fetchDetail: getGoodsReceiptById,
+          quantityField: "quantity",
+          getDocumentInfo: (r, detailForm) => ({ number: r.grnNo, date: r.grnDate, party: r.vendor, warehouse: r.warehouse, reference: r.purchaseOrderNo || (detailForm as { purchaseOrderNo?: string }).purchaseOrderNo || poNumberById[String(r.purchaseOrderId || "")], status: r.status, amount: r.totalAmount }),
+          matches: (r) => matchesGrnPoFilter(r, appliedPoFilter, poNumberById),
+        })} />}
         searchValue={searchTerm}
         onSearchChange={(value) => {
           setSearchTerm(value);

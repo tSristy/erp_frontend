@@ -1,4 +1,5 @@
 "use client";
+import DocumentQuantitySummary from "@/components/transactions/DocumentQuantitySummary";
 import SearchableSelect from "@/components/ui/SearchableSelect";
 
 import React, { useEffect, useMemo, useState } from "react";
@@ -585,6 +586,7 @@ export default function PurchaseOrderForm({ mode = "create", id = null }: Purcha
               <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">Record Setup</h3>
             </div>
             <div className="space-y-4">
+              <DocumentQuantitySummary details={formData.details} quantityField="orderedQty" variant="sidebar" />
               <div>
                 <label className="mb-1 block text-xs font-bold uppercase tracking-wider text-slate-500">Status</label>
                 <input
