@@ -363,6 +363,7 @@ export default function PurchaseOrderPage() {
           { name: "poGroup", required: true },
           { name: "vendorCode", required: true },
           { name: "warehouseCode", required: true },
+          { name: "locationCode" },
           { name: "productSku", required: true },
           { name: "quantity", required: true },
           { name: "unitPrice", required: true },

@@ -252,6 +252,15 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     return isCreditMemo ? "Create Credit Memo" : "Create New Sales Invoice";
   }, [isCreditMemo, isEditMode, isViewMode]);
 
+  const matchingOutboundDeliveries = useMemo(() => {
+    if (!formData.salesOrder) return [];
+    return selectOptions.deliveryNotes.filter(
+      (opt) => String(opt.salesOrderId || "") === String(formData.salesOrder),
+    );
+  }, [formData.salesOrder, selectOptions.deliveryNotes]);
+
+  const isDeliveryNoteRequiredForOrder = !isCreditMemo && Boolean(formData.salesOrder) && matchingOutboundDeliveries.length > 0;
+
   const headerFields = useMemo<SalesInvoiceFieldConfig[]>(() => {
     const filteredOutboundDeliveries = formData.salesOrder
       ? selectOptions.deliveryNotes.filter(
@@ -294,12 +303,14 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           {
             key: "deliveryNote",
             label: formData.salesOrder
-              ? `Delivery Note (Optional — ${filteredOutboundDeliveries.length} available for selected Sales Order)`
-              : "Delivery Note (Optional — Select Sales Order first)",
+              ? filteredOutboundDeliveries.length > 0
+                ? `Delivery Note * (Required — ${filteredOutboundDeliveries.length} available for selected Sales Order)`
+                : "Delivery Note (Optional — 0 available for selected Sales Order)"
+              : "Delivery Note (Select Sales Order first)",
             type: "select",
             searchable: true,
             options: deliveryOptions,
-            required: false,
+            required: isDeliveryNoteRequiredForOrder,
             colSpan: "full",
             readOnly: !formData.salesOrder && !formData.deliveryNote,
           },
@@ -375,6 +386,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     formData.deliveryNote,
     formData.salesOrder,
     isCreditMemo,
+    isDeliveryNoteRequiredForOrder,
     isEditMode,
     isViewMode,
     selectOptions.customers,
@@ -697,7 +709,11 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     }
   };
 
-  const applyDeliveryToInvoice = async (deliveryId: string, invoiceType: string) => {
+  const applyDeliveryToInvoice = async (
+    deliveryId: string,
+    invoiceType: string,
+    explicitSalesOrderId?: string,
+  ) => {
     const selectedDeliveryId = deliveryId.trim();
     if (!selectedDeliveryId) return;
 
@@ -719,7 +735,9 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       }
 
       let salesOrder: SalesOrderFormData | null = null;
-      const resolvedSalesOrderId = String(delivery.salesOrder || formData.salesOrder || "").trim();
+      const resolvedSalesOrderId = String(
+        delivery.salesOrder || explicitSalesOrderId || formData.salesOrder || "",
+      ).trim();
       if (resolvedSalesOrderId) {
         try {
           salesOrder = await getSalesOrder(resolvedSalesOrderId);
@@ -914,12 +932,26 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         return;
       }
 
+      const matchingDeliveries = selectOptions.deliveryNotes.filter(
+        (opt) => String(opt.salesOrderId || "") === selectedSalesOrderId,
+      );
+      const autoDeliveryId =
+        matchingDeliveries.length === 1 ? String(matchingDeliveries[0].value) : "";
+
       setFormData((previous) => ({
         ...previous,
         salesOrder: selectedSalesOrderId,
-        deliveryNote: "",
+        deliveryNote: autoDeliveryId,
       }));
-      void applySalesOrderToInvoice(selectedSalesOrderId);
+      if (autoDeliveryId) {
+        void applyDeliveryToInvoice(
+          autoDeliveryId,
+          String(formData.invoiceType),
+          selectedSalesOrderId,
+        );
+      } else {
+        void applySalesOrderToInvoice(selectedSalesOrderId);
+      }
       return;
     }
 
@@ -1212,6 +1244,11 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
 
       if (!isCreditMemo && !formData.salesOrder) {
         setErrorMessage("Please select a Sales Order.");
+        return;
+      }
+
+      if (isDeliveryNoteRequiredForOrder && !String(formData.deliveryNote ?? "").trim()) {
+        setErrorMessage("Please select a Delivery Note for the selected Sales Order.");
         return;
       }
 
