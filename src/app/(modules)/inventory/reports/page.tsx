@@ -7,6 +7,7 @@ import {
   getInventoryAging,
   getInventoryValuation,
   getCurrentStockSerialNo,
+  getSerialMovementReport,
   getPurchaseSummary,
   ReportFilter
 } from "@/services/inventory/inventory-report-service";
@@ -23,8 +24,24 @@ const REPORT_CONFIGS: Record<string, any> = {
   "aging": { fetcher: getInventoryAging },
   "valuation": { fetcher: getInventoryValuation },
   "serial": { fetcher: getCurrentStockSerialNo },
+  "serial-movements": { fetcher: getSerialMovementReport },
   "purchase": { fetcher: getPurchaseSummary },
 };
+
+const SERIAL_MOVEMENT_TYPES = [
+  { value: "OPENING", label: "Opening Stock" },
+  { value: "GRN", label: "Goods Receipt (GRN)" },
+  { value: "ISSUE", label: "Issue" },
+  { value: "TRANSFER_IN", label: "Transfer In" },
+  { value: "TRANSFER_OUT", label: "Transfer Out" },
+  { value: "ADJUSTMENT_IN", label: "Adjustment In" },
+  { value: "ADJUSTMENT_OUT", label: "Adjustment Out" },
+  { value: "SALES", label: "Sales / Delivery" },
+  { value: "SALES_RETURN", label: "Sales Return" },
+  { value: "PURCHASE_RETURN", label: "Purchase Return" },
+  { value: "PRODUCTION_RECEIVE", label: "Production Receive" },
+  { value: "PRODUCTION_ISSUE", label: "Production Issue" },
+];
 
 const QUANTITY_KEYS = new Set([
   "quantity",
@@ -235,7 +252,10 @@ export default function InventoryReportsPage() {
                   );
                 }
                 if (lowerKey.includes('date') && val) {
-                  return <span className="text-slate-600">{new Date(val).toLocaleDateString()}</span>;
+                  const formattedDate = lowerKey === "transactiondate"
+                    ? new Date(val).toLocaleString()
+                    : new Date(val).toLocaleDateString();
+                  return <span className="text-slate-600">{formattedDate}</span>;
                 }
                 return <span className="text-slate-700">{val ?? '-'}</span>;
               }
@@ -320,6 +340,20 @@ export default function InventoryReportsPage() {
       }
     }
 
+    // For serial movements report, include total movement count and unique serial count
+    if (activeTab === "serial-movements" && cards.length === 0) {
+      const uniqueSerials = new Set(data.map((row) => row?.serialNo).filter(Boolean)).size;
+      cards.push({ key: "serialMovementCount", label: "Total Serial Movements", value: data.length, kind: "quantity" });
+      cards.push({ key: "uniqueSerialCount", label: "Unique Serial Numbers", value: uniqueSerials, kind: "quantity" });
+      if (columns[0]) {
+        footerRow[String(columns[0].key)] = (
+          <span className="font-extrabold text-slate-900">
+            Total Movements: {data.length.toLocaleString()}
+          </span>
+        );
+      }
+    }
+
     return {
       cards,
       footerRow: Object.keys(footerRow).length > 0 ? footerRow : undefined,
@@ -343,6 +377,12 @@ export default function InventoryReportsPage() {
     { label: "Company", value: selectedCompany?.name || (exportFilters.companyId ? String(exportFilters.companyId) : "All Companies") },
     { label: "Warehouse", value: selectedWarehouse?.name || (exportFilters.warehouseId ? String(exportFilters.warehouseId) : "All Warehouses") },
     { label: "Location", value: selectedLocation?.name || (exportFilters.locationId ? String(exportFilters.locationId) : "All Locations") },
+    ...(activeTab === "serial-movements"
+      ? [
+          { label: "Movement Type", value: exportFilters.transactionType || "All Movements" },
+          { label: "Serial No", value: exportFilters.serialNo || "All Serials" },
+        ]
+      : []),
     { label: "Start / As Of", value: exportFilters.startDate || exportFilters.asOfDate || "" },
     { label: "End Date", value: exportFilters.endDate || "" },
   ];
@@ -462,6 +502,33 @@ export default function InventoryReportsPage() {
                 ))}
             </select>
           </div>
+          {activeTab === "serial-movements" && (
+            <>
+              <div className="flex-1 min-w-[180px]">
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Movement Type</label>
+                <select
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+                  onChange={(e) => handleFilterChange('transactionType', e.target.value)}
+                  value={filters.transactionType || ""}
+                >
+                  <option value="">All Movement Types</option>
+                  {SERIAL_MOVEMENT_TYPES.map((mt) => (
+                    <option key={mt.value} value={mt.value}>{mt.label}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex-1 min-w-[180px]">
+                <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Serial No</label>
+                <input
+                  type="text"
+                  placeholder="Search serial no..."
+                  className="w-full rounded-xl border border-slate-200 px-4 py-2.5 text-sm outline-none focus:border-slate-400 bg-slate-50/50"
+                  onChange={(e) => handleFilterChange('serialNo', e.target.value)}
+                  value={filters.serialNo || ""}
+                />
+              </div>
+            </>
+          )}
           <div className="flex-1 min-w-[150px]">
             <label className="mb-1.5 block text-xs font-bold uppercase tracking-wider text-slate-500">Start Date / As Of</label>
             <input
