@@ -92,6 +92,12 @@ function normalizeListResponse<T>(data: unknown): SalesInvoiceListResponse<T> {
     totalItems?: number;
     total?: number;
     length?: number;
+    page?: {
+      totalElements?: number;
+      totalPages?: number;
+      size?: number;
+      number?: number;
+    };
   };
 
   const records =
@@ -105,11 +111,12 @@ function normalizeListResponse<T>(data: unknown): SalesInvoiceListResponse<T> {
   return {
     data: records as T[],
     total:
-      payload?.totalElements ||
-      payload?.totalRecords ||
-      payload?.totalItems ||
-      payload?.total ||
-      records.length ||
+      payload?.totalElements ??
+      payload?.page?.totalElements ??
+      payload?.totalRecords ??
+      payload?.totalItems ??
+      payload?.total ??
+      records.length ??
       0,
   };
 }
@@ -589,7 +596,8 @@ export async function fetchSalesInvoices(params: FetchSalesInvoiceParams = {}): 
 
   const response = normalizeListResponse<unknown>(result.data);
   let mapped = response.data.map(mapSalesInvoiceRecord);
-  if (search.trim()) {
+  let clientFiltered = false;
+  if (search.trim() && Array.isArray(result.data)) {
     const q = search.trim().toLowerCase();
     const filtered = mapped.filter((inv) =>
       inv.invoiceNo.toLowerCase().includes(q) ||
@@ -597,14 +605,13 @@ export async function fetchSalesInvoices(params: FetchSalesInvoiceParams = {}): 
       inv.warehouse.toLowerCase().includes(q) ||
       inv.deliveryNote.toLowerCase().includes(q)
     );
-    if (filtered.length > 0 || mapped.length === 0) {
-      mapped = filtered;
-    }
+    mapped = filtered;
+    clientFiltered = true;
   }
 
   return {
-    data: mapped,
-    total: search.trim() ? mapped.length : response.total,
+    data: clientFiltered ? mapped.slice(page * limit, page * limit + limit) : mapped,
+    total: clientFiltered ? mapped.length : response.total,
   };
 }
 

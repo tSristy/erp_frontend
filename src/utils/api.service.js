@@ -48,6 +48,26 @@ function parseContentDispositionFilename(headerValue, fallbackName) {
   return plainMatch?.[1]?.trim() || fallbackName
 }
 
+function normalizePagedData(payload) {
+  if (
+    payload &&
+    typeof payload === 'object' &&
+    !Array.isArray(payload) &&
+    Array.isArray(payload.content) &&
+    payload.page &&
+    typeof payload.page === 'object'
+  ) {
+    return {
+      ...payload,
+      totalElements: payload.totalElements ?? payload.page.totalElements,
+      totalPages: payload.totalPages ?? payload.page.totalPages,
+      size: payload.size ?? payload.page.size,
+      number: payload.number ?? payload.page.number,
+    }
+  }
+  return payload
+}
+
 async function request(config) {
 
   const {
@@ -205,9 +225,10 @@ async function request(config) {
 
           message: result?.message,
 
-          data:
+          data: normalizePagedData(
             result?.data ??
-            result,
+            result
+          ),
 
           meta: result?.meta,
           correlationId: resolvedCorrelationId

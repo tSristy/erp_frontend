@@ -824,11 +824,17 @@ export default function GoodsReceiptForm({ mode, id }: GoodsReceiptFormProps) {
 
                         <SelectField
                           label={isBinManagedWarehouse ? "Bin / Location *" : "Bin / Location"}
-                          value={row.locationId || ""}
+                          value={isBinManagedWarehouse ? (row.locationId || "") : ""}
                           searchable
                           options={filteredLocationOptions}
-                          disabled={isViewMode || saving || !formData.warehouseId}
-                          placeholder={formData.warehouseId ? "Select Bin / Location" : "Select warehouse first"}
+                          disabled={isViewMode || saving || !formData.warehouseId || !isBinManagedWarehouse}
+                          placeholder={
+                            !formData.warehouseId
+                              ? "Select warehouse first"
+                              : isBinManagedWarehouse
+                                ? "Select Bin / Location"
+                                : "Not bin-managed"
+                          }
                           onChange={(value) => handleDetailChange(index, "locationId", value)}
                         />
 

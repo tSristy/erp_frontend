@@ -10,6 +10,7 @@ import { buildDeliveryPayload, confirmDelivery, createDelivery, createDeliveryDe
 import { getSalesOrder } from "@/services/sales/sales-order-service";
 import { remainingQuantity } from "@/utils/sales-allocation";
 import { getProductById } from "@/services/inventory/product-service";
+import { getCurrentStockSerialNo } from "@/services/inventory/inventory-report-service";
 
 type DeliveryNoteFormMode = "create" | "edit" | "view";
 
@@ -267,6 +268,49 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   const [errorMessage, setErrorMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const isInboundReturn = String(formData.deliveryType).toUpperCase() === "INBOUND_RETURN";
+  const [inStockSerialMap, setInStockSerialMap] = useState<
+    Record<string, { productId: string; productName: string; serialNo: string }>
+  >({});
+  const [serialLookupLoaded, setSerialLookupLoaded] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    const whId = Number(formData.warehouse);
+    if (!whId || isInboundReturn || isViewMode) {
+      setInStockSerialMap({});
+      setSerialLookupLoaded(false);
+      return;
+    }
+
+    getCurrentStockSerialNo({ warehouseId: whId })
+      .then((rows) => {
+        if (cancelled) return;
+        const nextMap: Record<string, { productId: string; productName: string; serialNo: string }> = {};
+        if (Array.isArray(rows)) {
+          for (const row of rows) {
+            const serialNo = String(row?.serialNo ?? "").trim();
+            if (!serialNo) continue;
+            nextMap[normalizeSerialKey(serialNo)] = {
+              productId: String(row?.productId ?? ""),
+              productName: String(row?.productName ?? ""),
+              serialNo,
+            };
+          }
+        }
+        setInStockSerialMap(nextMap);
+        setSerialLookupLoaded(true);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setInStockSerialMap({});
+          setSerialLookupLoaded(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [formData.warehouse, isInboundReturn, isViewMode]);
 
   const loadVariantsForProducts = async (productIds: string[]) => {
     const validIds = Array.from(new Set(productIds.filter(Boolean)));
@@ -360,14 +404,16 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
   }, [selectOptions.locations, formData.warehouse]);
 
   const detailFields = useMemo<DeliveryFieldConfig[]>(() => {
-    const locationLabel = isBinManagedWarehouse ? "Bin / Location *" : "Bin / Location";
+    const locationField: DeliveryFieldConfig[] = isBinManagedWarehouse
+      ? [{ key: "location", label: "Bin / Location *", type: "select", searchable: true, options: warehouseLocationOptions, required: true }]
+      : [];
     if (isInboundReturn) {
       return [
         { key: "product", label: "Product", type: "select", searchable: true, options: selectOptions.products, readOnly: true },
         { key: "sourceQuantity", label: "Return Order Quantity", type: "number", readOnly: true },
         { key: "quantity", label: "Received Quantity", type: "number" },
         { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
-        { key: "location", label: locationLabel, type: "select", searchable: true, options: warehouseLocationOptions, required: isBinManagedWarehouse },
+        ...locationField,
         { key: "batch", label: "Batch", type: "select", searchable: true, options: selectOptions.batches },
       ];
     }
@@ -380,7 +426,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       { key: "quantity", label: "Delivery Qty", type: "number" },
       { key: "invoicedQuantity", label: "Invoiced Quantity", type: "number", readOnly: true },
       { key: "unitCost", label: "Unit Cost", type: "number", readOnly: true },
-      { key: "location", label: locationLabel, type: "select", searchable: true, options: warehouseLocationOptions, required: isBinManagedWarehouse },
+      ...locationField,
       { key: "batch", label: "Batch", type: "select", searchable: true, options: selectOptions.batches },
     ];
   }, [isInboundReturn, isBinManagedWarehouse, selectOptions.batches, selectOptions.products, warehouseLocationOptions]);
@@ -758,6 +804,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
         ...formData,
         details: formData.details.map((detail) => ({
           ...detail,
+          location: isBinManagedWarehouse ? detail.location : "",
           productSerialTracked: isLineSerialTracked(detail, selectOptions.products),
           serialNumbers: getUniqueSerialNumbers(detail.serialNumbers),
         })),
@@ -779,6 +826,35 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
       if (serialValidationError) {
         setErrorMessage(serialValidationError);
         return;
+      }
+
+      if (!isInboundReturn && serialLookupLoaded) {
+        const seenDocSerials = new Set<string>();
+        for (const [index, detail] of normalizedFormData.details.entries()) {
+          if (!detail.product || Number(detail.quantity ?? 0) <= 0) continue;
+          const productName = getProductDisplayName(detail, selectOptions.products);
+          for (const serial of detail.serialNumbers) {
+            const key = normalizeSerialKey(serial);
+            if (seenDocSerials.has(key)) {
+              setErrorMessage(`Line #${index + 1}: Duplicate serial number "${serial}" appears on multiple lines.`);
+              return;
+            }
+            seenDocSerials.add(key);
+            const matched = inStockSerialMap[key];
+            if (!matched) {
+              setErrorMessage(
+                `Line #${index + 1} (${productName}): Serial number "${serial}" is not in stock in the selected warehouse.`,
+              );
+              return;
+            }
+            if (matched.productId && String(matched.productId) !== String(detail.product)) {
+              setErrorMessage(
+                `Line #${index + 1}: Serial number "${serial}" belongs to "${matched.productName || `Product #${matched.productId}`}", not "${productName}".`,
+              );
+              return;
+            }
+          }
+        }
       }
 
       if (isBinManagedWarehouse) {
@@ -990,6 +1066,7 @@ export default function DeliveryNoteForm({ mode = "create", id = null }: Deliver
             details={formData.details}
             variantsMap={variantsMap}
             productOptions={selectOptions.products}
+            inStockSerialMap={!isInboundReturn && serialLookupLoaded ? inStockSerialMap : undefined}
             disabled={isViewMode || saving}
             allowLineManagement={!isInboundReturn}
             onAdd={addDetail}
@@ -1072,6 +1149,7 @@ function DeliveryDetailSection({
   onRemove,
   onChange,
   productOptions,
+  inStockSerialMap,
   allowLineManagement,
 }: {
   title: string;
@@ -1080,6 +1158,7 @@ function DeliveryDetailSection({
   details: DeliveryDetailFormData[];
   variantsMap: Record<string, DeliverySelectOption[]>;
   productOptions: DeliverySelectOption[];
+  inStockSerialMap?: Record<string, { productId: string; productName: string; serialNo: string }>;
   disabled: boolean;
   allowLineManagement: boolean;
   onAdd: () => void;
@@ -1185,8 +1264,10 @@ function DeliveryDetailSection({
                 values={detail.serialNumbers}
                 disabled={disabled}
                 quantity={Number(detail.quantity ?? 0)}
+                productId={String(detail.product ?? "")}
                 productName={getProductDisplayName(detail, productOptions)}
                 serialRequired={isLineSerialTracked(detail, productOptions)}
+                inStockSerialMap={inStockSerialMap}
                 onChange={(serialNumbers) => onChange(detail.id, "serialNumbers", serialNumbers)}
               />
             </div>
@@ -1299,15 +1380,19 @@ function SerialNumbersField({
   values,
   disabled,
   quantity,
+  productId,
   productName,
   serialRequired,
+  inStockSerialMap,
   onChange,
 }: {
   values: string[];
   disabled: boolean;
   quantity: number;
+  productId: string;
   productName: string;
   serialRequired: boolean;
+  inStockSerialMap?: Record<string, { productId: string; productName: string; serialNo: string }>;
   onChange: (values: string[]) => void;
 }) {
   const [serialInput, setSerialInput] = useState("");
@@ -1315,6 +1400,31 @@ function SerialNumbersField({
   const requiredCount = Number.isInteger(quantity) && quantity > 0 ? quantity : 0;
   const serialCountText = serialRequired ? `${uniqueSerials.length}/${requiredCount || 0}` : String(uniqueSerials.length);
   const hasSerialCountError = serialRequired && uniqueSerials.length !== requiredCount;
+
+  const serialMismatchErrors = useMemo(() => {
+    if (!inStockSerialMap || !productId || disabled) return [] as { serial: string; message: string }[];
+    const errors: { serial: string; message: string }[] = [];
+    for (const serial of uniqueSerials) {
+      const matched = inStockSerialMap[normalizeSerialKey(serial)];
+      if (!matched) {
+        errors.push({
+          serial,
+          message: `"${serial}" is not IN_STOCK in the selected warehouse.`,
+        });
+      } else if (matched.productId && String(matched.productId) !== String(productId)) {
+        errors.push({
+          serial,
+          message: `"${serial}" belongs to "${matched.productName || `Product #${matched.productId}`}", not "${productName}".`,
+        });
+      }
+    }
+    return errors;
+  }, [inStockSerialMap, productId, productName, uniqueSerials, disabled]);
+
+  const invalidSerialKeys = useMemo(
+    () => new Set(serialMismatchErrors.map((e) => normalizeSerialKey(e.serial))),
+    [serialMismatchErrors],
+  );
 
   const addSerials = () => {
     if (disabled) return;
@@ -1364,19 +1474,45 @@ function SerialNumbersField({
       <div className="rounded-2xl border border-slate-200 bg-white p-3">
         {uniqueSerials.length > 0 ? (
           <div className="mb-3 flex flex-wrap gap-2">
-            {uniqueSerials.map((serial) => (
-              <span key={normalizeSerialKey(serial)} className="inline-flex items-center gap-1.5 rounded-full border border-blue-100 bg-blue-50 px-3 py-1.5 text-xs font-bold text-blue-700">
-                {serial}
-                {!disabled && (
-                  <button type="button" onClick={() => removeSerial(serial)} className="rounded-full text-blue-500 transition-colors hover:text-blue-800">
-                    <X size={12} />
-                  </button>
-                )}
-              </span>
-            ))}
+            {uniqueSerials.map((serial) => {
+              const isInvalid = invalidSerialKeys.has(normalizeSerialKey(serial));
+              return (
+                <span
+                  key={normalizeSerialKey(serial)}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-bold ${
+                    isInvalid
+                      ? "border-red-200 bg-red-50 text-red-700"
+                      : "border-blue-100 bg-blue-50 text-blue-700"
+                  }`}
+                >
+                  {serial}
+                  {!disabled && (
+                    <button
+                      type="button"
+                      onClick={() => removeSerial(serial)}
+                      className={`rounded-full transition-colors ${
+                        isInvalid
+                          ? "text-red-500 hover:text-red-800"
+                          : "text-blue-500 hover:text-blue-800"
+                      }`}
+                    >
+                      <X size={12} />
+                    </button>
+                  )}
+                </span>
+              );
+            })}
           </div>
         ) : (
           <p className="mb-3 text-xs font-bold text-slate-400">No serial numbers added.</p>
+        )}
+
+        {serialMismatchErrors.length > 0 && (
+          <div className="mb-3 rounded-xl border border-red-100 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700 space-y-1">
+            {serialMismatchErrors.map((err) => (
+              <div key={err.serial}>{err.message}</div>
+            ))}
+          </div>
         )}
 
         {!disabled && (

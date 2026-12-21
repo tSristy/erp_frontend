@@ -84,7 +84,7 @@ export function DataTable<T extends { id: string | number }>({
 
               return (
               <tr key={(item as any).id || `row-${index}`} className="group hover:bg-slate-50/50 transition-colors">
-                <td className="px-4 py-4 text-center text-xs text-slate-500">{index + 1}</td>
+                <td className="px-4 py-4 text-center text-xs text-slate-500">{(currentPage - 1) * itemsPerPage + index + 1}</td>
                 {columns.map((col, idx) => (
                   <td key={idx} className={`px-4 py-4 text-sm ${col.className}`}>
                     {col.render ? col.render(item) : (item[col.key as keyof T] as React.ReactNode)}
@@ -168,7 +168,11 @@ export function DataTable<T extends { id: string | number }>({
       <div className="flex items-center justify-between mt-6 text-xs font-bold text-slate-500 px-4 uppercase tracking-wider">
         <span>Rows per page: {itemsPerPage}</span>
         <div className="flex items-center gap-6">
-          <span className="tabular-nums">{(currentPage - 1) * itemsPerPage + 1}-{Math.min(currentPage * itemsPerPage, totalItems)} of {totalItems}</span>
+          <span className="tabular-nums">
+            {totalItems === 0
+              ? "0 of 0"
+              : `${(currentPage - 1) * itemsPerPage + 1}-${Math.min(currentPage * itemsPerPage, totalItems)} of ${totalItems}`}
+          </span>
           <div className="flex items-center gap-1">
             <button disabled={currentPage === 1} onClick={() => onPageChange(currentPage - 1)} className="p-1.5 hover:text-slate-900 disabled:opacity-30"><ChevronLeft size={16} /></button>
             <button className="w-6 h-6 flex items-center justify-center bg-slate-900 text-white rounded-md">{currentPage}</button>

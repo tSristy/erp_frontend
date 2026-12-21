@@ -19,6 +19,7 @@ export interface ProductRecord {
   active: boolean;
   isSerialManaged?: boolean;
   price?: string | number;
+  wholesalePrice?: string | number;
   costPrice?: string | number;
   vatRate?: string | number;
   warehouse?: string;

@@ -1,5 +1,5 @@
 import { api } from "@/utils/api.service";
-import { buildDedicatedSearchRequest } from "@/utils/dedicated-search";
+import { getCurrentCompanyId } from "@/utils/company-context";
 import type { BulkUploadResult, InventoryListResponse, InventorySelectOption } from "@/types/inventory/inventory";
 import type {
   ProductFormData,
@@ -57,6 +57,12 @@ function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
     totalItems?: number;
     total?: number;
     length?: number;
+    page?: {
+      totalElements?: number;
+      totalPages?: number;
+      size?: number;
+      number?: number;
+    };
   };
 
   const records =
@@ -70,11 +76,12 @@ function normalizeListResponse<T>(data: unknown): InventoryListResponse<T> {
   return {
     data: records as T[],
     total:
-      payload?.totalElements ||
-      payload?.totalRecords ||
-      payload?.totalItems ||
-      payload?.total ||
-      records.length ||
+      payload?.totalElements ??
+      payload?.page?.totalElements ??
+      payload?.totalRecords ??
+      payload?.totalItems ??
+      payload?.total ??
+      records.length ??
       0,
   };
 }
@@ -214,9 +221,59 @@ export function extractProductPrice(product: unknown): number {
   return 0;
 }
 
+export function extractProductWholesalePrice(product: unknown): number {
+  if (!product || typeof product !== "object") return 0;
+  const p = product as UnknownRecord;
+
+  if (p.wholesalePrice != null && !isNaN(Number(p.wholesalePrice)) && Number(p.wholesalePrice) > 0) {
+    return Number(p.wholesalePrice);
+  }
+  if (Array.isArray(p.prices) && p.prices.length > 0) {
+    const wholesaleEntry = p.prices.find(
+      (pr: any) =>
+        String(pr?.priceType).toUpperCase() === "WHOLESALE" &&
+        pr?.price != null &&
+        !isNaN(Number(pr.price)) &&
+        Number(pr.price) > 0,
+    );
+    if (wholesaleEntry) {
+      return Number(wholesaleEntry.price);
+    }
+  }
+  return 0;
+}
+
+export function extractProductCostPrice(product: unknown): number {
+  if (!product || typeof product !== "object") return 0;
+  const p = product as UnknownRecord;
+
+  if (p.costPrice != null && !isNaN(Number(p.costPrice)) && Number(p.costPrice) > 0) {
+    return Number(p.costPrice);
+  }
+  if (Array.isArray(p.prices) && p.prices.length > 0) {
+    const costEntry = p.prices.find(
+      (pr: any) => String(pr?.priceType).toUpperCase() === "COST" && pr?.price != null && !isNaN(Number(pr.price)) && Number(pr.price) > 0,
+    );
+    if (costEntry) {
+      return Number(costEntry.price);
+    }
+  }
+  if (Array.isArray(p.suppliers) && p.suppliers.length > 0) {
+    const supplierCost = p.suppliers.find(
+      (s: any) => s?.costPrice != null && !isNaN(Number(s.costPrice)) && Number(s.costPrice) > 0,
+    );
+    if (supplierCost) {
+      return Number(supplierCost.costPrice);
+    }
+  }
+  return 0;
+}
+
 export function mapProductRecord(record: unknown, index = 0): ProductRecord {
   const item = (record || {}) as UnknownRecord;
   const resolvedPrice = extractProductPrice(item);
+  const resolvedWholesalePrice = extractProductWholesalePrice(item);
+  const resolvedCostPrice = extractProductCostPrice(item);
 
   return {
     id: toStringValue(item.id, `product-${index + 1}`),
@@ -237,7 +294,9 @@ export function mapProductRecord(record: unknown, index = 0): ProductRecord {
     active: toBooleanValue(item.active, true),
     isSerialManaged: toBooleanValue(item.isSerialManaged ?? item.serialManaged ?? item.serialTracked, false),
     price: toStringValue(item.price ?? (resolvedPrice > 0 ? resolvedPrice : "")),
-    costPrice: toStringValue(item.costPrice),
+    wholesalePrice: toStringValue(resolvedWholesalePrice > 0 ? resolvedWholesalePrice : (item.wholesalePrice ?? 0)),
+    costPrice: toStringValue(resolvedCostPrice > 0 ? resolvedCostPrice : (item.costPrice ?? "")),
+    vatRate: toStringValue(item.vatRate ?? ""),
     warehouse: readEntityLabel(item.warehouse ?? item.warehouseId),
     warehouseId: readEntityValue(item.warehouse ?? item.warehouseId, ["id"]),
   };
@@ -417,18 +476,38 @@ export function buildProductPayload(formData: ProductFormData): ProductPayload {
 }
 
 export async function fetchProducts(params: FetchProductParams = {}): Promise<InventoryListResponse<ProductRecord>> {
-  const normalPage = Math.max(0, (params.page ?? 1) - 1);
-  const request = buildDedicatedSearchRequest(BASE_PATH, params, normalPage);
-  const result = await api.get(request.endpoint, { params: request.params });
+  const page = Math.max(0, (params.page ?? 1) - 1);
+  const size = Math.max(1, Number(params.limit ?? 10));
+  const query = String(params.search ?? "").trim();
+
+  const result = await api.get(`${BASE_PATH}/search`, {
+    params: {
+      page,
+      size,
+      limit: size,
+      companyId: getCurrentCompanyId(),
+      ...(query ? { q: query, query } : {}),
+    },
+  });
 
   if (!result.success) {
     throw new Error(formatApiError(result, "Failed to fetch products"));
   }
 
   const response = normalizeListResponse<unknown>(result.data);
+  const mapped = response.data.map(mapProductRecord);
+
+  // Fallback client-side slice if an unpaginated array is ever returned
+  if (Array.isArray(result.data)) {
+    const start = page * size;
+    return {
+      data: mapped.slice(start, start + size),
+      total: mapped.length,
+    };
+  }
 
   return {
-    data: response.data.map(mapProductRecord),
+    data: mapped,
     total: response.total,
   };
 }

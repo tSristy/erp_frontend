@@ -53,6 +53,12 @@ function normalizeListResponse<T>(data: unknown): DeliveryListResponse<T> {
     totalItems?: number;
     total?: number;
     length?: number;
+    page?: {
+      totalElements?: number;
+      totalPages?: number;
+      size?: number;
+      number?: number;
+    };
   };
 
   const records =
@@ -66,11 +72,12 @@ function normalizeListResponse<T>(data: unknown): DeliveryListResponse<T> {
   return {
     data: records as T[],
     total:
-      payload?.totalElements ||
-      payload?.totalRecords ||
-      payload?.totalItems ||
-      payload?.total ||
-      records.length ||
+      payload?.totalElements ??
+      payload?.page?.totalElements ??
+      payload?.totalRecords ??
+      payload?.totalItems ??
+      payload?.total ??
+      records.length ??
       0,
   };
 }

@@ -154,13 +154,13 @@ export async function downloadProductsCsv(options: {
 }) {
   const all = await fetchAllPages(options.fetchPage);
   const filtered = options.matches ? all.filter((row) => options.matches!(row as Row)) : all;
-  const headers = ["ID", "SKU", "Code", "Product Name", "Product Type", "Category", "Brand", "Base UOM", "Costing Method", "Cost Price", "Price", "VAT Rate", "Inventory Item", "Purchasable", "Saleable", "Serial Managed", "Status"];
+  const headers = ["ID", "SKU", "Code", "Product Name", "Product Type", "Category", "Brand", "Base UOM", "Costing Method", "Cost Price", "Wholesale Price", "VAT Rate", "Inventory Item", "Purchasable", "Saleable", "Serial Managed", "Status"];
   const rows = filtered.map((record) => {
     const row = record as Row;
     return {
       ID: row.id, SKU: row.sku, Code: row.code, "Product Name": row.name, "Product Type": row.productType,
       Category: row.category, Brand: row.brand, "Base UOM": row.baseUom, "Costing Method": row.costingMethod,
-      "Cost Price": row.costPrice, Price: row.price, "VAT Rate": row.vatRate,
+      "Cost Price": row.costPrice, "Wholesale Price": row.wholesalePrice, "VAT Rate": row.vatRate,
       "Inventory Item": row.inventoryItem, Purchasable: row.purchasable, Saleable: row.saleable,
       "Serial Managed": row.isSerialManaged, Status: row.active === true ? "Active" : "Inactive",
     };
