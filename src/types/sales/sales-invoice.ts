@@ -37,6 +37,8 @@ export interface SalesInvoiceRecord {
   salesOrderId?: string;
   deliveryNote: string;
   deliveryNoteId: string;
+  deliveryNoteIds?: string[];
+  deliveryNoteNos?: string[];
   customer: string;
   customerId: string;
   warehouse: string;
@@ -72,6 +74,7 @@ export interface SalesInvoiceDetailFormData {
   apiId?: number | string;
   salesOrderDetail?: string;
   deliveryNoteDetail: string;
+  deliveryNoteNo?: string;
   product: string;
   productName?: string;
   variant?: string;
@@ -105,6 +108,8 @@ export interface SalesInvoiceFormData {
   salesOrderNo?: string;
   deliveryNote: string;
   deliveryNoteNo?: string;
+  deliveryNoteIds?: string[];
+  deliveryNoteNos?: string[];
   customer: string;
   customerName?: string;
   customerId?: string;
@@ -166,6 +171,7 @@ export interface SalesInvoicePayload {
   salesOrderId?: number;
   deliveryNote?: SalesInvoiceEntityReference;
   deliveryNoteId?: number;
+  deliveryNoteIds?: number[];
   delivery?: SalesInvoiceEntityReference;
   deliveryId?: number;
   customer?: SalesInvoiceEntityReference;

@@ -30,6 +30,8 @@ export const emptySalesInvoiceFormData: SalesInvoiceFormData = {
   status: "DRAFT",
   salesOrder: "",
   deliveryNote: "",
+  deliveryNoteIds: [],
+  deliveryNoteNos: [],
   customer: "",
   warehouse: "",
   totalAmount: 0,
@@ -338,7 +340,18 @@ export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceR
   const customerLabel = toStringValue(item.customerName) || readEntityLabel(customer);
   const warehouseLabel = toStringValue(item.warehouseName) || readEntityLabel(warehouse);
   const salesOrderLabel = toStringValue(item.salesOrderNo) || readEntityLabel(salesOrder);
-  const deliveryNoteLabel = toStringValue(item.deliveryNoteNo) || readEntityLabel(deliveryNote);
+  const deliveryNoteIds = Array.isArray(item.deliveryNoteIds)
+    ? item.deliveryNoteIds.map((id) => String(id)).filter(Boolean)
+    : readEntityValue(deliveryNote, ["id"])
+      ? [readEntityValue(deliveryNote, ["id"])]
+      : [];
+  const deliveryNoteNos = Array.isArray(item.deliveryNoteNos)
+    ? item.deliveryNoteNos.map((no) => String(no)).filter(Boolean)
+    : [];
+  const deliveryNoteLabel =
+    toStringValue(item.deliveryNoteNo) ||
+    (deliveryNoteNos.length > 0 ? deliveryNoteNos.join(", ") : "") ||
+    readEntityLabel(deliveryNote);
 
   return {
     id: toNumberValue(item.id, index + 1),
@@ -348,7 +361,9 @@ export function mapSalesInvoiceRecord(record: unknown, index = 0): SalesInvoiceR
     salesOrder: salesOrderLabel,
     salesOrderId: readEntityValue(salesOrder, ["id"]),
     deliveryNote: deliveryNoteLabel,
-    deliveryNoteId: readEntityValue(deliveryNote, ["id"]),
+    deliveryNoteId: readEntityValue(deliveryNote, ["id"]) || deliveryNoteIds[0] || "",
+    deliveryNoteIds,
+    deliveryNoteNos,
     customer: customerLabel,
     customerId: readEntityValue(customer, ["id"]),
     warehouse: warehouseLabel,
@@ -390,7 +405,18 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
   const customerLabel = toStringValue(item.customerName) || readEntityLabel(customer);
   const warehouseLabel = toStringValue(item.warehouseName) || readEntityLabel(warehouse);
   const salesOrderLabel = toStringValue(item.salesOrderNo) || readEntityLabel(salesOrder);
-  const deliveryNoteLabel = toStringValue(item.deliveryNoteNo) || readEntityLabel(deliveryNote);
+  const deliveryNoteIds = Array.isArray(item.deliveryNoteIds)
+    ? item.deliveryNoteIds.map((id) => String(id)).filter(Boolean)
+    : readEntityValue(deliveryNote, ["id"])
+      ? [readEntityValue(deliveryNote, ["id"])]
+      : [];
+  const deliveryNoteNos = Array.isArray(item.deliveryNoteNos)
+    ? item.deliveryNoteNos.map((no) => String(no)).filter(Boolean)
+    : [];
+  const deliveryNoteLabel =
+    toStringValue(item.deliveryNoteNo) ||
+    (deliveryNoteNos.length > 0 ? deliveryNoteNos.join(", ") : "") ||
+    readEntityLabel(deliveryNote);
 
   return {
     invoiceNo: formatInvoiceNo(getInvoiceNumber(item), item.id),
@@ -399,8 +425,10 @@ export function mapSalesInvoiceToFormData(record: unknown): SalesInvoiceFormData
     status: toStringValue(item.status, "DRAFT"),
     salesOrder: readEntityValue(salesOrder, ["id"]),
     salesOrderNo: salesOrderLabel,
-    deliveryNote: readEntityValue(deliveryNote, ["id"]),
+    deliveryNote: readEntityValue(deliveryNote, ["id"]) || (deliveryNoteIds.length === 1 ? deliveryNoteIds[0] : ""),
     deliveryNoteNo: deliveryNoteLabel,
+    deliveryNoteIds,
+    deliveryNoteNos,
     customer: readEntityValue(customer, ["id"]),
     customerName: customerLabel,
     customerId: readEntityValue(customer, ["id"]),
@@ -487,7 +515,18 @@ function mapSalesInvoiceDetailToFormData(record: unknown, index = 0): SalesInvoi
 export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesInvoicePayload {
   const isCreditMemo = String(formData.invoiceType).toUpperCase() === "CREDIT_MEMO";
   const salesOrderReference = toEntityReference(formData.salesOrder);
-  const deliveryNoteReference = toEntityReference(formData.deliveryNote);
+  const rawDeliveryNoteIds = Array.from(
+    new Set(
+      [
+        ...(Array.isArray(formData.deliveryNoteIds) ? formData.deliveryNoteIds : []),
+        ...(formData.deliveryNote ? [formData.deliveryNote] : []),
+      ]
+        .map((id) => toNullableNumber(id))
+        .filter((id): id is number => id !== undefined),
+    ),
+  );
+  const singleDeliveryId = rawDeliveryNoteIds.length === 1 ? rawDeliveryNoteIds[0] : undefined;
+  const deliveryNoteReference = singleDeliveryId !== undefined ? { id: singleDeliveryId } : undefined;
   const customerReference = toEntityReference(formData.customer);
   const warehouseReference = toEntityReference(formData.warehouse);
 
@@ -561,6 +600,7 @@ export function buildSalesInvoicePayload(formData: SalesInvoiceFormData): SalesI
     salesOrderId: salesOrderReference?.id,
     deliveryNote: deliveryNoteReference,
     deliveryNoteId: deliveryNoteReference?.id,
+    deliveryNoteIds: rawDeliveryNoteIds.length > 0 ? rawDeliveryNoteIds : undefined,
     delivery: isCreditMemo ? undefined : deliveryNoteReference,
     deliveryId: isCreditMemo ? undefined : deliveryNoteReference?.id,
     customer: customerReference,

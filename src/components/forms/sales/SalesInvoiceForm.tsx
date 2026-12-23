@@ -259,7 +259,12 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     );
   }, [formData.salesOrder, selectOptions.deliveryNotes]);
 
-  const isDeliveryNoteRequiredForOrder = !isCreditMemo && Boolean(formData.salesOrder) && matchingOutboundDeliveries.length > 0;
+  const isDeliveryNoteRequiredForOrder = !isCreditMemo && Boolean(formData.salesOrder) && matchingOutboundDeliveries.length === 1;
+  const selectedDeliveryNoteIds = useMemo(() => {
+    const ids = Array.isArray(formData.deliveryNoteIds) ? formData.deliveryNoteIds.map(String).filter(Boolean) : [];
+    if (ids.length > 0) return ids;
+    return formData.deliveryNote ? [String(formData.deliveryNote)] : [];
+  }, [formData.deliveryNoteIds, formData.deliveryNote]);
 
   const headerFields = useMemo<SalesInvoiceFieldConfig[]>(() => {
     const filteredOutboundDeliveries = formData.salesOrder
@@ -303,16 +308,18 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           {
             key: "deliveryNote",
             label: formData.salesOrder
-              ? filteredOutboundDeliveries.length > 0
-                ? `Delivery Note * (Required — ${filteredOutboundDeliveries.length} available for selected Sales Order)`
-                : "Delivery Note (Optional — 0 available for selected Sales Order)"
+              ? filteredOutboundDeliveries.length === 1
+                ? "Delivery Note * (Required — 1 available for selected Sales Order)"
+                : filteredOutboundDeliveries.length > 1
+                  ? `Delivery Note (${selectedDeliveryNoteIds.length} of ${filteredOutboundDeliveries.length} selected below — or pick 1 here)`
+                  : "Delivery Note (Optional — Invoice-First mode; create Delivery Note later)"
               : "Delivery Note (Select Sales Order first)",
             type: "select",
             searchable: true,
             options: deliveryOptions,
             required: isDeliveryNoteRequiredForOrder,
             colSpan: "full",
-            readOnly: !formData.salesOrder && !formData.deliveryNote,
+            readOnly: (!formData.salesOrder && !formData.deliveryNote) || filteredOutboundDeliveries.length > 1,
           },
         ];
 
@@ -389,6 +396,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     isDeliveryNoteRequiredForOrder,
     isEditMode,
     isViewMode,
+    selectedDeliveryNoteIds.length,
     selectOptions.customers,
     selectOptions.deliveryNotes,
     selectOptions.inboundReturnDeliveries,
@@ -406,7 +414,7 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
     },
     ...(!isCreditMemo && formData.salesOrder
       ? [
-          { key: "sourceQuantity", label: formData.deliveryNote ? "Delivered Qty" : "Order Qty", type: "number", readOnly: true } as SalesInvoiceFieldConfig,
+          { key: "sourceQuantity", label: selectedDeliveryNoteIds.length > 0 ? "Delivered Qty" : "Order Qty", type: "number", readOnly: true } as SalesInvoiceFieldConfig,
           { key: "invoicedQuantity", label: "Previously Invoiced", type: "number", readOnly: true } as SalesInvoiceFieldConfig,
           { key: "availableQuantity", label: "Available Invoice Qty", type: "number", readOnly: true } as SalesInvoiceFieldConfig,
         ]
@@ -874,6 +882,8 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           ...previous,
           salesOrder: previous.salesOrder || resolvedSalesOrderId,
           salesOrderNo: salesOrder?.orderNo || previous.salesOrderNo,
+          deliveryNoteIds: [selectedDeliveryId],
+          deliveryNoteNos: delivery.deliveryNo ? [delivery.deliveryNo] : previous.deliveryNoteNos,
           salesChannel: resolvedSalesChannel,
           customer: delivery.customer || salesOrder?.customer || previous.customer,
           warehouse: delivery.warehouse || salesOrder?.warehouse || previous.warehouse,
@@ -888,6 +898,186 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
       console.error("Failed to load delivery note details:", error);
       setErrorMessage(error instanceof Error ? error.message : "Failed to load selected delivery note details.");
     }
+  };
+
+  const applyDeliveriesToInvoice = async (
+    deliveryIds: string[],
+    invoiceType: string,
+    explicitSalesOrderId?: string,
+  ) => {
+    const cleanIds = Array.from(new Set(deliveryIds.map((v) => String(v).trim()).filter(Boolean)));
+    if (cleanIds.length === 0) {
+      const soId = explicitSalesOrderId || formData.salesOrder;
+      setFormData((prev) => ({
+        ...prev,
+        deliveryNote: "",
+        deliveryNoteNo: "",
+        deliveryNoteIds: [],
+        deliveryNoteNos: [],
+      }));
+      if (soId) {
+        await applySalesOrderToInvoice(String(soId));
+      }
+      return;
+    }
+
+    if (cleanIds.length === 1) {
+      setFormData((prev) => ({
+        ...prev,
+        deliveryNote: cleanIds[0],
+        deliveryNoteIds: [cleanIds[0]],
+      }));
+      await applyDeliveryToInvoice(cleanIds[0], invoiceType, explicitSalesOrderId);
+      return;
+    }
+
+    try {
+      setErrorMessage("");
+      const deliveries = await Promise.all(cleanIds.map((dnId) => getDelivery(dnId)));
+      const resolvedSalesOrderId = String(
+        explicitSalesOrderId || formData.salesOrder || deliveries[0]?.salesOrder || "",
+      ).trim();
+
+      let salesOrder: SalesOrderFormData | null = null;
+      if (resolvedSalesOrderId) {
+        try {
+          salesOrder = await getSalesOrder(resolvedSalesOrderId);
+        } catch (soError) {
+          console.warn("Could not load linked sales order:", soError);
+        }
+      }
+
+      const combinedDetails: SalesInvoiceDetailFormData[] = [];
+      const deliveryNos: string[] = [];
+
+      deliveries.forEach((delivery, dnIdx) => {
+        const dnLabel = delivery.deliveryNo || `DN-${String(cleanIds[dnIdx]).padStart(5, "0")}`;
+        deliveryNos.push(dnLabel);
+        const sourceDetails = delivery.details.filter(isMeaningfulInvoiceDeliveryDetail);
+
+        sourceDetails.forEach((detail, lineIdx) => {
+          const deliveredQuantity = Number(detail.quantity ?? 0);
+          const soDetail = salesOrder?.details?.find(
+            (d) =>
+              (detail.salesOrderDetail &&
+                (String(d.apiId ?? "") === String(detail.salesOrderDetail) ||
+                  String(d.id ?? "") === String(detail.salesOrderDetail))) ||
+              String(d.product ?? "") === String(detail.product ?? ""),
+          );
+          const invoicedQuantity = Number(detail.invoicedQuantity ?? 0);
+          const availableInvoiceQuantity = remainingQuantity(deliveredQuantity, invoicedQuantity);
+          const detailRec = detail as unknown as Record<string, unknown>;
+          const unitPrice =
+            soDetail?.unitPrice !== undefined && soDetail?.unitPrice !== null
+              ? Number(soDetail.unitPrice)
+              : Number(detailRec.unitPrice ?? detail.unitCost ?? 0);
+
+          const sourceDiscounts: DiscountDetailFormData[] = Array.isArray(soDetail?.discounts)
+            ? soDetail.discounts.map((d, dIdx: number) => ({
+                id: Date.now() + dnIdx * 10000 + lineIdx * 100 + dIdx,
+                discountName: String(d.discountName ?? ""),
+                discountAmount: Number(d.discountAmount ?? 0),
+              }))
+            : [];
+          const discountBaseQuantity = Number(soDetail?.quantity ?? deliveredQuantity);
+          const lineDiscounts = prorateLineDiscounts(sourceDiscounts, availableInvoiceQuantity, discountBaseQuantity);
+          const totalLineDiscount = lineDiscounts.reduce((sum, d) => sum + Number(d.discountAmount || 0), 0);
+          const soVatRate = soDetail?.vatRate !== undefined && soDetail?.vatRate !== null ? Number(soDetail.vatRate) : undefined;
+          const soVatInclusive = soDetail?.isVatInclusive !== undefined && soDetail?.isVatInclusive !== null ? Boolean(soDetail.isVatInclusive) : undefined;
+          const vatRate = soVatRate !== undefined ? soVatRate : (Number(detailRec.vatRate ?? 0) || 0);
+          const isVatInclusive = soVatInclusive !== undefined ? soVatInclusive : Boolean(detailRec.isVatInclusive);
+
+          const vatResult = calculateLineVat(availableInvoiceQuantity, unitPrice, totalLineDiscount, vatRate, isVatInclusive);
+          const variantId = String(detail.variantId || detail.variant || soDetail?.variantId || soDetail?.variant || "");
+          const variantSku = detail.variantSku || soDetail?.variantSku || "";
+
+          combinedDetails.push({
+            id: Date.now() + dnIdx * 1000 + lineIdx,
+            salesOrderDetail: String(detail.salesOrderDetail || soDetail?.apiId || soDetail?.id || ""),
+            deliveryNoteDetail: String(detail.apiId ?? ""),
+            deliveryNoteNo: dnLabel,
+            product: detail.product,
+            productName: detail.productName || soDetail?.productName,
+            variant: variantId,
+            variantId,
+            variantSku,
+            quantity: availableInvoiceQuantity,
+            sourceQuantity: deliveredQuantity,
+            invoicedQuantity,
+            availableQuantity: availableInvoiceQuantity,
+            discountBaseQuantity,
+            sourceDiscounts,
+            unitPrice,
+            vatRate,
+            isVatInclusive,
+            vatTotal: vatResult.vatTotal,
+            discounts: lineDiscounts,
+            lineTotal: vatResult.lineTotal,
+          });
+        });
+      });
+
+      const pids = Array.from(new Set(combinedDetails.map((d) => String(d.product)).filter(Boolean)));
+      await loadVariantsForProducts(pids);
+
+      const primaryDelivery = deliveries[0];
+      const resolvedSalesChannel =
+        primaryDelivery?.salesChannel && primaryDelivery.salesChannel !== "B2C"
+          ? primaryDelivery.salesChannel
+          : salesOrder?.salesChannel || primaryDelivery?.salesChannel || "B2C";
+
+      setFormData((previous) => {
+        const globalDiscounts: DiscountDetailFormData[] =
+          Array.isArray(salesOrder?.discounts) && salesOrder.discounts.length > 0
+            ? salesOrder.discounts.map((d, dIdx: number) => ({
+                id: Date.now() + dIdx,
+                discountName: String(d.discountName ?? ""),
+                discountAmount: Number(d.discountAmount ?? 0),
+              }))
+            : previous.discounts || [];
+
+        const details = combinedDetails.length
+          ? combinedDetails
+          : [createSalesInvoiceDetail(Date.now())];
+        const docTotals = calculateDocumentTotals(details, globalDiscounts);
+
+        return {
+          ...previous,
+          salesOrder: previous.salesOrder || resolvedSalesOrderId,
+          salesOrderNo: salesOrder?.orderNo || previous.salesOrderNo,
+          deliveryNote: "",
+          deliveryNoteNo: deliveryNos.join(", "),
+          deliveryNoteIds: cleanIds,
+          deliveryNoteNos: deliveryNos,
+          salesChannel: resolvedSalesChannel,
+          customer: primaryDelivery?.customer || salesOrder?.customer || previous.customer,
+          warehouse: primaryDelivery?.warehouse || salesOrder?.warehouse || previous.warehouse,
+          discounts: globalDiscounts,
+          subTotal: docTotals.subTotal,
+          vatTotal: docTotals.vatTotal,
+          totalAmount: docTotals.totalAmount,
+          details,
+        };
+      });
+    } catch (error) {
+      console.error("Failed to load multiple delivery notes:", error);
+      setErrorMessage(error instanceof Error ? error.message : "Failed to load selected delivery notes.");
+    }
+  };
+
+  const toggleMultiDeliveryNote = (deliveryId: string) => {
+    if (isViewMode || saving || isCreditMemo) return;
+    const idStr = String(deliveryId);
+    const exists = selectedDeliveryNoteIds.includes(idStr);
+    const nextIds = exists
+      ? selectedDeliveryNoteIds.filter((v) => v !== idStr)
+      : [...selectedDeliveryNoteIds, idStr];
+    setFormData((prev) => ({
+      ...prev,
+      deliveryNote: nextIds.length === 1 ? nextIds[0] : "",
+      deliveryNoteIds: nextIds,
+    }));
+    void applyDeliveriesToInvoice(nextIds, String(formData.invoiceType), String(formData.salesOrder || ""));
   };
 
   const updateForm = <K extends keyof SalesInvoiceFormData>(key: K, value: SalesInvoiceFormData[K]) => {
@@ -942,6 +1132,8 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         ...previous,
         salesOrder: selectedSalesOrderId,
         deliveryNote: autoDeliveryId,
+        deliveryNoteIds: autoDeliveryId ? [autoDeliveryId] : [],
+        deliveryNoteNos: [],
       }));
       if (autoDeliveryId) {
         void applyDeliveryToInvoice(
@@ -1247,8 +1439,8 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
         return;
       }
 
-      if (isDeliveryNoteRequiredForOrder && !String(formData.deliveryNote ?? "").trim()) {
-        setErrorMessage("Please select a Delivery Note for the selected Sales Order.");
+      if (isDeliveryNoteRequiredForOrder && selectedDeliveryNoteIds.length === 0) {
+        setErrorMessage("Please select the Delivery Note for the selected Sales Order.");
         return;
       }
 
@@ -1488,6 +1680,82 @@ export default function SalesInvoiceForm({ mode = "create", id = null }: SalesIn
           disabled={isViewMode || saving}
           onChange={updateForm}
         />
+
+        {!isCreditMemo && formData.salesOrder && matchingOutboundDeliveries.length > 1 && (
+          <div className="rounded-2xl border border-blue-100 bg-blue-50/40 p-6 shadow-sm">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold uppercase tracking-tight text-slate-800">
+                  Select Delivery Notes ({selectedDeliveryNoteIds.length} / {matchingOutboundDeliveries.length} selected)
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Select one or multiple deliveries to combine into a single invoice, or leave all unchecked to invoice directly from the Sales Order (before delivery).
+                </p>
+              </div>
+              {!isViewMode && (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() => {
+                      const allIds = matchingOutboundDeliveries.map((d) => String(d.value));
+                      setFormData((prev) => ({ ...prev, deliveryNote: "", deliveryNoteIds: allIds }));
+                      void applyDeliveriesToInvoice(allIds, String(formData.invoiceType), String(formData.salesOrder));
+                    }}
+                    className="rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold uppercase text-blue-700 hover:bg-blue-50 hover:cursor-pointer"
+                  >
+                    Select All ({matchingOutboundDeliveries.length})
+                  </button>
+                  <button
+                    type="button"
+                    disabled={saving || selectedDeliveryNoteIds.length === 0}
+                    onClick={() => {
+                      void applyDeliveriesToInvoice([], String(formData.invoiceType), String(formData.salesOrder));
+                    }}
+                    className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold uppercase text-slate-600 hover:bg-slate-50 disabled:opacity-50 hover:cursor-pointer"
+                  >
+                    Invoice From Order Only
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {matchingOutboundDeliveries.map((dn) => {
+                const dnId = String(dn.value);
+                const checked = selectedDeliveryNoteIds.includes(dnId);
+                return (
+                  <label
+                    key={dnId}
+                    className={`flex items-start gap-3 rounded-xl border p-3 transition-all ${
+                      checked
+                        ? "border-blue-400 bg-white shadow-xs"
+                        : "border-slate-200 bg-white/70 hover:border-blue-200"
+                    } ${isViewMode ? "cursor-default" : "cursor-pointer"}`}
+                  >
+                    <input
+                      type="checkbox"
+                      disabled={isViewMode || saving}
+                      checked={checked}
+                      onChange={() => toggleMultiDeliveryNote(dnId)}
+                      className="mt-0.5 h-4 w-4 rounded border-slate-300 accent-accent-blue"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-bold text-slate-900">{dn.label}</p>
+                      {dn.meta && <p className="truncate text-[11px] text-slate-500">{dn.meta}</p>}
+                    </div>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {!isCreditMemo && formData.salesOrder && matchingOutboundDeliveries.length === 0 && (
+          <div className="rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 text-xs font-medium text-amber-800">
+            <strong>Invoice-First Mode:</strong> No Delivery Notes exist yet for this Sales Order. You can save and post this invoice now (AR, Revenue, and VAT will post immediately), then create and post Delivery Note(s) later to deduct stock and post COGS.
+          </div>
+        )}
 
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
           <div className="lg:col-span-2">

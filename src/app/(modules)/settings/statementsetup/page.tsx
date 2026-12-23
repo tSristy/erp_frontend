@@ -60,7 +60,7 @@ export default function StatementsetupPage() {
     async function loadRecords() {
       try {
         setLoading(true);
-        const result = await fetchStatementSetups({ page: currentPage, limit: itemsPerPage, search: searchTerm });
+        const result = await fetchStatementSetups({ page: 1, limit: 1000, search: searchTerm });
 
         if (!cancelled) {
           setData(result.data);
@@ -83,7 +83,7 @@ export default function StatementsetupPage() {
     return () => {
       cancelled = true;
     };
-  }, [currentPage, searchTerm]);
+  }, [searchTerm]);
 
   const goToManage = (mode: "create" | "edit" | "view", item?: StatementSetupData) => {
     if (mode === "create") {
@@ -98,6 +98,13 @@ export default function StatementsetupPage() {
   };
 
   const filteredData = applyListFilters(data, listFilters);
+  const filteredTotal = filteredData.length;
+  const totalPages = Math.max(1, Math.ceil(filteredTotal / itemsPerPage));
+  const safeCurrentPage = Math.min(currentPage, totalPages);
+  const paginatedData = filteredData.slice(
+    (safeCurrentPage - 1) * itemsPerPage,
+    safeCurrentPage * itemsPerPage,
+  );
 
   return (
     <div className="min-h-screen bg-white p-10 font-sans">
@@ -147,11 +154,11 @@ export default function StatementsetupPage() {
       ) : (
         <DataTable
           columns={columns}
-          data={filteredData}
-          currentPage={currentPage}
-          totalPages={Math.max(1, Math.ceil(totalItems / itemsPerPage))}
+          data={paginatedData}
+          currentPage={safeCurrentPage}
+          totalPages={totalPages}
           onPageChange={setCurrentPage}
-          totalItems={totalItems}
+          totalItems={filteredTotal}
           itemsPerPage={itemsPerPage}
           onEdit={canEdit ? (record) => goToManage("edit", record) : undefined}
           onDelete={canDelete ? handleDelete : undefined}

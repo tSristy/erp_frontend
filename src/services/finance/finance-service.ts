@@ -380,10 +380,38 @@ export async function fetchJournalEntries(
 export async function fetchStatementSetups(
   params: FetchFinanceParams,
 ): Promise<FinanceListResponse<StatementSetupData>> {
-  const { data } = await api.get('/api/v1/finance/statement-setups', { params });
+  const res = await api.get('/api/v1/finance/statement-setups');
+  const rawList: StatementSetupData[] = Array.isArray(res?.data) ? res.data : [];
+
+  const q = (params.search || "").trim().toLowerCase();
+  const filtered = q
+    ? rawList.filter((item) =>
+        [
+          item.particulars,
+          item.reportType,
+          item.calculationType,
+          item.balanceType,
+          item.formula,
+          item.serialNo != null ? String(item.serialNo) : "",
+        ]
+          .filter(Boolean)
+          .some((val) => String(val).toLowerCase().includes(q)),
+      )
+    : rawList;
+
+  const sorted = [...filtered].sort((a, b) => {
+    const repCmp = String(a.reportType || "").localeCompare(String(b.reportType || ""));
+    if (repCmp !== 0) return repCmp;
+    return Number(a.serialNo ?? 0) - Number(b.serialNo ?? 0);
+  });
+
+  const page = Math.max(1, Number(params.page || 1));
+  const limit = Math.max(1, Number(params.limit || 10));
+  const startIndex = (page - 1) * limit;
+
   return {
-    data: data,
-    total: data.length
+    data: sorted.slice(startIndex, startIndex + limit),
+    total: sorted.length,
   };
 }
 

@@ -81,7 +81,7 @@ async function request(config) {
     headers = {},
     idempotencyKey,
     correlationId,
-    timeout = 15000,
+    timeout = 30000,
     retries = 0,
     signal,
     silent = false

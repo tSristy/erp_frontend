@@ -130,6 +130,7 @@ export interface StatementSetupData {
   reportType: string;
   particulars: string;
   calculationType: string;
+  formula?: string | null;
   balanceType: string;
   visible: boolean;
   bold: boolean;

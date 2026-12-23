@@ -4,7 +4,7 @@ import SearchableSelect from "@/components/ui/SearchableSelect";
 import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Save, Settings2, Undo2, Library, Landmark } from "lucide-react";
-import { createBankAccount, updateBankAccount, getBankAccountById } from "@/services/finance/bank-account-service";
+import { createBankAccount, updateBankAccount, getBankAccountById, fetchBankAccounts } from "@/services/finance/bank-account-service";
 import { fetchAccounts } from "@/services/finance/account-service";
 import type { BankAccountRecord } from "@/types/finance/bank-account";
 import type { AccountRecord } from "@/types/finance/account";
@@ -30,6 +30,7 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
   });
 
   const [accounts, setAccounts] = useState<AccountRecord[]>([]);
+  const [mappedAccountOwners, setMappedAccountOwners] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(mode === "edit" || mode === "view");
   const [saving, setSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
@@ -37,8 +38,20 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
   useEffect(() => {
     async function loadInitialData() {
       try {
-        const accountsRes = await fetchAccounts();
+        const [accountsRes, bankAccountsRes] = await Promise.all([
+          fetchAccounts({ page: 1, limit: 500 }),
+          fetchBankAccounts({ page: 1, limit: 500 }).catch(() => ({ data: [] as BankAccountRecord[], total: 0 })),
+        ]);
         setAccounts(accountsRes.data);
+
+        const currentIdNum = id ? Number(id) : null;
+        const ownerMap: Record<number, string> = {};
+        for (const ba of bankAccountsRes.data) {
+          if (ba.account?.id && (currentIdNum === null || Number(ba.id) !== currentIdNum)) {
+            ownerMap[Number(ba.account.id)] = ba.accountName || `Bank Account #${ba.id}`;
+          }
+        }
+        setMappedAccountOwners(ownerMap);
 
         if ((mode === "edit" || mode === "view") && id) {
           const record = await getBankAccountById(id);
@@ -63,6 +76,14 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
 
   const saveRecord = async () => {
     if (isView || saving) return;
+
+    const selectedAccountId = formData.account?.id ? Number(formData.account.id) : null;
+    if (selectedAccountId && mappedAccountOwners[selectedAccountId]) {
+      setErrorMessage(
+        `GL Account "${formData.account?.name || selectedAccountId}" is already mapped to "${mappedAccountOwners[selectedAccountId]}". Create or select a separate GL account head for this bank account.`,
+      );
+      return;
+    }
 
     try {
       setSaving(true);
@@ -229,11 +250,14 @@ export default function BankAccountForm({ mode = "create", id }: { mode?: Financ
                   }}
                 >
                   <option value="">-- Select GL Account --</option>
-                  {accounts.map(acc => (
-                    <option key={acc.id} value={acc.id}>
-                      {acc.name} ({acc.code})
-                    </option>
-                  ))}
+                  {accounts.map(acc => {
+                    const owner = acc.id ? mappedAccountOwners[Number(acc.id)] : undefined;
+                    return (
+                      <option key={acc.id} value={acc.id} disabled={Boolean(owner)}>
+                        {acc.name} ({acc.code}){owner ? ` — Already mapped to ${owner}` : ""}
+                      </option>
+                    );
+                  })}
                 </SearchableSelect>
                 <p className="mt-1 ml-1 text-[10px] text-slate-400">
                   Select the Chart of Accounts ledger where transactions for this bank will be posted.
